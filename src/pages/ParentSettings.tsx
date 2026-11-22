@@ -722,7 +722,7 @@ export const ParentSettings: React.FC = () => {
                     <div className="p-4 rounded-2xl border-2 border-orange-200 bg-orange-50">
                         <p className="font-bold text-orange-800 flex items-center gap-2"><Trash2 size={16} />清除這台裝置的資料</p>
                         <p className="text-xs text-orange-700 mt-1 mb-3">
-                            會清掉快取、登入狀態，以及小遊戲存在這台裝置上的進度（例如怪獸單字闖關），無法復原；清除後需要重新登入。
+                            會清掉快取、登入狀態，以及小遊戲只存在這台裝置上的進度（怪獸單字闖關已同步到雲端，不受影響），無法復原；清除後需要重新登入。
                         </p>
                         {confirmClear ? (
                             <div className="flex gap-2">

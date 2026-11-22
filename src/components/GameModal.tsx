@@ -4,6 +4,7 @@ import { X, Star, Clock, Play, PauseCircle, ArrowLeft, Home, Square } from 'luci
 import { RPGDialog } from './RPGDialog';
 import { GAME_COST, GAME_DURATION_SECONDS } from '../lib/constants';
 import { useGameWindowController } from '../hooks/useGameWindowController';
+import { useGameSaveBridge } from '../hooks/useGameSaveBridge';
 import { formatStars } from '../lib/formatStars';
 
 // Session persistence: preserve remaining paid game time across modal open/close
@@ -267,6 +268,9 @@ export const GameModal: React.FC<GameModalProps> = ({
     const timeRemainingRef = useRef(GAME_DURATION_SECONDS);
     const phaseRef = useRef<GamePhase>('confirm');
     const practiceRewardHandledRef = useRef(false);
+
+    // iframe 遊戲透過 postMessage 讀寫雲端存檔（跨裝置同步）
+    useGameSaveBridge(iframeRef, userId, isOpen);
     const [showRewardFx, setShowRewardFx] = useState(false);
     const isImmersivePhase = phase === 'playing' || phase === 'paused' || phase === 'timeup';
     const handledSettlementIdsRef = useRef<Set<string>>(new Set());
