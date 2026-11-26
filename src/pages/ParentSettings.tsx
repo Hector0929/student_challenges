@@ -16,6 +16,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ClayDialog } from '../components/ClayDialog';
 import { FUN_GAMES, type FunGame } from '../lib/gameConfig';
 import { SentenceSettingsDialog } from '../components/SentenceSettingsDialog';
+import { ResetGameProgress } from '../components/ResetGameProgress';
 import { ParentMonsterShopManager } from '../components/ParentMonsterShopManager';
 import type { LearningItem } from '../features/learning/types/learning';
 import { LEARNING_ITEMS } from '../features/learning/config/learningItems';
@@ -716,7 +717,7 @@ export const ParentSettings: React.FC = () => {
                     疑難排解
                 </h3>
                 <p className="text-sm text-gray-600 mb-4">
-                    畫面怪怪的、資料沒更新時再使用。這兩個動作只影響這台裝置。
+                    畫面怪怪的、資料沒更新時再使用。清除資料與登出只影響這台裝置；重置遊戲進度會同步到所有裝置。
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2">
                     <div className="p-4 rounded-2xl border-2 border-orange-200 bg-orange-50">
@@ -739,6 +740,7 @@ export const ParentSettings: React.FC = () => {
                         <button type="button" onClick={() => void logout()} className="w-full py-2 text-sm rounded-xl border-2 border-red-300 bg-white text-red-700 font-bold cursor-pointer">登出家庭帳號</button>
                     </div>
                 </div>
+                <ResetGameProgress kids={children} />
             </div>
 
             {/* Adjustment Dialog */}
