@@ -5,6 +5,7 @@
  *
  * 用法：node scripts/generate-learning-covers.mjs [id...]
  * 產出：public/games/covers/learning/<id>.svg
+ *       首頁入口圖示：public/images/entries/<id>.svg（240×240）
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +14,8 @@ const OUT = path.resolve('public/games/covers/learning');
 const W = 800;
 const H = 500;
 const FONT = `'Nunito','Baloo 2','PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif`;
+/** 用 <img> 顯示的 SVG 不能載入外部圖檔，所以怪獸圖要內嵌成 data URI */
+const embedPng = (rel) => `data:image/png;base64,${fs.readFileSync(path.resolve('public/images', rel)).toString('base64')}`;
 const KAI = `'BiauKai','Kaiti TC','STKaiti','DFKai-SB','KaiTi',serif`;
 
 /* ---------- 共用小工具 ---------- */
@@ -192,6 +195,33 @@ ${tile(X + 400, 120, S, S, '#F59E0B', '1', 24)}${tile(X + 456, 120, S, S, '#F59E
 ${tile(X + 400, 176, S, S, '#F59E0B', '1', 24)}${tile(X + 456, 176, S, S, '#F59E0B', '1', 24)}
 ${pill(400, 380, 'x² + 3x + 4', { size: 34, color: '#6D28D9' })}`);
     },
+
+    /* 怪獸單字闖關：三隻初始夥伴站在草地上，頭上是單字字母 */
+    word_quest: () => {
+        const mon = (file, x, y, s) => `<image href="${embedPng(`monsters/new/${file}.png`)}" x="${x}" y="${y}" width="${s}" height="${s}" filter="url(#soft)"/>`;
+        const tile = (x, y, ch, fill, rot) =>
+            `<g filter="url(#soft)" transform="rotate(${rot} ${x + 30} ${y + 30})"><rect x="${x}" y="${y}" width="60" height="60" rx="14" fill="${fill}"/>${text(x + 30, y + 31, ch, { size: 36, fill: '#1f2937' })}</g>`;
+        return frame('#C4B5FD', '#6D28D9', `
+<ellipse cx="400" cy="470" rx="420" ry="110" fill="#4ADE80"/>
+<ellipse cx="400" cy="480" rx="360" ry="80" fill="#22C55E"/>
+<ellipse cx="400" cy="420" rx="250" ry="26" fill="#000" opacity=".12"/>
+${mon('penguin_knight', 150, 200, 210)}${mon('moon_bunny', 450, 200, 210)}${mon('phoenix_chick', 285, 160, 240)}
+${tile(268, 60, 'W', '#FDE68A', -8)}${tile(340, 50, 'O', '#A7F3D0', 4)}${tile(412, 60, 'R', '#BFDBFE', -4)}${tile(484, 52, 'D', '#FBCFE8', 8)}`);
+    },
+
+    /* 成語大挑戰：展開的卷軸寫著四字成語，蓋上紅色印章 */
+    idiom: () =>
+        frame('#FECACA', '#BE123C', `
+<g filter="url(#sh)">
+  <rect x="150" y="140" width="500" height="200" fill="#FEF3C7"/>
+  <rect x="150" y="140" width="500" height="200" fill="none" stroke="#F59E0B" stroke-width="4" stroke-dasharray="2 10" opacity=".5"/>
+  <rect x="118" y="124" width="34" height="232" rx="14" fill="#92400E"/><rect x="648" y="124" width="34" height="232" rx="14" fill="#92400E"/>
+  <rect x="124" y="112" width="22" height="20" rx="6" fill="#FBBF24"/><rect x="124" y="348" width="22" height="20" rx="6" fill="#FBBF24"/>
+  <rect x="654" y="112" width="22" height="20" rx="6" fill="#FBBF24"/><rect x="654" y="348" width="22" height="20" rx="6" fill="#FBBF24"/>
+</g>
+${['一', '石', '二', '鳥'].map((c, i) => text(235 + i * 105, 240, c, { size: 92, fill: '#1f2937', font: KAI, weight: 400 })).join('')}
+<g transform="rotate(-8 600 330)"><rect x="566" y="296" width="68" height="68" rx="10" fill="#DC2626" opacity=".9"/>${text(600, 331, '妙', { size: 44, fill: '#fff', font: KAI, weight: 400 })}</g>
+${pill(400, 420, '四字成語', { size: 28, color: '#BE123C' })}`),
 
     /* 加法：計算機鍵盤，答案正跳出來 */
     akila: () => {
@@ -386,11 +416,109 @@ ${text(130, 92, '123', { size: 48, fill: '#fff', extra: 'opacity=".9"' })}`);
 </g>`),
 };
 
+/* ---------- 首頁入口圖示（方形 240×240，給群島、怪獸塔、銀行、商店街、遊戲那一排） ---------- */
+const ENTRY_OUT = path.resolve('public/images/entries');
+const square = (c1, c2, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>
+  <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#fff" opacity=".22"/></pattern>
+  <filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#0f172a" flood-opacity=".22"/></filter>
+</defs>
+<rect width="240" height="240" fill="url(#bg)"/>
+<rect width="240" height="240" fill="url(#dots)"/>
+<circle cx="30" cy="30" r="60" fill="#fff" opacity=".16"/>
+<circle cx="220" cy="225" r="70" fill="#fff" opacity=".12"/>
+${sparkle(200, 40, 9, 0.85)}${sparkle(34, 196, 7, 0.7)}
+${body}
+</svg>
+`;
+
+const ENTRIES = {
+    /* 群島：海上小島和椰子樹 */
+    island: () =>
+        square('#BAE6FD', '#0284C7', `
+<circle cx="56" cy="58" r="22" fill="#FDE047"/>
+<path d="M0 168 q30 -10 60 0 t60 0 t60 0 t60 0 v72 h-240z" fill="#38BDF8"/>
+<g filter="url(#sh)"><path d="M48 172 q72 -58 144 0z" fill="#FCD34D"/></g>
+<path d="M118 160 q-6 -50 8 -88" stroke="#92400E" stroke-width="10" fill="none" stroke-linecap="round"/>
+<g fill="#22C55E">
+  <path d="M126 72 q-40 -16 -64 12 q30 -6 64 -12z"/><path d="M126 72 q40 -18 66 8 q-32 -4 -66 -8z"/>
+  <path d="M126 72 q-26 -36 -2 -54 q-2 28 2 54z"/><path d="M126 72 q20 -34 50 -32 q-26 12 -50 32z"/>
+</g>
+<circle cx="118" cy="80" r="7" fill="#92400E"/><circle cx="132" cy="82" r="7" fill="#78350F"/>
+<path d="M0 196 q30 -8 60 0 t60 0 t60 0 t60 0 v44 h-240z" fill="#0EA5E9"/>`),
+
+    /* 怪獸塔：石塔、旗子和窗口裡的眼睛 */
+    tower: () =>
+        square('#DDD6FE', '#6D28D9', `
+<g filter="url(#sh)">
+  <path d="M78 214 l12 -130 h60 l12 130z" fill="#CBD5E1"/>
+  <path d="M120 84 h30 l12 130 h-42z" fill="#94A3B8"/>
+  <rect x="72" y="66" width="96" height="26" rx="6" fill="#E2E8F0"/>
+  <rect x="72" y="52" width="18" height="18" fill="#E2E8F0"/><rect x="111" y="52" width="18" height="18" fill="#E2E8F0"/><rect x="150" y="52" width="18" height="18" fill="#E2E8F0"/>
+  <path d="M104 214 v-30 a16 16 0 0 1 32 0 v30z" fill="#7C2D12"/>
+  <rect x="106" y="112" width="28" height="34" rx="14" fill="#1E1B4B"/>
+</g>
+<circle cx="114" cy="128" r="4.5" fill="#FDE047"/><circle cx="127" cy="128" r="4.5" fill="#FDE047"/>
+<rect x="118" y="14" width="5" height="40" fill="#475569"/>
+<path d="M123 16 l34 10 l-34 10z" fill="#F43F5E"/>`),
+
+    /* 銀行：小豬撲滿和金幣 */
+    bank: () => {
+        const coin = (x, y, r = 16) => `<g filter="url(#sh)"><circle cx="${x}" cy="${y}" r="${r}" fill="#F59E0B"/><circle cx="${x}" cy="${y}" r="${r - 4}" fill="#FCD34D"/>${text(x, y + 1, '$', { size: r, fill: '#B45309' })}</g>`;
+        return square('#FEF3C7', '#F59E0B', `
+<g filter="url(#sh)">
+  <ellipse cx="116" cy="140" rx="70" ry="56" fill="#F9A8D4"/>
+  <path d="M140 92 l10 -30 l20 26z" fill="#F472B6"/>
+  <ellipse cx="184" cy="140" rx="18" ry="20" fill="#F472B6"/>
+  <rect x="78" y="182" width="18" height="24" rx="6" fill="#F472B6"/><rect x="136" y="182" width="18" height="24" rx="6" fill="#F472B6"/>
+</g>
+<circle cx="180" cy="134" r="4" fill="#9D174D"/><circle cx="190" cy="146" r="4" fill="#9D174D"/>
+<circle cx="150" cy="118" r="6" fill="#1f2937"/>
+<rect x="96" y="88" width="40" height="8" rx="4" fill="#9D174D"/>
+${coin(116, 54, 20)}${coin(44, 190)}${coin(206, 76, 14)}`);
+    },
+
+    /* 商店街：條紋遮雨棚的小店 */
+    shop: () => {
+        let awning = '';
+        for (let i = 0; i < 6; i++) awning += `<path d="M${36 + i * 28} 92 h28 v20 a14 14 0 0 1 -28 0z" fill="${i % 2 ? '#fff' : '#EF4444'}"/>`;
+        return square('#BBF7D0', '#16A34A', `
+<g filter="url(#sh)">
+  <rect x="44" y="96" width="152" height="112" rx="8" fill="#FFF7ED"/>
+  <rect x="30" y="70" width="180" height="26" rx="8" fill="#B91C1C"/>
+  ${awning}
+  <rect x="58" y="130" width="60" height="50" rx="6" fill="#7DD3FC"/>
+  <rect x="134" y="130" width="46" height="78" rx="6" fill="#92400E"/>
+  <circle cx="170" cy="170" r="4" fill="#FCD34D"/>
+</g>
+<path d="M66 172 l12 -14 l10 10 l14 -20 l10 24" fill="#FBBF24"/>
+<g filter="url(#sh)"><rect x="92" y="34" width="56" height="30" rx="8" fill="#FBBF24"/>${text(120, 50, 'SHOP', { size: 15, fill: '#7C2D12' })}</g>`);
+    },
+
+    /* 遊戲：遊戲手把 */
+    games: () =>
+        square('#FBCFE8', '#DB2777', `
+<g filter="url(#sh)">
+  <path d="M70 84 h100 a46 46 0 0 1 44 58 l-12 44 a22 22 0 0 1 -38 8 l-22 -26 h-44 l-22 26 a22 22 0 0 1 -38 -8 l-12 -44 a46 46 0 0 1 44 -58z" fill="#6366F1"/>
+</g>
+<rect x="64" y="118" width="38" height="12" rx="4" fill="#fff"/><rect x="77" y="105" width="12" height="38" rx="4" fill="#fff"/>
+<circle cx="164" cy="112" r="9" fill="#FDE047"/><circle cx="184" cy="132" r="9" fill="#34D399"/><circle cx="144" cy="132" r="9" fill="#F472B6"/><circle cx="164" cy="152" r="9" fill="#38BDF8"/>
+<rect x="108" y="98" width="24" height="8" rx="4" fill="#A5B4FC"/>
+${sparkle(60, 58, 10)}${sparkle(196, 196, 8)}`),
+};
+
 /* ---------- 輸出 ---------- */
 const only = process.argv.slice(2);
 fs.mkdirSync(OUT, { recursive: true });
+fs.mkdirSync(ENTRY_OUT, { recursive: true });
 for (const [id, make] of Object.entries(COVERS)) {
     if (only.length && !only.includes(id)) continue;
     fs.writeFileSync(path.join(OUT, `${id}.svg`), make());
     console.log('✓', id);
+}
+for (const [id, make] of Object.entries(ENTRIES)) {
+    if (only.length && !only.includes(id)) continue;
+    fs.writeFileSync(path.join(ENTRY_OUT, `${id}.svg`), make());
+    console.log('✓ entry', id);
 }

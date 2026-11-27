@@ -187,13 +187,13 @@ export const ChildDashboard: React.FC<ChildDashboardProps> = ({ userId, onGoHome
     const entries = (
         <section aria-label="遊戲入口" className="clay-card p-4 rounded-card">
             <div className={`grid gap-2 ${funGamesEnabled ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-4'}`}>
-                <EntryTile icon="🏝️" label="群島" onClick={() => setIsIslandOpen(true)} />
-                <EntryTile icon="🗼" label="怪獸塔" onClick={() => setIsTowerOpen(true)} />
-                <EntryTile icon="🏦" label="銀行" onClick={() => setShopMode('bank')} />
-                <EntryTile icon="🏪" label="商店街" onClick={() => setShopMode('monster')} />
+                <EntryTile image="island" label="群島" onClick={() => setIsIslandOpen(true)} />
+                <EntryTile image="tower" label="怪獸塔" onClick={() => setIsTowerOpen(true)} />
+                <EntryTile image="bank" label="銀行" onClick={() => setShopMode('bank')} />
+                <EntryTile image="shop" label="商店街" onClick={() => setShopMode('monster')} />
                 {funGamesEnabled && (
                     <EntryTile
-                        icon={today.unlocked ? '🎮' : '🔒'}
+                        image="games"
                         label="遊戲"
                         sub={today.unlocked ? '已解鎖' : `還差 ${today.left} 個`}
                         locked={!today.unlocked}
@@ -385,19 +385,25 @@ export const ChildDashboard: React.FC<ChildDashboardProps> = ({ userId, onGoHome
     );
 };
 
-function EntryTile({ icon, label, sub, locked, onClick }: { icon: string; label: string; sub?: string; locked?: boolean; onClick: () => void }) {
+/** 入口格：方形插畫（scripts/generate-learning-covers.mjs 產生的 public/images/entries/*.svg）+ 名稱；鎖住時變灰並蓋上鎖頭 */
+function EntryTile({ image, label, sub, locked, onClick }: { image: string; label: string; sub?: string; locked?: boolean; onClick: () => void }) {
     return (
         <button
             type="button"
             onClick={onClick}
-            aria-label={label}
-            className={`flex flex-col items-center justify-center gap-1 rounded-control py-3 px-1 border-2 border-line cursor-pointer transition hover:-translate-y-0.5 hover:shadow-soft min-w-0 ${locked ? 'bg-[#EFE7E2] opacity-90' : 'bg-white'}`}
+            aria-label={sub ? `${label}，${sub}` : label}
+            className={`group flex flex-col items-center gap-1.5 rounded-control p-1.5 pb-2 border-2 border-line cursor-pointer transition hover:-translate-y-0.5 hover:shadow-soft min-w-0 ${locked ? 'bg-[#EFE7E2]' : 'bg-white'}`}
         >
-            <span className="text-2xl leading-none" aria-hidden="true">
-                {icon}
+            <span className="relative block w-full aspect-square rounded-[14px] overflow-hidden" aria-hidden="true">
+                <img
+                    src={`/images/entries/${image}.svg`}
+                    alt=""
+                    className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${locked ? 'grayscale opacity-60' : ''}`}
+                />
+                {locked && <span className="absolute inset-0 flex items-center justify-center text-2xl drop-shadow">🔒</span>}
             </span>
-            <span className="font-heading text-sm font-bold truncate max-w-full text-ink">{label}</span>
-            {sub && <span className="font-body text-[11px] truncate max-w-full text-ink-soft">{sub}</span>}
+            <span className="font-heading text-sm font-bold truncate max-w-full text-ink leading-tight">{label}</span>
+            {sub && <span className="font-body text-[11px] truncate max-w-full text-ink-soft leading-tight -mt-1">{sub}</span>}
         </button>
     );
 }

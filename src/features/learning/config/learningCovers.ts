@@ -6,8 +6,10 @@ import type { LearningItem } from '../types/learning';
  * - 插畫（.svg）：白底題目頁的單元，由 scripts/generate-learning-covers.mjs 畫
  * 新增學習項目時，在其中一個清單加上 id 並重跑對應的腳本；沒有縮圖的項目會退回顯示 icon。
  */
-const SCREENSHOT_IDS = ['word_quest', 'idiom', 'othello'];
+const SCREENSHOT_IDS = ['othello'];
 const ILLUSTRATED_IDS = [
+    'word_quest',
+    'idiom',
     'english_harbour',
     'sentence',
     'akila',
