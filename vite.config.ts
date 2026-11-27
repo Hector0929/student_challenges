@@ -1,5 +1,5 @@
 /// <reference types="vitest" />
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
@@ -23,5 +23,7 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
+    // tests/ 是 Playwright 的瀏覽器測試（npx playwright test），不給 vitest 跑
+    exclude: [...configDefaults.exclude, 'tests/**'],
   },
 })

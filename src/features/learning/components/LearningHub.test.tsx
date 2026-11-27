@@ -15,8 +15,9 @@ describe('LearningHub', () => {
         expect(screen.getByText('英文學習')).toBeInTheDocument();
         expect(screen.getByText('國語學習')).toBeInTheDocument();
         expect(screen.getByText('數學學習')).toBeInTheDocument();
+        expect(screen.getByText('綜合')).toBeInTheDocument();
         expect(screen.getByText('國小數學')).toBeInTheDocument();
-        expect(screen.queryByText('國中數學')).not.toBeInTheDocument();
+        expect(screen.getByText('國中數學')).toBeInTheDocument();
     });
 
     it('calls onSelectItem when a card is clicked', () => {

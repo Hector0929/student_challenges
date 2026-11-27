@@ -391,7 +391,7 @@ function EntryTile({ image, label, sub, locked, onClick }: { image: string; labe
         <button
             type="button"
             onClick={onClick}
-            aria-label={sub ? `${label}，${sub}` : label}
+            aria-label={label}
             className={`group flex flex-col items-center gap-1.5 rounded-control p-1.5 pb-2 border-2 border-line cursor-pointer transition hover:-translate-y-0.5 hover:shadow-soft min-w-0 ${locked ? 'bg-[#EFE7E2]' : 'bg-white'}`}
         >
             <span className="relative block w-full aspect-square rounded-[14px] overflow-hidden" aria-hidden="true">

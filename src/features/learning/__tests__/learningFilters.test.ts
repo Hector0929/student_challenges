@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LEARNING_ITEMS } from '../config/learningItems';
+import { LEARNING_STAGE_MAP } from '../config/learningStages';
+import { LEARNING_SUBJECT_MAP } from '../config/learningSubjects';
+import type { LearningItem } from '../types/learning';
 import {
     getManageableLearningItems,
     getVisibleLearningItems,
@@ -9,6 +12,14 @@ import {
 } from '../utils/learningFilters';
 
 const visibleStatuses = ['active', 'planned'] as const;
+
+// 目前設定裡沒有「規劃中」的項目，用一個假的來測試狀態篩選，免得單元上線後測試就失效
+const PLANNED_ITEM: LearningItem = {
+    ...LEARNING_ITEMS.find((item) => item.id === 'fractions')!,
+    id: 'planned_unit',
+    status: 'planned',
+};
+const ITEMS_WITH_PLANNED = [...LEARNING_ITEMS, PLANNED_ITEM];
 
 describe('learningFilters', () => {
     it('filters out disabled active learning items', () => {
@@ -21,26 +32,35 @@ describe('learningFilters', () => {
     });
 
     it('hides planned items by default', () => {
-        const visibleItems = getVisibleLearningItems(LEARNING_ITEMS, []);
+        const visibleItems = getVisibleLearningItems(ITEMS_WITH_PLANNED, []);
 
+        expect(visibleItems.some((item) => item.id === 'planned_unit')).toBe(false);
         expect(visibleItems.some((item) => item.id === 'fractions')).toBe(true);
-        expect(visibleItems.some((item) => item.id === 'factors_multiples')).toBe(true);
-        expect(visibleItems.some((item) => item.id === 'area')).toBe(true);
-        expect(visibleItems.some((item) => item.id === 'linear_equation')).toBe(false);
+        expect(visibleItems.some((item) => item.id === 'linear_equation')).toBe(true);
+        expect(visibleItems.every((item) => item.status === 'active')).toBe(true);
     });
 
     it('includes planned items when explicitly requested', () => {
-        const visibleItems = getVisibleLearningItems(LEARNING_ITEMS, [], [...visibleStatuses]);
+        const visibleItems = getVisibleLearningItems(ITEMS_WITH_PLANNED, [], [...visibleStatuses]);
 
+        expect(visibleItems.some((item) => item.id === 'planned_unit')).toBe(true);
         expect(visibleItems.some((item) => item.id === 'fractions')).toBe(true);
-        expect(visibleItems.some((item) => item.id === 'linear_equation')).toBe(true);
     });
 
     it('orders manageable items by subject, stage, then item order', () => {
         const manageableItems = getManageableLearningItems(LEARNING_ITEMS, [...visibleStatuses]);
-        const firstFourIds = manageableItems.slice(0, 4).map((item) => item.id);
+        const sortKey = (item: LearningItem) => [
+            LEARNING_SUBJECT_MAP[item.subjectId].order,
+            LEARNING_STAGE_MAP[item.stageId].order,
+            item.order,
+        ];
 
-        expect(firstFourIds).toEqual(['english_harbour', 'sentence', 'idiom', 'othello']);
+        expect(manageableItems[0].id).toBe('english_harbour');
+        for (let i = 1; i < manageableItems.length; i++) {
+            const [prev, curr] = [sortKey(manageableItems[i - 1]), sortKey(manageableItems[i])];
+            const cmp = prev[0] - curr[0] || prev[1] - curr[1] || prev[2] - curr[2];
+            expect(cmp, `${manageableItems[i - 1].id} should come before ${manageableItems[i].id}`).toBeLessThanOrEqual(0);
+        }
     });
 
     it('groups items by subject in configured order', () => {
@@ -56,9 +76,10 @@ describe('learningFilters', () => {
             .filter((item) => item.subjectId === 'math');
         const stageGroups = groupLearningItemsByStage(mathItems);
 
-        expect(stageGroups.map((group) => group.stage.id)).toEqual(['elementary', 'junior_high']);
-        expect(stageGroups[0].items.some((item) => item.id === 'fractions')).toBe(true);
-        expect(stageGroups[1].items.some((item) => item.id === 'linear_equation')).toBe(true);
+        expect(stageGroups.map((group) => group.stage.id)).toEqual(['general', 'elementary', 'junior_high']);
+        expect(stageGroups[0].items.some((item) => item.id === 'othello')).toBe(true);
+        expect(stageGroups[1].items.some((item) => item.id === 'fractions')).toBe(true);
+        expect(stageGroups[2].items.some((item) => item.id === 'linear_equation')).toBe(true);
     });
 
     it('uses legacy disabled key when checking item visibility', () => {
