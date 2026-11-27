@@ -22,7 +22,7 @@ export const StageSection: React.FC<StageSectionProps> = ({ group, onSelectItem 
                     {group.stage.description}
                 </p>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 {group.items.map((item) => (
                     <LearningItemCard key={item.id} item={item} onSelect={onSelectItem} />
                 ))}

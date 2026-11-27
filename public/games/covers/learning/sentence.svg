@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBCFE8"/><stop offset="1" stop-color="#DB2777"/></linearGradient>
+  <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="2" fill="#fff" opacity=".22"/></pattern>
+  <filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#0f172a" flood-opacity=".22"/></filter>
+  <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#0f172a" flood-opacity=".18"/></filter>
+</defs>
+<rect width="800" height="500" fill="url(#bg)"/>
+<rect width="800" height="500" fill="url(#dots)"/>
+<circle cx="90" cy="70" r="140" fill="#fff" opacity=".16"/>
+<circle cx="730" cy="450" r="190" fill="#fff" opacity=".12"/>
+<circle cx="700" cy="60" r="60" fill="#fff" opacity=".14"/>
+<path d="M120 384 Q120 400 136 400 Q120 400 120 416 Q120 400 104 400 Q120 400 120 384Z" fill="#fff" opacity="0.75"/><path d="M690 138 Q690 150 702 150 Q690 150 690 162 Q690 150 678 150 Q690 150 690 138Z" fill="#fff" opacity="0.8"/><path d="M560 51 Q560 60 569 60 Q560 60 560 69 Q560 60 551 60 Q560 60 560 51Z" fill="#fff" opacity="0.7"/>
+
+<g filter="url(#sh)"><rect x="110" y="250" width="580" height="130" rx="32" fill="#fff" opacity=".9"/></g>
+<g filter="url(#sh)" transform="rotate(0 181 315)"><rect x="140" y="275" width="82" height="80" rx="20" fill="#FDE68A"/><rect x="140" y="339" width="82" height="16" rx="8" fill="#000" opacity=".08"/><text x="181" y="312" font-family="'Nunito','Baloo 2','PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif" font-size="40" font-weight="900" fill="#1f2937" text-anchor="middle" dominant-baseline="central" >I</text></g><g filter="url(#sh)" transform="rotate(0 299 315)"><rect x="232" y="275" width="134" height="80" rx="20" fill="#A7F3D0"/><rect x="232" y="339" width="134" height="16" rx="8" fill="#000" opacity=".08"/><text x="299" y="312" font-family="'Nunito','Baloo 2','PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif" font-size="40" font-weight="900" fill="#1f2937" text-anchor="middle" dominant-baseline="central" >can</text></g>
+<rect x="380" y="275" width="132" height="80" rx="20" fill="none" stroke="#F472B6" stroke-width="5" stroke-dasharray="14 10"/>
+<g filter="url(#sh)" transform="rotate(0 620 315)"><rect x="540" y="275" width="160" height="80" rx="20" fill="#BFDBFE"/><rect x="540" y="339" width="160" height="16" rx="8" fill="#000" opacity=".08"/><text x="620" y="312" font-family="'Nunito','Baloo 2','PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif" font-size="40" font-weight="900" fill="#1f2937" text-anchor="middle" dominant-baseline="central" >fast</text></g>
+<g filter="url(#sh)" transform="rotate(-9 459 160)"><rect x="392" y="120" width="134" height="80" rx="20" fill="#FBCFE8"/><rect x="392" y="184" width="134" height="16" rx="8" fill="#000" opacity=".08"/><text x="459" y="157" font-family="'Nunito','Baloo 2','PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif" font-size="40" font-weight="900" fill="#1f2937" text-anchor="middle" dominant-baseline="central" >run</text></g>
+<path d="M450 222 q4 22 0 40 m-12 -12 l12 13 l12 -13" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M600 150 l34 -50 M622 170 l50 -20" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".8"/>
+</svg>

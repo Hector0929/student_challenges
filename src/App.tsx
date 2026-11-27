@@ -280,7 +280,21 @@ function AppContent() {
   );
 }
 
+// dev 專用：截學習縮圖的預覽頁（production 打包時整段會被移除）
+const LearningCoverPreview = import.meta.env.DEV
+  ? lazy(() => import('./dev/LearningCoverPreview').then((m) => ({ default: m.LearningCoverPreview })))
+  : null;
+
 function App() {
+  if (LearningCoverPreview && window.location.pathname === '/__cover') {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <Suspense fallback={<PageLoading />}>
+          <LearningCoverPreview />
+        </Suspense>
+      </QueryClientProvider>
+    );
+  }
   return (
     <QueryClientProvider client={queryClient}>
       <UserProvider>

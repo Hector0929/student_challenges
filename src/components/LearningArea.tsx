@@ -5,7 +5,8 @@ import { useFamilySettings, DEFAULT_FAMILY_SETTINGS } from '../hooks/useFamilySe
 import type { LearningItem, LearningSubjectId } from '../features/learning/types/learning';
 import { LEARNING_ITEMS } from '../features/learning/config/learningItems';
 import { getVisibleLearningItems, groupLearningItemsBySubject } from '../features/learning/utils/learningFilters';
-import { toLearningModalPayload, getLearningItemDisplayName } from '../features/learning/utils/learningAdapters';
+import { toLearningModalPayload } from '../features/learning/utils/learningAdapters';
+import { LearningItemCard } from '../features/learning/components/LearningItemCard';
 import { SubjectSection } from '../features/learning/components/SubjectSection';
 import { getLearningEmbeddedContent } from '../features/learning/components/reactLearningRegistry';
 import { usePracticeReward } from '../features/learning/hooks/usePracticeReward';
@@ -78,18 +79,13 @@ export const LearningArea: React.FC<LearningAreaProps> = ({ userId, onGoHome, ch
             {/* 手機：左右滑；平板以上：並排 */}
             <div className="flex gap-3 overflow-x-auto snap-x pb-1 -mx-1 px-1 sm:grid sm:grid-cols-3 sm:overflow-visible">
                 {recommendations.map(({ item, reason }) => (
-                    <button
+                    <LearningItemCard
                         key={item.id}
-                        type="button"
-                        onClick={() => setSelectedItem(item)}
-                        className="snap-start shrink-0 w-[70%] sm:w-auto text-left rounded-control p-3 border-2 border-line bg-white cursor-pointer transition hover:-translate-y-0.5 hover:shadow-soft"
-                    >
-                        <div className="flex items-center gap-2">
-                            <span className="text-2xl">{item.icon}</span>
-                            <span className="font-heading font-bold truncate text-ink">{getLearningItemDisplayName(item)}</span>
-                        </div>
-                        <p className="font-body text-xs mt-1 text-primary-dark">{reason}</p>
-                    </button>
+                        item={item}
+                        note={reason}
+                        onSelect={setSelectedItem}
+                        className="snap-start shrink-0 w-[60%] sm:w-auto"
+                    />
                 ))}
             </div>
         </section>
