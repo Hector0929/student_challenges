@@ -148,6 +148,42 @@ img { -webkit-user-drag: none; }
 @keyframes fx { from { transform: translate(-50%, -50%) scale(0.3) rotate(-20deg); opacity: 0; } 40% { opacity: 1; } to { transform: translate(-50%, -50%) scale(1.5) rotate(10deg); opacity: 0; } }
 .banner { position: absolute; left: 50%; top: 46%; z-index: 7; transform: translate(-50%, -50%); padding: 8px 18px; border-radius: 14px; border: 3px solid var(--line); background: var(--gold); font: 700 22px var(--round); white-space: nowrap; animation: pop 1.2s ease forwards; pointer-events: none; }
 @keyframes pop { 0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0; } 15% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%) scale(1); } }
+/* 魔王戰：招式演出 */
+.fighter { z-index: 2; }
+.scene .dim { position: absolute; inset: 0; z-index: 1; background: rgba(20, 12, 30, 0.5); opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+.scene .dim.on { opacity: 1; }
+.scene.shake { animation: shake 0.45s ease; }
+.scene.shake-s { animation: shake-s 0.3s ease; }
+@keyframes shake { 15% { transform: translate(-9px, 4px); } 30% { transform: translate(8px, -5px); } 45% { transform: translate(-6px, 3px); } 60% { transform: translate(5px, -2px); } 80% { transform: translate(-2px, 1px); } }
+@keyframes shake-s { 30% { transform: translate(-4px, 2px); } 60% { transform: translate(3px, -2px); } }
+.flash { position: absolute; inset: 0; z-index: 8; pointer-events: none; animation: flash 0.35s ease-out forwards; }
+@keyframes flash { from { opacity: 0.85; } to { opacity: 0; } }
+.sprite { position: absolute; z-index: 5; font-size: 46px; line-height: 1; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.3)); }
+.sprite.huge { font-size: 84px; }
+.sprite.lock { font-size: 64px; animation: lock 0.3s ease-in-out infinite alternate; }
+@keyframes lock { from { transform: translate(-50%, -50%) scale(1.25) rotate(0deg); opacity: 0.6; } to { transform: translate(-50%, -50%) scale(0.9) rotate(45deg); opacity: 1; } }
+.beam { position: absolute; z-index: 4; transform-origin: 0 50%; border-radius: 99px; pointer-events: none; }
+.wave { position: absolute; z-index: 4; top: 34%; bottom: -6%; width: 70%; left: 0; pointer-events: none; border-radius: 50% 0 0 50% / 60% 0 0 40%; background: linear-gradient(90deg, rgba(255, 255, 255, 0.95), rgba(120, 200, 255, 0.92) 25%, rgba(40, 130, 220, 0.85) 70%, rgba(40, 130, 220, 0)); }
+.dmg.big { font-size: 48px; color: #ff5a3d; -webkit-text-stroke: 4px var(--line); }
+.dmg.crit.big { color: var(--gold); }
+.knock .mon { animation: knock 0.5s ease; filter: brightness(1.8) saturate(0.4); }
+@keyframes knock { 25% { transform: translate(-16%, 8%) rotate(-8deg); } 55% { transform: translate(-6%, 3%); } }
+.power .mon { animation: power 0.6s ease; filter: drop-shadow(0 0 10px #ffe36b) drop-shadow(0 0 4px #fff) brightness(1.3); }
+@keyframes power { 50% { transform: scale(1.15) translateY(-6%); } }
+.fighter .aura { position: absolute; z-index: 1; left: 50%; top: 40%; width: 110%; aspect-ratio: 1; transform: translate(-50%, -50%) scale(0.6); border-radius: 50%; background: radial-gradient(circle, rgba(255, 70, 50, 0.65), rgba(255, 140, 60, 0.25) 50%, transparent 70%); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.enemy.charging .aura { opacity: 1; animation: aura 0.7s ease-in-out infinite alternate; }
+.enemy.charging .mon { animation: tremble 0.12s linear infinite; }
+@keyframes aura { to { transform: translate(-50%, -50%) scale(0.95); } }
+@keyframes tremble { 25% { transform: translate(-2px, 1px); } 75% { transform: translate(2px, -1px); } }
+.enemy.stun .mon { animation: hit 0.45s ease 2; }
+.plate .warn { margin-top: 5px; padding: 2px 6px; border-radius: 8px; background: #ff5a3d; color: #fff; font-size: 11px; font-weight: 900; animation: glow 0.6s ease-in-out infinite alternate; }
+.cmd.sk { background: #fff1d6; }
+.cmd.big { background: #ffe0f0; }
+.cmd.big.ready { background: linear-gradient(135deg, #ffd36b, #ff9ccf); animation: glow 0.8s ease-in-out infinite alternate; }
+.cmd .meter { display: inline-flex; gap: 3px; vertical-align: middle; margin-left: 4px; }
+.cmd .meter i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--line); background: #e9e0d3; }
+.cmd .meter i.on { background: var(--gold); }
+.boss-warn { padding: 6px 10px; border-radius: 12px; border: 2px solid #ff5a3d; background: #fff0ec; color: #b8341c; font-size: 13px; font-weight: 800; line-height: 1.4; }
 
 .panel { flex: 1; min-height: 0; overflow-y: auto; margin: 10px; padding: 12px 14px; border-radius: 16px; border: 3px solid var(--line); background: #fff; box-shadow: 0 4px 0 var(--line); display: flex; flex-direction: column; gap: 10px; }
 .say-line { font-weight: 900; font-size: 16px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -325,7 +361,7 @@ const WORLD_MONS = {
   meadow: W_(E_("mushroom_kin", "蘑菇仔", "mushroom_kin", "support"), E_("cactus_boy", "仙人掌牛仔", "cactus_boy", "breaker"), E_("wind_slime", "旋風史萊姆", "wind_slime", "controller"), E_("mossy_golem", "青苔石像", "mossy_golem", "guardian"), B_("boss_slime", "翡翠巨岩獸", "guardian")),
   lake: W_(E_("ice_cube_slime", "冰塊史萊姆", "ice_cube_slime", "guardian"), E_("mystic_water", "水晶小妖", "mystic_water", "controller"), E_("sand_castle_crab", "沙堡蟹", "sand_castle_crab", "guardian"), E_("cloud_puff", "棉花雲", "cloud_puff", "support"), B_("boss_water", "珊瑚海龍王", "support")),
   lava: W_(E_("magma_blob", "岩漿球", "magma_blob", "guardian"), E_("demon_imp", "小惡魔", "demon_imp", "controller"), E_("nian_beast", "年獸", "nian_beast", "striker"), E_("gold_mimic", "寶箱怪", "gold_mimic", "support"), B_("boss_flame", "烈焰火鳳", "striker")),
-  storm: W_(E_("storm_lord", "烏雲怪", "storm_lord", "breaker"), E_("ufo_rider", "外星飛碟", "ufo_rider", "breaker"), E_("thunder_mouse", "閃電鼠", "thunder_mouse", "striker"), E_("clock_owl", "時鐘貓頭鷹", "clock_owl", "controller"), B_("boss_storm", "雷霆烏雲王", "breaker", "boss_thunder_king")),
+  storm: W_(E_("storm_lord", "烏雲怪", "storm_lord", "breaker"), E_("ufo_rider", "外星飛碟", "ufo_rider", "breaker"), E_("thunder_mouse", "閃電鼠", "thunder_mouse", "striker"), E_("clock_owl", "時鐘貓頭鷹", "clock_owl", "controller"), B_("boss_storm", "雷霆烏雲王", "breaker")),
   temple: W_(E_("rainbow_snail", "彩虹蝸牛", "rainbow_snail", "guardian"), E_("balloon_pup", "氣球小狗", "balloon_pup", "support"), E_("temple_cat", "黃金神殿貓", "temple_cat", "guardian"), E_("lantern_spirit", "燈籠精靈", "lantern_spirit", "support"), B_("boss_dragon", "彩虹飛龍", "striker")),
   star: W_(E_("comet_fox", "彗星狐", "comet_fox", "striker"), E_("space_jelly", "太空水母", "space_jelly", "controller"), E_("astro_turtle", "小行星龜", "astro_turtle", "guardian"), E_("robo_scout", "機器人偵察兵", "robo_scout", "breaker"), B_("boss_ufo", "星際指揮官", "breaker")),
 };
@@ -360,7 +396,7 @@ const MAX_LEN = [6, 7, 8, 9, 12, 12];
 const NODE_POS = [[22, 88], [62, 78], [82, 60], [44, 50], [16, 32], [60, 13]];
 const STAGE_KIND = ["word", "word", "word", "sentence", "mix", "boss"];
 const KIND_LABEL = { word: "單字", sentence: "句子", mix: "綜合", boss: "魔王", train: "特訓", custom: "老師出題", elite: "精英" };
-const ENEMY_HP = { word: 100, sentence: 100, mix: 130, boss: 220, train: 100, custom: 110, elite: 140 };
+const ENEMY_HP = { word: 100, sentence: 100, mix: 130, boss: 300, train: 100, custom: 110, elite: 140 };
 const XP_BASE = { word: 30, sentence: 35, mix: 40, boss: 90, train: 20, custom: 30, elite: 50 };
 /* 每一關有三個挑戰等級，打過前一級才能挑戰下一級；地圖上的星星就是打過的等級 */
 const TIERS = [
@@ -368,6 +404,29 @@ const TIERS = [
   { name: "騎士", icon: "⚔️", hp: 1, atk: 1, xp: 1 },
   { name: "勇者", icon: "👑", hp: 1.3, atk: 1.25, xp: 1.5 },
 ];
+/* 魔王戰：小招答單字、大招排句子；魔王每隔幾個行動先預告再出手。數值都集中在這裡調 */
+const BOSS_FIGHT = {
+  bigMult: 3,         // 大招傷害 = 小招 × 3
+  every: [3, 2, 2],   // 見習／騎士／勇者：魔王每幾個行動出手一次（狂暴後每個行動都出手）
+  heavy: 1.5,         // 預告過的大招式傷害 = 怪獸攻擊力 × 1.5
+  slap: 0.6,          // 答錯時的拍擊 = 怪獸攻擊力 × 0.6
+};
+/* 夥伴招式名稱依定位；大招附帶定位效果 */
+const MOVES = {
+  guardian: { small: "盾擊", big: "聖盾衝擊", icon: "🛡️", bigIcon: "🛡️", perk: "下次魔王攻擊減傷" },
+  striker: { small: "火花啄", big: "烈焰衝擊", icon: "🔥", bigIcon: "☄️", perk: "爆擊更痛" },
+  support: { small: "月光彈", big: "月光治癒波", icon: "🌙", bigIcon: "🌕", perk: "同時回復體力" },
+  controller: { small: "電光球", big: "超能爆發", icon: "⚡", bigIcon: "💫", perk: "退回 1 格能量" },
+  breaker: { small: "碎甲拳", big: "破甲重砲", icon: "👊", bigIcon: "💥", perk: "專打魔王" },
+};
+const BOSS_MOVES = {
+  meadow: { name: "落石重擊", fx: "rock" },
+  lake: { name: "海嘯衝擊", fx: "wave" },
+  lava: { name: "火球連射", fx: "fireballs" },
+  storm: { name: "落雷", fx: "thunder" },
+  temple: { name: "彩虹吐息", fx: "rainbow" },
+  star: { name: "雷射砲", fx: "laser" },
+};
 const BOSS_GATE = 2; // 魔王要用騎士以上打倒，才能前往下一個世界
 const ELITE_MIN = 3; // 這個世界有幾個易錯單字時出現精英怪
 const ELITE_POS = [84, 38];
@@ -567,6 +626,7 @@ const SFX = {
   tap: () => beep([880], 0.05, "triangle", 0.04),
   bad: () => beep([180, 140], 0.1, "sawtooth", 0.05),
   hit: () => beep([300, 220, 160], 0.06, "square", 0.06),
+  charge: () => beep([220, 277, 330, 440], 0.07, "sawtooth", 0.04),
   crit: () => beep([523, 784, 1046], 0.07, "square", 0.06),
   heal: () => beep([660, 880, 990], 0.08, "sine", 0.06),
   win: () => beep([523, 659, 784, 1046], 0.12, "triangle", 0.07),
@@ -919,7 +979,7 @@ function renderPrep(st) {
         <button class="ghost-btn" data-p="all">🔊 全部唸一次</button>
         <button class="ghost-btn" data-p="reroll">🔄 換一組</button>
       </div>
-      <button class="ghost-btn" data-p="warm">🧩 暖身配對（完成後必殺 +1）</button>
+      <button class="ghost-btn" data-p="warm">🧩 暖身配對（完成後${kind === "boss" ? "能量" : "必殺"} +1）</button>
       <button class="big-btn" data-p="go">⚔️ 準備好了，出發！</button>
     </div>`;
   app.querySelectorAll("[data-w]").forEach((b) => b.addEventListener("click", () => speak(set[+b.dataset.w].en, true)));
@@ -936,6 +996,7 @@ function renderPrep(st) {
 /* 暖身：中文和英文配對，配錯沒有懲罰 */
 function renderWarmup(st) {
   const { w, set } = st;
+  const g = st.kind === "boss" ? "能量" : "必殺";
   keyHandler = null;
   setTheme(w);
   const left = shuffle(set), right = shuffle(set);
@@ -946,7 +1007,7 @@ function renderWarmup(st) {
       <span class="pill world-pick"><span>🧩 暖身配對</span></span>
     </div>
     <div class="prep">
-      <div class="prep-head"><b>把中文和英文配成一對</b><small data-msg>先點左邊的中文，再點右邊的英文。全部配對完成，戰鬥一開始就有 1 格必殺！</small></div>
+      <div class="prep-head"><b>把中文和英文配成一對</b><small data-msg>先點左邊的中文，再點右邊的英文。全部配對完成，戰鬥一開始就有 1 格${g}！</small></div>
       <div class="match">
         <div class="col">${left.map((x, k) => `<button class="mt" data-l="${k}">${x.emoji ? x.emoji + " " : ""}${esc(x.zh)}</button>`).join("")}</div>
         <div class="col">${right.map((x, k) => `<button class="mt en" data-r="${k}">${esc(x.en)}</button>`).join("")}</div>
@@ -967,10 +1028,10 @@ function renderWarmup(st) {
       selL = selR = null;
       if (++done === set.length) {
         SFX.win();
-        msg.textContent = "全部配對完成！戰鬥一開始必殺 +1";
+        msg.textContent = `全部配對完成！戰鬥一開始${g} +1`;
         const skip = $('[data-p="skip"]');
         skip.className = "big-btn";
-        skip.textContent = "⚔️ 出發！（必殺 +1）";
+        skip.textContent = `⚔️ 出發！（${g} +1）`;
         skip.dataset.p = "fight";
       }
     } else {
@@ -1071,6 +1132,12 @@ function battle(cfg) {
     potionsUsed: 0,
   };
   if (cfg.warm) B.gauge = Math.min(B.gaugeMax, B.gauge + 1);
+  /* 魔王戰狀態：cd 倒數到 0 出手；charging＝已預告；guardNow＝這個行動選了防禦；guardNext＝守護大招的護盾 */
+  const isBoss = !!cfg.enemy.boss;
+  const bossMove = BOSS_MOVES[w.id] || BOSS_MOVES.meadow;
+  const moves = MOVES[p.role] || MOVES.guardian;
+  const bossEvery = () => (B.rage ? 1 : BOSS_FIGHT.every[tier - 1]);
+  if (isBoss) Object.assign(B, { cd: bossEvery(), charging: false, guardNow: false, guardNext: false });
   const enemyName = (cfg.enemy.elite ? "精英·" : ENEMY_PREFIX[tier - 1]) + cfg.enemy.name;
   const glow = cfg.enemy.elite ? "drop-shadow(0 0 7px #ffcf3d) drop-shadow(0 0 3px #fff3b0)" : tier === 3 ? "drop-shadow(0 0 7px #ff4b3b) drop-shadow(0 0 3px #ff9a3d)" : "";
   const tierText = kind === "train" || kind === "elite" ? "" : ` · ${T.icon}${T.name}`;
@@ -1082,8 +1149,10 @@ function battle(cfg) {
         <span class="stage-tag">${esc(stageText)}</span>
         <button class="pill flee" data-act="flee">🏃 逃跑</button>
         ${w.decor.slice(0, 3).map((d, k) => `<span class="decor" style="left:${[8, 46, 84][k]}%;top:${[12, 6, 52][k]}%;font-size:22px">${d}</span>`).join("")}
-        <div class="plate e"><div class="nm"><span>${cfg.enemy.boss ? "👑 " : cfg.enemy.elite ? "❗ " : ""}${esc(enemyName)}</span><small>HP <span data-ehpt>${B.ehp}</span></small></div><div class="hpbar"><i data-ehp style="width:100%"></i></div></div>
+        <div class="dim" data-dim></div>
+        <div class="plate e"><div class="nm"><span>${cfg.enemy.boss ? "👑 " : cfg.enemy.elite ? "❗ " : ""}${esc(enemyName)}</span><small>HP <span data-ehpt>${B.ehp}</span></small></div><div class="hpbar"><i data-ehp style="width:100%"></i></div><div data-warn></div></div>
         <div class="fighter enemy ${cfg.enemy.boss ? "boss" : ""}" data-enemy><div class="body">
+          ${isBoss ? `<span class="aura"></span>` : ""}
           ${cfg.enemy.elite ? `<span class="crown">✨</span>` : ""}
           <img class="mon" src="${IMG(cfg.enemy.img)}" alt="${esc(enemyName)}" style="filter:${monFilter(cfg.enemy, glow)}">
           <img class="plat" src="${IMG(`tower-gen3/tile_${w.tile}.png`)}" alt="">
@@ -1112,7 +1181,7 @@ function battle(cfg) {
     $("[data-hpt]").textContent = `${Math.max(0, Math.ceil(B.hp))}/${B.max}`;
     const g = $("[data-gauge]");
     g.className = `gauge ${B.gauge >= B.gaugeMax ? "full" : ""}`;
-    g.innerHTML = `必殺 ${Array.from({ length: B.gaugeMax }, (_, k) => `<i class="${k < B.gauge ? "on" : ""}"></i>`).join("")}`;
+    g.innerHTML = `${isBoss ? "能量" : "必殺"} ${Array.from({ length: B.gaugeMax }, (_, k) => `<i class="${k < B.gauge ? "on" : ""}"></i>`).join("")}`;
   }
   function floatText(target, text, cls = "") {
     const r = target.getBoundingClientRect(), s = scene.getBoundingClientRect();
@@ -1135,6 +1204,7 @@ function battle(cfg) {
     setTimeout(() => d.remove(), 520);
   }
   function banner(text) {
+    scene.querySelectorAll(".banner").forEach((x) => x.remove()); // 一次只顯示一個，避免疊在一起
     const d = document.createElement("div");
     d.className = "banner";
     d.textContent = text;
@@ -1143,13 +1213,169 @@ function battle(cfg) {
   }
   const anim = (el, cls, ms) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); };
 
-  /* 敵人反擊：答錯一次就挨一下 */
+  /* ---- 招式演出用的小工具（座標都是相對 .scene） ---- */
+  const dimEl = $("[data-dim]");
+  const dim = (on) => dimEl.classList.toggle("on", on);
+  function spot(el, y = 0.45) {
+    const r = el.getBoundingClientRect(), s = scene.getBoundingClientRect();
+    return { x: r.left - s.left + r.width / 2, y: r.top - s.top + r.height * y };
+  }
+  function sprite(text, at, cls = "") {
+    const d = document.createElement("div");
+    d.className = `sprite ${cls}`;
+    d.textContent = text;
+    d.style.left = `${at.x}px`;
+    d.style.top = `${at.y}px`;
+    scene.append(d);
+    return d;
+  }
+  const done = (a, ms) => Promise.race([a.finished.catch(() => {}), wait(ms + 80)]);
+  async function fly(text, from, to, ms, { cls = "", s0 = 0.7, s1 = 1.2, rot = 0, ease = "ease-in" } = {}) {
+    const d = sprite(text, from, cls);
+    const a = d.animate([
+      { transform: `translate(-50%, -50%) scale(${s0})` },
+      { transform: `translate(calc(-50% + ${to.x - from.x}px), calc(-50% + ${to.y - from.y}px)) scale(${s1}) rotate(${rot}deg)` },
+    ], { duration: ms, easing: ease, fill: "forwards" });
+    await done(a, ms);
+    d.remove();
+  }
+  function flash(color = "#fff") {
+    const d = document.createElement("div");
+    d.className = "flash";
+    d.style.background = color;
+    scene.append(d);
+    setTimeout(() => d.remove(), 400);
+  }
+  function beam(from, to, bg, thick, ms) {
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const d = document.createElement("div");
+    d.className = "beam";
+    Object.assign(d.style, { left: `${from.x}px`, top: `${from.y - thick / 2}px`, width: `${Math.hypot(dx, dy)}px`, height: `${thick}px`, background: bg, transform: `rotate(${Math.atan2(dy, dx)}rad)` });
+    scene.append(d);
+    d.animate([
+      { clipPath: "inset(0 100% 0 0)", opacity: 1 },
+      { clipPath: "inset(0 0 0 0)", opacity: 1, offset: 0.3 },
+      { clipPath: "inset(0 0 0 0)", opacity: 1, offset: 0.75 },
+      { clipPath: "inset(0 0 0 0)", opacity: 0 },
+    ], { duration: ms, fill: "forwards" });
+    setTimeout(() => d.remove(), ms + 50);
+  }
+  function burst(at, emoji, n = 6) {
+    for (let k = 0; k < n; k++) {
+      const ang = (Math.PI * 2 * k) / n + Math.random() * 0.5, dist = 50 + Math.random() * 40;
+      fly(emoji, at, { x: at.x + Math.cos(ang) * dist, y: at.y + Math.sin(ang) * dist }, 450, { s0: 0.4, s1: 0.2, ease: "ease-out" });
+    }
+  }
+  const buzz = (ms) => { if (navigator.vibrate) try { navigator.vibrate(ms); } catch { /* 不支援震動 */ } };
+  function setWarn() {
+    const el = $("[data-warn]");
+    el.className = B.charging ? "warn" : "";
+    el.textContent = B.charging ? `⚠️ 蓄力中 → 下回合【${bossMove.name}】` : "";
+    enemyEl.classList.toggle("charging", !!B.charging);
+  }
+
+  /* 魔王的大招式：蓄力 → 招式飛過去 → 命中 */
+  async function bossSpecial() {
+    const guard = B.guardNow || B.guardNext;
+    const dmg = Math.max(1, Math.round(B.eatk * BOSS_FIGHT.heavy * (guard ? p.def || 0.5 : 1) * (0.9 + Math.random() * 0.2)));
+    B.guardNext = false;
+    panel.innerHTML = `<div class="say-line" style="justify-content:center;font-size:18px">👑 ${esc(cfg.enemy.name)}使出【${esc(bossMove.name)}】！</div>${guard ? `<div class="log" style="text-align:center">🛡️ 擋住了一半！</div>` : ""}`;
+    B.charging = false;
+    setWarn();
+    dim(true);
+    banner(`${bossMove.name}！`);
+    anim(enemyEl, "power", 600);
+    await wait(650);
+    const from = spot(enemyEl), to = spot(allyEl);
+    const top = { x: to.x, y: -60 };
+    switch (bossMove.fx) {
+      case "rock":
+        await fly("🪨", top, to, 420, { cls: "huge", s0: 1, s1: 1.1, rot: 200 });
+        burst(to, "💨", 5);
+        break;
+      case "wave": {
+        const wv = document.createElement("div");
+        wv.className = "wave";
+        scene.append(wv);
+        const sw = scene.clientWidth;
+        wv.animate([{ transform: `translateX(${sw}px)` }, { transform: `translateX(${-sw * 0.8}px)` }], { duration: 900, easing: "ease-in-out", fill: "forwards" });
+        fly("🌊", { x: sw + 30, y: to.y - 20 }, { x: -40, y: to.y - 30 }, 900, { cls: "huge", s0: 1, s1: 1, ease: "ease-in-out" });
+        await wait(480);
+        setTimeout(() => wv.remove(), 480);
+        break;
+      }
+      case "fireballs":
+        for (let k = 0; k < 3; k++) {
+          fly("🔥", from, { x: to.x + (k - 1) * 18, y: to.y + (k - 1) * 10 }, 380, { s0: 0.6, s1: 1.3 });
+          await wait(140);
+        }
+        await wait(240);
+        flash("#ff9a3d");
+        break;
+      case "thunder":
+        flash("#fffbe0");
+        await wait(120);
+        beam({ x: to.x + 6, y: -10 }, { x: to.x, y: to.y }, "linear-gradient(90deg, #fffbe0, #ffe14d, #fff)", 16, 500);
+        await fly("⚡", top, to, 160, { cls: "huge", s0: 1.6, s1: 1.8 });
+        flash("#fff");
+        break;
+      case "rainbow":
+        beam(from, to, "linear-gradient(90deg, #ff6b6b, #ffb36b, #fff36b, #7dfc9a, #6bc8ff, #b57bff)", 30, 800);
+        await wait(260);
+        flash("#fff3ff");
+        break;
+      case "laser": {
+        const lock = sprite("🎯", to, "lock");
+        await wait(650);
+        lock.remove();
+        beam(from, to, "linear-gradient(90deg, #fff, #ff3b5c)", 12, 600);
+        await wait(180);
+        flash("#ff3b5c");
+        break;
+      }
+    }
+    /* 命中：震動、擊退、頓一下 */
+    anim(scene, "shake", 450);
+    anim(allyEl, "knock", 500);
+    fx(allyEl, "💥");
+    SFX.bad();
+    B.hp = Math.max(0, B.hp - dmg);
+    floatText(allyEl, `-${dmg}`, "big");
+    paintBars();
+    buzz([60, 40, 80]);
+    await wait(700);
+    dim(false);
+    if (B.hp <= 0 && !B.over) { await wait(300); lose(); }
+  }
+  /* 每個行動結束後輪到魔王：倒數、預告、出手 */
+  async function bossTurn() {
+    if (B.over) return;
+    B.cd--;
+    if (B.charging && B.cd <= 0) {
+      await bossSpecial();
+      if (B.over) return;
+      B.cd = bossEvery();
+    }
+    B.guardNow = false;
+    if (!B.charging && B.cd <= 1) {
+      B.charging = true;
+      setWarn();
+      SFX.charge();
+      banner(`⚠️ ${cfg.enemy.name}正在蓄力…`);
+      await wait(900);
+    }
+    menu();
+  }
+  const afterAction = () => (isBoss ? bossTurn() : menu());
+
+  /* 敵人反擊：答錯一次就挨一下（魔王戰裡是比較輕的拍擊） */
   async function enemyStrike(defending) {
-    const dmg = Math.max(1, Math.round(B.eatk * (defending ? p.def || 0.5 : 1) * (0.9 + Math.random() * 0.2)));
+    const dmg = Math.max(1, Math.round(B.eatk * (isBoss ? BOSS_FIGHT.slap : 1) * (defending ? p.def || 0.5 : 1) * (0.9 + Math.random() * 0.2)));
     anim(enemyEl, "lunge-e", 450);
     await wait(180);
     anim(allyEl, "hit", 450);
-    fx(allyEl, "💥");
+    if (isBoss) anim(scene, "shake-s", 300);
+    fx(allyEl, isBoss ? "💢" : "💥");
     SFX.bad();
     B.hp = Math.max(0, B.hp - dmg);
     floatText(allyEl, `-${dmg}`);
@@ -1158,13 +1384,13 @@ function battle(cfg) {
     if (B.hp <= 0 && !B.over) { await wait(400); lose(); }
   }
   async function allyStrike(q, perfect, defending) {
+    if (isBoss) return bossAllyStrike(q, perfect, defending, bigNow);
     const special = !defending && B.gauge >= B.gaugeMax;
     const base = q.type === "sentence" ? 34 : 25;
     let dmg = base * p.atk * (1 + 0.04 * (P.lv - 1));
     if (perfect) dmg *= 1.2;
     if (defending) dmg *= 0.5;
     if (special) dmg *= p.crit || 2;
-    if (cfg.enemy.boss && p.bossDmg) dmg *= p.bossDmg;
     dmg = Math.round(dmg * (0.92 + Math.random() * 0.16));
     if (special) { B.gauge = 0; banner("必殺技！"); await wait(500); }
     anim(allyEl, "lunge-a", 450);
@@ -1175,32 +1401,97 @@ function battle(cfg) {
     B.ehp = Math.max(0, B.ehp - dmg);
     floatText(enemyEl, `-${dmg}`, special || perfect ? "crit" : "");
     if (perfect && !defending && !special) B.gauge = Math.min(B.gaugeMax, B.gauge + 1);
-    if (perfect && !defending && p.regen && B.hp < B.max) {
-      const h = Math.max(1, Math.round(B.max * p.regen));
-      B.hp = Math.min(B.max, B.hp + h);
-      setTimeout(() => floatText(allyEl, `+${h}`, "heal"), 300);
-    }
+    regen(perfect && !defending);
     paintBars();
     await wait(550);
-    if (B.ehp <= 0) {
-      enemyEl.classList.add("faint");
-      await wait(800);
-      win();
-    } else if (cfg.enemy.boss && tier === 3 && !B.rage && B.ehp <= B.emax / 2) {
-      /* 勇者魔王剩一半血：狂暴化，攻擊變強、改成句子為主 */
+    if (B.ehp <= 0) return finish();
+    if (B.gauge >= B.gaugeMax && !special) banner("必殺技準備好了！");
+    menu();
+  }
+  function regen(ok) {
+    if (!ok || !p.regen || B.hp >= B.max) return;
+    const h = Math.max(1, Math.round(B.max * p.regen));
+    B.hp = Math.min(B.max, B.hp + h);
+    setTimeout(() => floatText(allyEl, `+${h}`, "heal"), 300);
+  }
+  async function finish() {
+    enemyEl.classList.remove("charging");
+    enemyEl.classList.add("faint");
+    $("[data-warn]").className = "";
+    $("[data-warn]").textContent = "";
+    await wait(800);
+    win();
+  }
+  /* 魔王戰的夥伴攻擊：小招（單字）累積能量，大招（句子）花光能量、打斷蓄力 */
+  async function bossAllyStrike(q, perfect, defending, big) {
+    let dmg = 25 * p.atk * (1 + 0.04 * (P.lv - 1));
+    if (big) dmg *= BOSS_FIGHT.bigMult * (p.crit ? 1 + (p.crit - 2) * 0.4 : 1); // 輸出型：×1.2，進化 ×1.4
+    if (perfect) dmg *= 1.2;
+    if (defending) dmg *= 0.5;
+    if (p.bossDmg) dmg *= p.bossDmg;
+    dmg = Math.round(dmg * (0.92 + Math.random() * 0.16));
+    const from = spot(allyEl), to = spot(enemyEl);
+    if (big) {
+      B.gauge = 0;
+      paintBars();
+      dim(true);
+      banner(`${moves.bigIcon} ${moves.big}！`);
+      anim(allyEl, "power", 600);
+      SFX.charge();
+      await wait(650);
+      anim(allyEl, "lunge-a", 450);
+      await fly(moves.bigIcon, from, to, 420, { cls: "huge", s0: 0.6, s1: 1.8, rot: 20 });
+      flash("#fff6c8");
+      anim(scene, "shake", 450);
+      burst(to, "✨", 7);
+      buzz(60);
+    } else {
+      anim(allyEl, "lunge-a", 450);
+      await fly(moves.icon, from, to, 260, { s0: 0.6, s1: 1.1 });
+    }
+    anim(enemyEl, big ? "knock" : "hit", 500);
+    fx(enemyEl, big ? "🌟" : perfect ? "✨" : "⚔️");
+    (big || perfect ? SFX.crit : SFX.hit)();
+    B.ehp = Math.max(0, B.ehp - dmg);
+    floatText(enemyEl, `-${dmg}`, `${big || perfect ? "crit" : ""} ${big ? "big" : ""}`);
+    if (!big && !defending) B.gauge = Math.min(B.gaugeMax, B.gauge + (perfect ? 2 : 1));
+    regen(perfect && !defending);
+    if (big) {
+      /* 定位效果 */
+      if (p.role === "guardian") { B.guardNext = true; setTimeout(() => floatText(allyEl, "🛡️ 護盾", "heal"), 300); }
+      if (p.role === "support" && B.hp < B.max) {
+        const h = Math.max(1, Math.round(B.max * 0.25));
+        B.hp = Math.min(B.max, B.hp + h);
+        setTimeout(() => floatText(allyEl, `+${h}`, "heal"), 450);
+      }
+      if (p.role === "controller") B.gauge = 1;
+    }
+    paintBars();
+    await wait(big ? 650 : 500);
+    if (B.ehp <= 0) { dim(false); return finish(); }
+    if (big && B.charging) {
+      B.charging = false;
+      B.cd = bossEvery() + 1; // bossTurn 會先減 1
+      setWarn();
+      anim(enemyEl, "stun", 900);
+      banner("打斷了蓄力！");
+      await wait(900);
+    }
+    dim(false);
+    if (tier === 3 && !B.rage && B.ehp <= B.emax / 2) {
+      /* 勇者魔王剩一半血：狂暴化，攻擊變強、每個行動都蓄力出手 */
       B.rage = true;
       B.eatk *= 1.3;
-      cfg.order = ["sentence", "sentence", "word"];
-      B.turn = 0;
+      B.cd = Math.min(B.cd, 2);
       enemyEl.classList.add("rage");
       banner(`${cfg.enemy.name}狂暴化了！`);
       SFX.lose();
       await wait(1100);
-      menu();
-    } else {
-      if (B.gauge >= B.gaugeMax && !special) banner("必殺技準備好了！");
-      menu();
+    } else if (!big && B.gauge >= B.gaugeMax) {
+      banner("能量滿了！可以放大招");
+      await wait(700);
     }
+    await bossTurn();
   }
 
   function nextQuestion() {
@@ -1209,12 +1500,14 @@ function battle(cfg) {
     return cfg.next[type]();
   }
   let queued = null;
+  let bigNow = false; // 魔王戰：這一題是不是大招
   function peekType() { return cfg.order[B.turn % cfg.order.length]; }
 
   /* 指令選單 */
   function menu() {
     if (B.over) return;
     keyHandler = null;
+    if (isBoss) return bossMenu();
     const t = peekType();
     const ready = B.gauge >= B.gaugeMax;
     panel.innerHTML = `
@@ -1241,7 +1534,40 @@ function battle(cfg) {
       else if (e.key === "3" || e.key === "p") panel.querySelector('[data-c="pot"]:not(:disabled)')?.click();
     };
   }
-  function usePotion() {
+  /* 魔王戰指令：小招／大招／防禦／藥水 */
+  function bossMenu() {
+    B.guardNow = false;
+    const ready = B.gauge >= B.gaugeMax;
+    const lack = B.gaugeMax - B.gauge;
+    const meter = `<span class="meter">${Array.from({ length: B.gaugeMax }, (_, k) => `<i class="${k < B.gauge ? "on" : ""}"></i>`).join("")}</span>`;
+    const warn = B.charging
+      ? `<div class="boss-warn">⚠️ ${esc(cfg.enemy.name)}正在蓄力，下回合會使出【${esc(bossMove.name)}】！${ready ? "放大招可以打斷它，" : ""}按防禦可以擋下一半。</div>`
+      : "";
+    panel.innerHTML = `
+      <div class="say-line"><span class="who">${esc(p.name)}</span>要用什麼招式？</div>
+      ${warn}
+      <div class="cmds">
+        <button class="cmd sk" data-c="sk"><b>${moves.icon} 小招・${esc(moves.small)}</b><small>${tier === 1 ? "選出一個單字" : "拼一個單字"}・能量 +1，零失誤 +2</small></button>
+        <button class="cmd big ${ready ? "ready" : ""}" data-c="big" ${ready ? "" : "disabled"}><b>${moves.bigIcon} 大招・${esc(moves.big)}</b><small>排一個句子・傷害 ×${BOSS_FIGHT.bigMult}・${esc(moves.perk)}${meter}${ready ? "" : `<br>能量還差 ${lack} 格`}</small></button>
+        <button class="cmd def" data-c="def"><b>🛡️ 防禦</b><small>${tier === 3 ? "提示開頭" : "看著答案"}拼單字・魔王的攻擊減半</small></button>
+        <button class="cmd pot" data-c="pot" ${P.potions > 0 && B.hp < B.max ? "" : "disabled"}><b>🧪 藥水 ×${P.potions}</b><small>${p.potion ? "回復全部體力" : "回復一半體力"}・會用掉一個行動</small></button>
+      </div>
+      <div class="log">${B.mistakes ? `目前失誤 ${B.mistakes} 次・` : ""}答錯會被拍一下；魔王每 ${bossEvery()} 個行動會蓄力出大招</div>`;
+    panel.querySelectorAll("[data-c]").forEach((b) => b.addEventListener("click", () => {
+      if (B.busy || B.over || b.disabled) return;
+      SFX.tap();
+      const c = b.dataset.c;
+      if (c === "sk") ask(false, "word");
+      else if (c === "big") ask(false, "sentence");
+      else if (c === "def") ask(true, "word");
+      else usePotion();
+    }));
+    keyHandler = (e) => {
+      const c = { 1: "sk", a: "sk", Enter: "sk", 2: "big", b: "big", 3: "def", d: "def", 4: "pot", p: "pot" }[e.key];
+      if (c) panel.querySelector(`[data-c="${c}"]:not(:disabled)`)?.click();
+    };
+  }
+  async function usePotion() {
     if (P.potions <= 0 || B.hp >= B.max) return;
     P.potions--; B.potionsUsed++; save();
     const h = p.potion ? B.max - B.hp : Math.round(B.max / 2);
@@ -1250,13 +1576,23 @@ function battle(cfg) {
     fx(allyEl, "💚");
     floatText(allyEl, `+${h}`, "heal");
     paintBars();
-    menu();
+    if (!isBoss) return menu();
+    B.busy = true;
+    await wait(500);
+    await bossTurn();
+    B.busy = false;
   }
 
   /* 出題與作答 */
-  function ask(defending) {
+  function ask(defending, type) {
     if (defending) B.defends++;
-    const q = queued || nextQuestion();
+    let q;
+    if (type) {
+      /* 魔王戰：玩家自己選題型；按「↩ 指令」退回來的同類題目沿用 */
+      q = queued && queued.type === type ? queued : cfg.next[type]();
+      bigNow = type === "sentence";
+      B.guardNow = defending;
+    } else q = queued || nextQuestion();
     queued = null;
     q.type === "word" ? askWord(q, defending) : askSentence(q, defending);
   }
@@ -1540,7 +1876,7 @@ function battle(cfg) {
   }
 
   paintBars();
-  panel.innerHTML = `<div class="say-line" style="justify-content:center;font-size:18px">${cfg.enemy.boss ? "👑 魔王" : "野生的"}「${esc(enemyName)}」出現了！</div>${cfg.warm ? `<div class="log">🧩 暖身完成，必殺 +1</div>` : ""}`;
+  panel.innerHTML = `<div class="say-line" style="justify-content:center;font-size:18px">${cfg.enemy.boss ? "👑 魔王" : "野生的"}「${esc(enemyName)}」出現了！</div>${cfg.warm ? `<div class="log">🧩 暖身完成，${isBoss ? "能量" : "必殺"} +1</div>` : ""}${isBoss ? `<div class="log" style="text-align:center">小招答單字累積能量，集滿就能用句子放大招！</div>` : ""}`;
   B.busy = true;
   setTimeout(() => { B.busy = false; menu(); }, 900);
 }
