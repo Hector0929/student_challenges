@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { Plus, Trash2, X, Save, Users } from 'lucide-react';
 import { ClayDialog } from '../components/ClayDialog';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -8,11 +8,14 @@ import { useUser } from '../contexts/UserContext';
 import { ProfileAvatar } from '../features/avatar/ProfileAvatar';
 import { AvatarEditor } from '../features/avatar/AvatarEditor';
 
+const RoomFullScreen = lazy(() => import('../features/room/RoomFullScreen').then((m) => ({ default: m.RoomFullScreen })));
+
 export const ChildManagement: React.FC = () => {
     const { user } = useUser();
     const queryClient = useQueryClient();
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [avatarChild, setAvatarChild] = useState<Profile | null>(null);
+    const [roomChildId, setRoomChildId] = useState<string | null>(null);
     const [formData, setFormData] = useState({
         name: '',
         avatar_url: '👦'
@@ -120,6 +123,8 @@ export const ChildManagement: React.FC = () => {
         );
     }
 
+    const roomChild = roomChildId ? children?.find((c) => c.id === roomChildId) ?? null : null;
+
     return (
         <div className="max-w-6xl mx-auto">
             {/* Header Area */}
@@ -156,6 +161,13 @@ export const ChildManagement: React.FC = () => {
                                         className="px-2 py-0.5 rounded-full border-2 border-line bg-white font-heading text-xs text-ink cursor-pointer hover:bg-surface"
                                     >
                                         ✏️ 捏臉
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setRoomChildId(child.id)}
+                                        className="px-2 py-0.5 rounded-full border-2 border-line bg-white font-heading text-xs text-ink cursor-pointer hover:bg-surface"
+                                    >
+                                        🏠 房間
                                     </button>
                                 </div>
                                 <div className="flex-1 min-w-0">
@@ -262,6 +274,11 @@ export const ChildManagement: React.FC = () => {
                 </form>
             </ClayDialog>
 
+            {roomChild && (
+                <Suspense fallback={null}>
+                    <RoomFullScreen key={roomChild.id} isOpen onClose={() => setRoomChildId(null)} profile={roomChild} />
+                </Suspense>
+            )}
             {avatarChild && <AvatarEditor key={avatarChild.id} isOpen onClose={() => setAvatarChild(null)} profile={avatarChild} />}
         </div>
     );

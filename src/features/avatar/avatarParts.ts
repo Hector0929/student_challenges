@@ -220,14 +220,20 @@ export function normalizeAvatar(raw: unknown): AvatarConfig | null {
 const byId = <T extends AvatarPart>(list: T[], id: string) => list.find((x) => x.id === id) ?? list[0];
 
 /** 畫出頭像 SVG 字串；所有內容都來自上面的常數，設定值只用來查表 */
-export function renderAvatarSvg(raw: AvatarConfig, { background = true }: { background?: boolean } = {}): string {
+export function renderAvatarSvg(
+    raw: AvatarConfig,
+    { background = true, frame }: { background?: boolean; /** 放進另一張 SVG 裡時的位置和大小 */ frame?: { x: number; y: number; size: number } } = {},
+): string {
     const c = normalizeAvatar(raw) ?? DEFAULT_AVATAR;
     const face = byId(FACES, c.face);
     const hair = byId(HAIRS, c.hair);
     const skin = SKIN[c.skin];
     const hairFill = `fill="${HAIR_COLORS[c.hairColor]}" ${o}`;
     const shine = hair.id === 'buzz' ? '' : `<path d="M70 46 Q84 36 100 36" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".35"/>`;
-    return `<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" style="display:block;width:100%;height:100%">${
+    const box = frame
+        ? `x="${Number(frame.x)}" y="${Number(frame.y)}" width="${Number(frame.size)}" height="${Number(frame.size)}" overflow="visible"`
+        : 'style="display:block;width:100%;height:100%"';
+    return `<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" ${box}>${
         background ? `<rect width="200" height="200" fill="${BG[c.bg]}"/><circle cx="100" cy="92" r="78" fill="#fff" opacity=".22"/>` : ''
     }${hair.back ? `<path d="${hair.back}" ${hairFill}/>` : ''}${outfitSvg(c.outfit, CLOTH[c.outfitColor], skin)}<rect x="88" y="132" width="24" height="26" fill="${skin}" ${o}/><circle cx="${100 - face.ear}" cy="100" r="11" fill="${skin}" ${o}/><circle cx="${100 + face.ear}" cy="100" r="11" fill="${skin}" ${o}/><path d="${face.d}" fill="${skin}" ${o}/>${byId(CHEEKS, c.cheek).svg()}${byId(EYES, c.eyes).svg()}${byId(MOUTHS, c.mouth).svg()}<path d="${hair.front}" ${hairFill}/>${shine}${
         hair.tie ? `<circle cx="${hair.tie[0]}" cy="${hair.tie[1]}" r="6" fill="${CLOTH[0]}" ${o} stroke-width="3"/>` : ''

@@ -49,6 +49,8 @@ export interface Profile {
     avatar_url?: string;
     /** 捏臉頭像設定（見 features/avatar/avatarParts.ts）；需執行 add_avatar_config.sql */
     avatar_config?: unknown;
+    /** 我的房間佈置（見 features/room/roomModel.ts）；需執行 add_room_config.sql */
+    room_config?: unknown;
     parent_id?: string;
     family_id?: string;
     pin_code?: string; // Hashed/Encrypted ideally, but frontend might just send it

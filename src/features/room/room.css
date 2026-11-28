@@ -1,0 +1,13 @@
+/* 我的房間 */
+.room-scene { touch-action: none; user-select: none; -webkit-user-select: none; }
+.room-scene .room-item { cursor: grab; }
+.room-scene .room-item.is-dragging { cursor: grabbing; filter: drop-shadow(0 6px 4px rgba(58, 42, 36, 0.3)); }
+.room-scene:not(.is-editable) { touch-action: auto; }
+.room-bob { animation: room-bob 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes room-bob {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50% { transform: translateY(-5px) scale(0.98, 1.02); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-bob { animation: none; }
+}
