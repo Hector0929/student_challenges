@@ -47,6 +47,8 @@ export interface Profile {
     name: string;
     student_id?: string;
     avatar_url?: string;
+    /** 捏臉頭像設定（見 features/avatar/avatarParts.ts）；需執行 add_avatar_config.sql */
+    avatar_config?: unknown;
     parent_id?: string;
     family_id?: string;
     pin_code?: string; // Hashed/Encrypted ideally, but frontend might just send it

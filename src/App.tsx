@@ -11,6 +11,7 @@ import { ForcePinSetup } from './components/ForcePinSetup';
 import { needsPinSetup } from './lib/pin';
 import { ResetPassword } from './pages/ResetPassword';
 import { supabase } from './lib/supabase';
+import { ProfileAvatar } from './features/avatar/ProfileAvatar';
 import './index.css';
 
 // 各頁面分開打包：孩子端不會下載家長頁，家長端也不會下載 3D 群島與怪獸塔
@@ -157,7 +158,7 @@ function AppContent() {
             </div>
           ) : (
             <div className="flex items-center gap-2">
-              <span className="text-xl">{user.avatar_url || '👦'}</span>
+              <ProfileAvatar profile={user} className="w-8 h-8" emojiClassName="text-xl" />
               <span className="font-bold">{user.name}</span>
               <span className="text-ink-muted text-xs font-body">(小小冒險家)</span>
             </div>

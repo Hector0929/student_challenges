@@ -14,6 +14,8 @@ import { useUser } from '../contexts/UserContext';
 import type { Quest } from '../types/database';
 import { computeTodayProgress } from '../lib/todayProgress';
 import { useMountOnFirstOpen } from '../hooks/useMountOnFirstOpen';
+import { ProfileAvatar } from '../features/avatar/ProfileAvatar';
+import { AvatarEditor } from '../features/avatar/AvatarEditor';
 
 // 怪獸塔、世界島、商店、3D 群島都是第一次打開時才下載（見 useMountOnFirstOpen）
 const MonsterTowerV4 = lazy(() =>
@@ -65,6 +67,7 @@ export const ChildDashboard: React.FC<ChildDashboardProps> = ({ userId, onGoHome
     const [isExchangeDialogOpen, setIsExchangeDialogOpen] = useState(false);
     const [isTowerOpen, setIsTowerOpen] = useState(false);
     const [shopMode, setShopMode] = useState<'monster' | 'bank' | null>(null);
+    const [isAvatarOpen, setIsAvatarOpen] = useState(false);
     const [isIslandOpen, setIsIslandOpen] = useState(false);
     const towerMounted = useMountOnFirstOpen(isTowerOpen);
     const shopMounted = useMountOnFirstOpen(shopMode !== null);
@@ -218,9 +221,16 @@ export const ChildDashboard: React.FC<ChildDashboardProps> = ({ userId, onGoHome
                     <div className="contents lg:flex lg:flex-col lg:gap-5">
                         {/* 問候＋父母的叮嚀 */}
                         <section aria-label="問候" className="clay-card p-5 flex items-start gap-4 rounded-card order-1 lg:order-none">
-                            <span className="w-14 h-14 shrink-0 rounded-full flex items-center justify-center text-3xl bg-surface border-2 border-line">
-                                {user?.avatar_url || '👦'}
-                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setIsAvatarOpen(true)}
+                                aria-label="換造型"
+                                title="換造型"
+                                className="relative w-14 h-14 shrink-0 rounded-full flex items-center justify-center text-3xl bg-surface border-2 border-line cursor-pointer transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-primary"
+                            >
+                                <ProfileAvatar profile={user} className="w-full h-full" />
+                                <span aria-hidden="true" className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-white border-2 border-line flex items-center justify-center text-xs">✏️</span>
+                            </button>
                             <div className="min-w-0 flex-1">
                                 <h1 className="font-heading text-xl font-bold text-ink">
                                     {greetingByHour()}，{user?.name || '冒險家'}！
@@ -350,6 +360,7 @@ export const ChildDashboard: React.FC<ChildDashboardProps> = ({ userId, onGoHome
                     </RPGDialog>
 
                     <ExchangeRequestDialog isOpen={isExchangeDialogOpen} onClose={() => setIsExchangeDialogOpen(false)} />
+                    {isAvatarOpen && user && <AvatarEditor isOpen onClose={() => setIsAvatarOpen(false)} profile={user} />}
 
                     {towerMounted && (
                         <Suspense fallback={null}>

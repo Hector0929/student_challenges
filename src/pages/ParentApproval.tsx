@@ -4,6 +4,7 @@ import { useDailyLogs, useApproveQuest, useRejectQuest, usePendingQuests, useUpd
 import { usePendingExchangeRequests, useApproveExchangeRequest, useRejectExchangeRequest } from '../hooks/useExchangeRequests';
 import { formatDate } from '../lib/supabase';
 import type { DailyLog, Quest } from '../types/database';
+import { ProfileAvatar } from '../features/avatar/ProfileAvatar';
 
 interface DailyLogWithDetails extends DailyLog {
     quest?: Quest;
@@ -321,7 +322,7 @@ export const ParentApproval: React.FC = () => {
                                     <div className="flex items-start gap-4">
                                         {/* Icon */}
                                         <div className="clay-icon-circle bg-white text-4xl shrink-0" style={{ width: '64px', height: '64px', borderRadius: '18px' }}>
-                                            {request.profiles?.avatar_url || '👦'}
+                                            <ProfileAvatar profile={request.profiles} className="w-full h-full" />
                                         </div>
 
                                         {/* Details */}

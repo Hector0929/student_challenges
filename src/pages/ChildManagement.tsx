@@ -5,11 +5,14 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import type { Profile } from '../types/database';
 import { useUser } from '../contexts/UserContext';
+import { ProfileAvatar } from '../features/avatar/ProfileAvatar';
+import { AvatarEditor } from '../features/avatar/AvatarEditor';
 
 export const ChildManagement: React.FC = () => {
     const { user } = useUser();
     const queryClient = useQueryClient();
     const [isDialogOpen, setIsDialogOpen] = useState(false);
+    const [avatarChild, setAvatarChild] = useState<Profile | null>(null);
     const [formData, setFormData] = useState({
         name: '',
         avatar_url: '👦'
@@ -143,8 +146,17 @@ export const ChildManagement: React.FC = () => {
                     children.map((child) => (
                         <div key={child.id} className="clay-card p-5 animate-bounce-in rounded-card">
                             <div className="flex items-start gap-4">
-                                <div className="clay-icon-circle bg-white text-4xl shrink-0" style={{ width: '64px', height: '64px', borderRadius: '18px' }}>
-                                    {child.avatar_url || '👦'}
+                                <div className="flex flex-col items-center gap-1.5 shrink-0">
+                                    <div className="clay-icon-circle bg-white text-4xl" style={{ width: '64px', height: '64px', borderRadius: '18px' }}>
+                                        <ProfileAvatar profile={child} className="w-full h-full" />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setAvatarChild(child)}
+                                        className="px-2 py-0.5 rounded-full border-2 border-line bg-white font-heading text-xs text-ink cursor-pointer hover:bg-surface"
+                                    >
+                                        ✏️ 捏臉
+                                    </button>
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     <h3 className="font-heading font-bold text-2xl mb-1 text-ink">{child.name}</h3>
@@ -249,6 +261,8 @@ export const ChildManagement: React.FC = () => {
                     </div>
                 </form>
             </ClayDialog>
+
+            {avatarChild && <AvatarEditor key={avatarChild.id} isOpen onClose={() => setAvatarChild(null)} profile={avatarChild} />}
         </div>
     );
 };

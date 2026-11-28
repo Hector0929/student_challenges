@@ -21,6 +21,7 @@ import { ParentMonsterShopManager } from '../components/ParentMonsterShopManager
 import type { LearningItem } from '../features/learning/types/learning';
 import { LEARNING_ITEMS } from '../features/learning/config/learningItems';
 import { getManageableLearningItems } from '../features/learning/utils/learningFilters';
+import { ProfileAvatar } from '../features/avatar/ProfileAvatar';
 
 // Component for individual game toggle
 type ToggleableItem = Pick<FunGame, 'id' | 'name' | 'icon'> | Pick<LearningItem, 'id' | 'name' | 'icon'>;
@@ -72,7 +73,7 @@ const ChildStarRow = ({ child, onAdjust }: { child: Profile; onAdjust: (child: P
     return (
         <div className="flex items-center justify-between bg-white border-2 border-indigo-100 p-3 rounded-2xl shadow-sm">
             <div className="flex items-center gap-3">
-                <div className="clay-icon-circle bg-white text-2xl" style={{ width: '52px', height: '52px', borderRadius: '14px' }}>{child.avatar_url || '👦'}</div>
+                <div className="clay-icon-circle bg-white text-2xl" style={{ width: '52px', height: '52px', borderRadius: '14px' }}><ProfileAvatar profile={child} className="w-11 h-11" /></div>
                 <div>
                     <div className="font-heading font-bold text-base text-ink">{child.name}</div>
                     <div className="text-xs text-yellow-600 font-bold flex items-center gap-1">
@@ -767,7 +768,7 @@ export const ParentSettings: React.FC = () => {
             >
                 <form onSubmit={handleAdjustSubmit} className="space-y-4">
                     <div className="text-center mb-4">
-                        <div className="text-4xl mb-2">{adjustChild?.avatar_url}</div>
+                        <div className="text-4xl mb-2 flex justify-center"><ProfileAvatar profile={adjustChild} className="w-14 h-14" /></div>
                         <p className="font-heading">
                             正在調整 <span className="text-blue-600">{adjustChild?.name}</span> 的錢包
                         </p>

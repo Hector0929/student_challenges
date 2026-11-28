@@ -9,6 +9,7 @@ import { needsPinSetup } from '../lib/pin';
 import { isQuestVisibleToChild, useDailyLogs, useQuests, useStarBalance } from '../hooks/useQuests';
 import { computeTodayProgress } from '../lib/todayProgress';
 import { formatStars } from '../lib/formatStars';
+import { ProfileAvatar } from '../features/avatar/ProfileAvatar';
 
 interface RoleSelectionProps {
     onChildSelected: (child: Profile) => void;
@@ -315,8 +316,12 @@ function ChildCard({ child, colors, onSelect }: { child: Profile; colors: [strin
                         style={{ transition: 'stroke-dasharray .5s ease' }}
                     />
                 </svg>
-                <div className="absolute inset-[14%] group-hover:scale-105 transition-transform" style={{ background: ground, clipPath: HEX }} />
-                <span className="relative text-4xl drop-shadow">{child.avatar_url || '👦'}</span>
+                {!child.avatar_config && <div className="absolute inset-[14%] group-hover:scale-105 transition-transform" style={{ background: ground, clipPath: HEX }} />}
+                {child.avatar_config ? (
+                    <ProfileAvatar profile={child} className="relative w-[66%] h-[66%] border-2 border-white shadow-soft group-hover:scale-105 transition-transform" />
+                ) : (
+                    <span className="relative text-4xl drop-shadow">{child.avatar_url || '👦'}</span>
+                )}
             </div>
             <span className="font-heading font-bold text-base sm:text-lg leading-tight truncate max-w-full text-ink">
                 {child.name}

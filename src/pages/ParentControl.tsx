@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabase';
 import { useQuery } from '@tanstack/react-query';
 import { COMMON_EMOJIS } from '../lib/constants';
 import { useUser } from '../contexts/UserContext';
+import { ProfileAvatar } from '../features/avatar/ProfileAvatar';
 
 export const ParentControl: React.FC = () => {
     const [activeTab, setActiveTab] = useState<'active' | 'pending'>('active');
@@ -470,7 +471,7 @@ export const ParentControl: React.FC = () => {
                                         : 'bg-white text-gray-500 border-gray-200 hover:border-indigo-300'
                                         }`}
                                 >
-                                    <span>{child.avatar_url || '👦'}</span>
+                                    <ProfileAvatar profile={child} className="w-6 h-6" />
                                     <span>{child.name}</span>
                                 </button>
                             ))}
