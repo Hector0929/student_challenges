@@ -26,10 +26,13 @@ interface AvatarEditorProps {
     profile: { id: string; name: string; avatar_config?: unknown; owned_cosmetics?: unknown };
 }
 
-const Svg: React.FC<{ config: AvatarConfig; className?: string }> = ({ config, className = '' }) => {
-    const html = useMemo(() => renderAvatarSvg(config), [config]);
+const Svg: React.FC<{ config: AvatarConfig; className?: string; crop?: 'full' | 'portrait' }> = ({ config, className = '', crop = 'full' }) => {
+    const html = useMemo(() => renderAvatarSvg(config, { crop }), [config, crop]);
     return <span className={`block overflow-hidden ${className}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: html }} />;
 };
+
+/** 這幾類要看全身才看得出差別，其他（臉、頭髮、頭飾…）縮圖放大頭部 */
+const FULL_BODY_TABS = new Set<string>(['outfit', 'bg']);
 
 export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, profile }) => {
     const [config, setConfig] = useState<AvatarConfig>(() => normalizeAvatar(profile.avatar_config) ?? DEFAULT_AVATAR);
@@ -108,7 +111,7 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
         >
             <div className="grid gap-4 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-start">
                 <div className="flex flex-col items-center gap-3 sm:sticky sm:top-0">
-                    <Svg config={config} className="w-40 h-40 sm:w-48 sm:h-48 rounded-full border-[3px] border-line shadow-soft" />
+                    <Svg config={config} className="w-40 h-40 sm:w-48 sm:h-48 rounded-3xl border-[3px] border-line shadow-soft" />
                     <button
                         type="button"
                         onClick={() => setConfig(randomAvatar())}
@@ -170,7 +173,7 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
                                     aria-label={price !== undefined ? `${part.name}（${price} 星幣，可以先試穿）` : reward ? `${part.name}（打倒${reward.bossName}才能拿到，可以先試穿）` : undefined}
                                     className={`relative flex flex-col items-center gap-1 p-1 pb-1.5 rounded-2xl border-2 bg-white cursor-pointer transition-colors ${on ? 'border-primary bg-green-50' : reward ? 'border-dashed border-violet-400 hover:bg-violet-50' : locked ? 'border-dashed border-amber-400 hover:bg-amber-50' : 'border-line hover:bg-surface'}`}
                                 >
-                                    <Svg config={withPart(config, cat.key, part.id)} className="w-full aspect-square rounded-xl" />
+                                    <Svg config={withPart(config, cat.key, part.id)} crop={FULL_BODY_TABS.has(cat.key) ? 'full' : 'portrait'} className="w-full aspect-square rounded-xl" />
                                     <span className={`font-body text-xs font-bold ${on ? 'text-primary-dark' : 'text-ink-soft'}`}>{part.name}</span>
                                     {price !== undefined && <PriceTag price={price} className="absolute top-1.5 right-1.5" />}
                                     {reward && <BossTag className="absolute top-1.5 right-1.5" />}

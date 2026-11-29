@@ -186,3 +186,14 @@ export function pointToTile(px: number, py: number): [number, number] {
     const v = (py - ORIGIN_Y) / (A / 2);
     return [Math.floor((u + v) / 2), Math.floor((v - u) / 2)];
 }
+
+/** 調整顏色明暗：k < 1 變暗，k > 1 往白色調亮（低多邊形的受光面、背光面用） */
+export const shade = (hex: string, k: number) =>
+    '#' +
+    [1, 3, 5]
+        .map((i) => {
+            const v = parseInt(hex.slice(i, i + 2), 16);
+            const next = k > 1 ? v + (255 - v) * (k - 1) : v * k;
+            return Math.max(0, Math.min(255, Math.round(next))).toString(16).padStart(2, '0');
+        })
+        .join('');

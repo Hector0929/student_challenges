@@ -15,15 +15,13 @@ import { BossTag, PriceTag } from '../cosmetics/PriceTag';
 import { buyErrorMessage, useBuyCosmetics } from '../cosmetics/useBuyCosmetics';
 import { useOwnedCosmetics } from '../cosmetics/useOwnedCosmetics';
 import { FurnitureThumb } from './roomArt';
-import { RoomScene, type ItemRef } from './RoomScene';
+import { RoomScene, SCENE_VB_H, SCENE_VB_W, type ItemRef } from './RoomScene';
 import { useRoomMonsters, useSaveRoom } from './useRoomData';
 import {
     DEFAULT_ROOM,
     FLOORS,
     FURNITURE,
     MAX_ITEMS,
-    VIEW_H,
-    VIEW_W,
     WALLS,
     findFreeTile,
     furnitureDef,
@@ -207,9 +205,9 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
 
             <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
                 {/* 房間 */}
-                <div className="relative flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4">
-                    <div className="w-full h-full max-w-[880px] flex items-center justify-center">
-                        <div className="w-full max-h-full" style={{ aspectRatio: `${VIEW_W} / ${VIEW_H}`, maxWidth: `calc((100dvh - 300px) * ${VIEW_W / VIEW_H})`, minWidth: 'min(100%, 320px)' }}>
+                <div className="relative flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 bg-[#6CAE38]">
+                    <div className="w-full h-full max-w-[980px] flex items-center justify-center">
+                        <div className="w-full max-h-full" style={{ aspectRatio: `${SCENE_VB_W} / ${SCENE_VB_H}`, maxWidth: `calc((100dvh - 280px) * ${SCENE_VB_W / SCENE_VB_H})`, minWidth: 'min(100%, 320px)' }}>
                             <RoomScene room={room} monsters={monsterMap} avatar={avatar} avatarEmoji={profile.avatar_url ?? undefined} editable selected={sel} onSelect={setSelected} onMove={move} />
                         </div>
                     </div>

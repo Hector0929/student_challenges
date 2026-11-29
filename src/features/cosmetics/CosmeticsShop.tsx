@@ -17,7 +17,7 @@ interface CosmeticsShopProps {
 }
 
 const AvatarPreview: React.FC<{ base: AvatarConfig; item: Cosmetic | BossReward }> = ({ base, item }) => {
-    const html = useMemo(() => renderAvatarSvg({ ...base, [item.slot]: item.partId }), [base, item]);
+    const html = useMemo(() => renderAvatarSvg({ ...base, [item.slot]: item.partId }, { crop: item.slot === 'outfit' ? 'full' : 'portrait' }), [base, item]);
     return <span className="block w-full h-full overflow-hidden rounded-xl" aria-hidden="true" dangerouslySetInnerHTML={{ __html: html }} />;
 };
 

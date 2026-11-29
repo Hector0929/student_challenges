@@ -15,7 +15,7 @@ interface ProfileAvatarProps {
  */
 export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({ profile, className = '', emojiClassName = '', fallback = '👦' }) => {
     const config = normalizeAvatar(profile?.avatar_config);
-    const svg = useMemo(() => (config ? renderAvatarSvg(config) : null), [config && JSON.stringify(config)]); // eslint-disable-line react-hooks/exhaustive-deps
+    const svg = useMemo(() => (config ? renderAvatarSvg(config, { crop: 'portrait' }) : null), [config && JSON.stringify(config)]); // eslint-disable-line react-hooks/exhaustive-deps
 
     if (!svg) {
         return (

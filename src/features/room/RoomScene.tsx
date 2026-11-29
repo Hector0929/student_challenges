@@ -1,10 +1,11 @@
 /**
- * 房間畫面：一張 SVG 畫出地板、牆壁、家具、怪獸和自己。
+ * 房間畫面（3D Low-Poly 島嶼佈景 ＋ 積木踏板地板 ＋ 1:3 全身角色）：
+ * 一張 SVG 畫出外圍低多邊形草地、松樹、岩石、水岸，以及立體厚牆、3D 方塊地板、家具、怪獸和自己。
  * 可以直接拖拉東西；拖不太動的小朋友也可以「點一下選取 → 點空地」搬過去。
  */
 import React, { useMemo, useRef, useState } from 'react';
-import { CLOTH, renderAvatarSvg, type AvatarConfig } from '../avatar/avatarParts';
-import { FurnitureArt, LINE, Shadow } from './roomArt';
+import { renderAvatarSvg, type AvatarConfig } from '../avatar/avatarParts';
+import { FurnitureArt, Shadow } from './roomArt';
 import type { RoomMonster } from './roomMonsters';
 import {
     A,
@@ -12,8 +13,6 @@ import {
     GRID,
     ORIGIN_X,
     ORIGIN_Y,
-    VIEW_H,
-    VIEW_W,
     WALL_H,
     WALLS,
     canPlace,
@@ -21,12 +20,19 @@ import {
     isFlat,
     isMonsterKey,
     pointToTile,
+    shade,
     tileCenter,
     type RoomConfig,
 } from './roomModel';
 import './room.css';
 
 export type ItemRef = number | 'me';
+
+/** 擴展後的畫布 viewBox：保留原本 (ORIGIN_X=240, ORIGIN_Y=150) 座標系，四周留出 Low-Poly 草地與松樹空間 */
+export const SCENE_VB_X = -84;
+export const SCENE_VB_Y = -20;
+export const SCENE_VB_W = 648;
+export const SCENE_VB_H = 448;
 
 interface RoomSceneProps {
     room: RoomConfig;
@@ -57,27 +63,166 @@ const anchorOf = (k: string, x: number, y: number): [number, number] => {
     return isFlat(k) ? [cx, cy + A / 2] : [cx, cy];
 };
 
-function Floor({ style }: { style: (typeof FLOORS)[number] }) {
-    const tiles: React.ReactNode[] = [];
-    for (let x = 0; x < GRID; x++)
-        for (let y = 0; y < GRID; y++) {
-            const fill = style.style === 'check' ? ((x + y) % 2 ? style.b : style.a) : style.style === 'plank' ? (y % 2 ? style.b : style.a) : style.a;
-            tiles.push(<polygon key={`${x},${y}`} points={tilePoly(x, y)} fill={fill} stroke={style.style === 'solid' ? style.b : 'rgba(93,64,55,.12)'} strokeWidth={1} />);
-        }
-    const L = [ORIGIN_X - GRID * A, ORIGIN_Y + (GRID * A) / 2];
-    const B = [ORIGIN_X, ORIGIN_Y + GRID * A];
-    const R = [ORIGIN_X + GRID * A, ORIGIN_Y + (GRID * A) / 2];
-    const T = 12;
+/** Low-Poly 三角錐松樹（含斜向地面陰影、樹幹與三面明暗樹冠） */
+function LowPolyTree({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
     return (
-        <g>
-            <polygon points={`${L[0]},${L[1]} ${B[0]},${B[1]} ${B[0]},${B[1] + T} ${L[0]},${L[1] + T}`} fill="#A87650" stroke={LINE} strokeWidth={2.5} strokeLinejoin="round" />
-            <polygon points={`${R[0]},${R[1]} ${B[0]},${B[1]} ${B[0]},${B[1] + T} ${R[0]},${R[1] + T}`} fill="#8E6243" stroke={LINE} strokeWidth={2.5} strokeLinejoin="round" />
-            {tiles}
-            <polygon points={`${ORIGIN_X},${ORIGIN_Y} ${R[0]},${R[1]} ${B[0]},${B[1]} ${L[0]},${L[1]}`} fill="none" stroke={LINE} strokeWidth={2.5} strokeLinejoin="round" />
+        <g transform={`translate(${x} ${y}) scale(${s})`} pointerEvents="none">
+            {/* 左上陽光往左下／後方投射的三角錐陰影 */}
+            <polygon points="0,0 -52,-14 -22,-26" fill="#2A5416" opacity={0.32} />
+            {/* 樹幹（左亮右暗） */}
+            <polygon points="-5,2 0,4 0,-10 -5,-10" fill="#7C4D2B" />
+            <polygon points="0,4 5,2 5,-10 0,-10" fill="#59351C" />
+            {/* 多面體錐形樹冠（三塊明暗切面） */}
+            <polygon points="0,-70 -26,-10 -6,-4" fill="#56A637" />
+            <polygon points="0,-70 -6,-4 10,-5" fill="#46912B" />
+            <polygon points="0,-70 10,-5 26,-11" fill="#33731D" />
         </g>
     );
 }
 
+/** Low-Poly 多面體岩石（含斜向陰影與頂／左／右三個切面） */
+function LowPolyRock({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+    return (
+        <g transform={`translate(${x} ${y}) scale(${s})`} pointerEvents="none">
+            <polygon points="-14,2 -34,-5 -10,-12 10,-4" fill="#2A5416" opacity={0.3} />
+            <polygon points="-16,2 -20,-9 -7,-16 3,-11 -2,4" fill="#9E9B98" />
+            <polygon points="-7,-16 9,-15 16,-7 3,-11" fill="#B5B2AF" />
+            <polygon points="3,-11 16,-7 14,3 -2,4" fill="#787572" />
+        </g>
+    );
+}
+
+/** 外圍 Low-Poly 綠地島嶼背景（對齊爬塔棋盤的幾何草地、水岸、樹木與岩石） */
+function IslandBackground() {
+    return (
+        <g pointerEvents="none">
+            {/* 底層草地主色 */}
+            <rect x={SCENE_VB_X} y={SCENE_VB_Y} width={SCENE_VB_W} height={SCENE_VB_H} fill="#76B843" />
+            {/* Low-Poly 多邊形地形切面 */}
+            <polygon points="-84,-20 210,-20 90,110 -84,170" fill="#68AA36" />
+            <polygon points="210,-20 564,-20 390,95 240,18" fill="#88C651" />
+            <polygon points="390,95 564,-20 564,210 450,240" fill="#94CF5B" />
+            <polygon points="-84,170 90,110 20,295 -84,330" fill="#5D9D2D" />
+            <polygon points="-84,330 20,295 240,392 140,428 -84,428" fill="#6FB03C" />
+            <polygon points="240,392 450,240 564,210 564,428 240,428" fill="#7EC049" />
+            <polygon points="140,428 240,392 370,428" fill="#63A332" />
+
+            {/* 左上角 Low-Poly 幾何水岸 */}
+            <polygon points="-84,-20 96,-20 -84,96" fill="#3B90CA" />
+            <polygon points="-84,-20 24,-20 -25,38 -84,45" fill="#489DD7" />
+            <polygon points="24,-20 96,-20 -25,38" fill="#3282BC" />
+            <polygon points="-84,45 -25,38 -84,96" fill="#2B77AF" />
+            {/* 水岸草坡邊緣切面 */}
+            <polygon points="96,-20 112,-20 -84,108 -84,96" fill="#549127" />
+
+            {/* 房間左後方的背景樹木與岩石（在牆體後面） */}
+            <LowPolyTree x={68} y={46} s={0.78} />
+            <LowPolyTree x={115} y={76} s={0.72} />
+            <LowPolyRock x={92} y={88} s={0.85} />
+            <LowPolyTree x={22} y={136} s={0.95} />
+            <LowPolyRock x={-8} y={188} s={1.05} />
+            <LowPolyTree x={-34} y={168} s={0.92} />
+        </g>
+    );
+}
+
+/** 房間前景與兩側的 Low-Poly 樹木與岩石（在牆體與地板之後繪製，營造環繞立體感） */
+function IslandForeground() {
+    return (
+        <g pointerEvents="none">
+            <LowPolyTree x={-26} y={266} s={1.05} />
+            <LowPolyRock x={-44} y={322} s={1.1} />
+            <LowPolyTree x={118} y={396} s={0.95} />
+            <LowPolyTree x={508} y={214} s={0.96} />
+            <LowPolyTree x={496} y={292} s={1.06} />
+            <LowPolyTree x={402} y={376} s={0.88} />
+            <LowPolyRock x={448} y={384} s={1.0} />
+        </g>
+    );
+}
+
+/** 3D 積木踏板式地板磚（對齊遊戲棋盤格的灰色石頭底座＋內嵌亮色立體方塊） */
+function Floor({ style }: { style: (typeof FLOORS)[number] }) {
+    const tiles: React.ReactNode[] = [];
+    const inset = 0.82; // 內嵌亮色方塊比例
+    const lift = 2.4; // 方塊微凸高度
+
+    for (let x = 0; x < GRID; x++) {
+        for (let y = 0; y < GRID; y++) {
+            const [cx, cy] = tileCenter(x, y);
+            const baseFill =
+                style.style === 'check'
+                    ? (x + y) % 2
+                        ? style.b
+                        : style.a
+                    : style.style === 'plank'
+                      ? y % 2
+                          ? style.b
+                          : style.a
+                      : (x + y) % 2
+                        ? shade(style.a, 0.96)
+                        : style.a;
+            const leftSide = shade(baseFill, 0.84);
+            const rightSide = shade(baseFill, 0.7);
+            const w = A * inset;
+            const h = (A / 2) * inset;
+
+            // 外圈石質溝槽底板
+            const outerPts = tilePoly(x, y);
+            // 內嵌方塊頂面（微向上位移 lift）
+            const topPts = `${cx},${cy - h - lift} ${cx + w},${cy - lift} ${cx},${cy + h - lift} ${cx - w},${cy - lift}`;
+            // 內嵌方塊左前厚度邊
+            const leftRim = `${cx - w},${cy - lift} ${cx},${cy + h - lift} ${cx},${cy + h} ${cx - w},${cy}`;
+            // 內嵌方塊右前厚度邊
+            const rightRim = `${cx},${cy + h - lift} ${cx + w},${cy - lift} ${cx + w},${cy} ${cx},${cy + h}`;
+
+            tiles.push(
+                <g key={`${x},${y}`}>
+                    <polygon points={outerPts} fill="#727A82" />
+                    <polygon points={leftRim} fill={leftSide} />
+                    <polygon points={rightRim} fill={rightSide} />
+                    <polygon points={topPts} fill={baseFill} />
+                    <polyline
+                        points={`${cx - w},${cy - lift} ${cx},${cy - h - lift} ${cx + w},${cy - lift}`}
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeOpacity={0.35}
+                        strokeWidth={0.9}
+                    />
+                </g>,
+            );
+        }
+    }
+
+    const L = [ORIGIN_X - GRID * A, ORIGIN_Y + (GRID * A) / 2];
+    const B = [ORIGIN_X, ORIGIN_Y + GRID * A];
+    const R = [ORIGIN_X + GRID * A, ORIGIN_Y + (GRID * A) / 2];
+    const T = 16; // 地基石座厚度
+    return (
+        <g>
+            {/* 房間地基投射在草地上的大斜向陰影 */}
+            <polygon
+                points={`${L[0]},${L[1] + T} ${B[0]},${B[1] + T} ${B[0] - 28},${B[1] + T + 12} ${L[0] - 46},${L[1] + T - 10} ${L[0] - 32},${L[1] - 48}`}
+                fill="#295216"
+                opacity={0.35}
+            />
+            {/* 左前地基石座側面（受光面） */}
+            <polygon points={`${L[0]},${L[1]} ${B[0]},${B[1]} ${B[0]},${B[1] + T} ${L[0]},${L[1] + T}`} fill="#8B8884" />
+            {/* 右前地基石座側面（背光暗面） */}
+            <polygon points={`${R[0]},${R[1]} ${B[0]},${B[1]} ${B[0]},${B[1] + T} ${R[0]},${R[1] + T}`} fill="#6A6764" />
+            {tiles}
+            {/* 左牆投射在地板內側的斜向半透明陰影 */}
+            <polygon
+                points={`${ORIGIN_X},${ORIGIN_Y} ${ORIGIN_X + 1.8 * A},${ORIGIN_Y + 0.9 * A} ${L[0] + 1.8 * A},${L[1] + 0.9 * A} ${L[0]},${L[1]}`}
+                fill="#10253A"
+                opacity={0.14}
+                pointerEvents="none"
+            />
+        </g>
+    );
+}
+
+/** 3D 立體厚牆體（無黑邊，含牆頂厚度蓋板、前端立體牆厚切面與斜向內牆陰影） */
 function Walls({ theme }: { theme: (typeof WALLS)[number] }) {
     const dark = theme.pattern === 'star';
     const pattern = (id: string, angle: number) => (
@@ -86,77 +231,112 @@ function Walls({ theme }: { theme: (typeof WALLS)[number] }) {
             {theme.pattern === 'dot' && <circle cx={12} cy={12} r={3} fill={theme.ink} />}
             {theme.pattern === 'star' && (
                 <>
-                    <circle cx={6} cy={8} r={1.4} fill={theme.ink} />
-                    <circle cx={18} cy={19} r={1} fill="#FFFFFF" opacity={0.8} />
+                    <circle cx={6} cy={8} r={1.5} fill={theme.ink} />
+                    <circle cx={18} cy={19} r={1.1} fill="#FFFFFF" opacity={0.85} />
                 </>
             )}
         </pattern>
     );
     const N = GRID;
+    const W_THICK = 10; // 牆頂與側邊立體厚度
+    const LEnd = [ORIGIN_X - N * A, ORIGIN_Y + (N * A) / 2];
+    const REnd = [ORIGIN_X + N * A, ORIGIN_Y + (N * A) / 2];
+
     return (
         <g>
             <defs>
                 {pattern('room-wall-l', -SLOPE)}
                 {pattern('room-wall-r', SLOPE)}
             </defs>
+
+            {/* 左牆面與右牆面（右牆背光稍深，形成自然 3D 轉角） */}
             <polygon points={wallQuad('L', 0, N, 0, WALL_H)} fill={theme.left} />
-            <polygon points={wallQuad('R', 0, N, 0, WALL_H)} fill={theme.right} />
+            <polygon points={wallQuad('R', 0, N, 0, WALL_H)} fill={shade(theme.right, dark ? 0.78 : 0.88)} />
             {theme.pattern !== 'none' && (
                 <>
                     <polygon points={wallQuad('L', 0, N, 0, WALL_H)} fill="url(#room-wall-l)" />
                     <polygon points={wallQuad('R', 0, N, 0, WALL_H)} fill="url(#room-wall-r)" />
                 </>
             )}
-            {/* 踢腳板 */}
-            <polygon points={wallQuad('L', 0, N, 0, 9)} fill="#FFFFFF" opacity={0.75} />
-            <polygon points={wallQuad('R', 0, N, 0, 9)} fill="#FFFFFF" opacity={0.6} />
-            {/* 右牆的窗戶 */}
-            <polygon points={wallQuad('R', 2.6, 4.6, 52, 112)} fill="#FFFFFF" stroke={LINE} strokeWidth={2.5} strokeLinejoin="round" />
-            <polygon points={wallQuad('R', 2.75, 4.45, 58, 106)} fill={dark ? '#26235A' : '#BDE6FF'} stroke={LINE} strokeWidth={1.5} />
+
+            {/* 牆角斜向陽光陰影（左上陽光在左牆角落形成的斜切暗部） */}
+            <polygon points={`${wallPt('L', 0, 0)} ${wallPt('L', 1.4, 0)} ${wallPt('L', 0, WALL_H)}`} fill="#0D1333" opacity={0.22} />
+
+            {/* 立體踢腳板 */}
+            <polygon points={wallQuad('L', 0, N, 0, 9)} fill="#E9EDF5" opacity={0.85} />
+            <polygon points={wallQuad('R', 0, N, 0, 9)} fill="#C5CCE0" opacity={0.75} />
+
+            {/* 右牆的 3D 嵌框窗戶 */}
+            <polygon points={wallQuad('R', 2.55, 4.65, 50, 114)} fill="#C7D0E0" />
+            <polygon points={wallQuad('R', 2.62, 4.58, 52, 112)} fill="#EEF2F8" />
+            <polygon points={wallQuad('R', 2.75, 4.45, 58, 106)} fill={dark ? '#1B1A47' : '#8FD4FA'} />
             {dark ? (
-                <circle cx={ORIGIN_X + 4 * A} cy={ORIGIN_Y + 2 * A - 92} r={7} fill="#FFE58A" />
+                <circle cx={ORIGIN_X + 4 * A} cy={ORIGIN_Y + 2 * A - 92} r={7.5} fill="#FFE58A" />
             ) : (
-                <ellipse cx={ORIGIN_X + 3.3 * A} cy={ORIGIN_Y + 1.65 * A - 92} rx={10} ry={5} fill="#FFFFFF" />
+                <polygon
+                    points={`${ORIGIN_X + 3.1 * A},${ORIGIN_Y + 1.55 * A - 90} ${ORIGIN_X + 3.35 * A},${ORIGIN_Y + 1.65 * A - 96} ${ORIGIN_X + 3.6 * A},${ORIGIN_Y + 1.65 * A - 90}`}
+                    fill="#FFFFFF"
+                />
             )}
-            <polyline points={`${wallPt('R', 3.6, 58)} ${wallPt('R', 3.6, 106)}`} stroke="#FFFFFF" strokeWidth={4} />
-            <polyline points={`${wallPt('R', 2.75, 82)} ${wallPt('R', 4.45, 82)}`} stroke="#FFFFFF" strokeWidth={4} />
-            <polygon points={wallQuad('R', 2.5, 4.7, 48, 53)} fill="#E9D7BF" stroke={LINE} strokeWidth={2} strokeLinejoin="round" />
-            {/* 左牆的畫 */}
-            <polygon points={wallQuad('L', 2.6, 4.2, 60, 100)} fill="#C8935F" stroke={LINE} strokeWidth={2.5} strokeLinejoin="round" />
-            <polygon points={wallQuad('L', 2.75, 4.05, 64, 96)} fill="#FFF6E2" />
-            <polygon points={[wallPt('L', 2.8, 66), wallPt('L', 3.3, 84), wallPt('L', 3.7, 72), wallPt('L', 4.0, 80), wallPt('L', 4.0, 66)].join(' ')} fill="#6CC56E" />
+            {/* 窗格立體十字木條 */}
+            <polyline points={`${wallPt('R', 3.6, 58)} ${wallPt('R', 3.6, 106)}`} stroke="#DCE3EE" strokeWidth={4} />
+            <polyline points={`${wallPt('R', 2.75, 82)} ${wallPt('R', 4.45, 82)}`} stroke="#DCE3EE" strokeWidth={4} />
+            {/* 3D 窗台凸出板 */}
+            <polygon points={wallQuad('R', 2.48, 4.72, 47, 53)} fill="#B8C2D4" />
+            <polygon points={wallQuad('R', 2.48, 4.72, 51, 54)} fill="#F5F7FB" />
+
+            {/* 左牆的 3D 木框風景畫 */}
+            <polygon points={wallQuad('L', 2.56, 4.24, 58, 102)} fill="#9C6B3B" />
+            <polygon points={wallQuad('L', 2.62, 4.18, 60, 100)} fill="#C8935F" />
+            <polygon points={wallQuad('L', 2.75, 4.05, 64, 96)} fill="#FFF8E8" />
+            <polygon points={[wallPt('L', 2.8, 66), wallPt('L', 3.25, 84), wallPt('L', 3.6, 71), wallPt('L', 4.0, 66)].join(' ')} fill="#6CC56E" />
+            <polygon points={[wallPt('L', 3.45, 66), wallPt('L', 3.82, 81), wallPt('L', 4.02, 74), wallPt('L', 4.02, 66)].join(' ')} fill="#52A854" />
             <circle cx={ORIGIN_X - 3.05 * A} cy={ORIGIN_Y + 1.52 * A - 88} r={4} fill="#FFB547" />
-            {/* 牆的外框和上緣 */}
-            <polygon points={wallQuad('L', 0, N, 0, WALL_H)} fill="none" stroke={LINE} strokeWidth={2.5} strokeLinejoin="round" />
-            <polygon points={wallQuad('R', 0, N, 0, WALL_H)} fill="none" stroke={LINE} strokeWidth={2.5} strokeLinejoin="round" />
-            <polygon points={wallQuad('L', 0, N, WALL_H, WALL_H + 7)} fill="#FFFFFF" stroke={LINE} strokeWidth={2} strokeLinejoin="round" />
-            <polygon points={wallQuad('R', 0, N, WALL_H, WALL_H + 7)} fill="#FFFFFF" stroke={LINE} strokeWidth={2} strokeLinejoin="round" />
+
+            {/* 牆頂 3D 白色立體蓋板（Top Coping Ledge） */}
+            <polygon points={wallQuad('L', 0, N, WALL_H, WALL_H + 7)} fill="#E5EAF3" />
+            <polygon points={wallQuad('R', 0, N, WALL_H, WALL_H + 7)} fill="#C8D0E0" />
+            {/* 左牆頂部斜向厚度頂面 */}
+            <polygon
+                points={`${ORIGIN_X},${ORIGIN_Y - WALL_H - 7} ${LEnd[0]},${LEnd[1] - WALL_H - 7} ${LEnd[0] - W_THICK},${LEnd[1] - WALL_H - 12} ${ORIGIN_X},${ORIGIN_Y - WALL_H - 17}`}
+                fill="#FFFFFF"
+            />
+            {/* 右牆頂部斜向厚度頂面 */}
+            <polygon
+                points={`${ORIGIN_X},${ORIGIN_Y - WALL_H - 7} ${REnd[0]},${REnd[1] - WALL_H - 7} ${REnd[0] + W_THICK},${REnd[1] - WALL_H - 12} ${ORIGIN_X},${ORIGIN_Y - WALL_H - 17}`}
+                fill="#F4F7FC"
+            />
+            {/* 左牆前端立體側面厚度條 */}
+            <polygon
+                points={`${LEnd[0]},${LEnd[1]} ${LEnd[0]},${LEnd[1] - WALL_H - 7} ${LEnd[0] - W_THICK},${LEnd[1] - WALL_H - 12} ${LEnd[0] - W_THICK},${LEnd[1] - 5}`}
+                fill="#D4DAE8"
+            />
+            {/* 右牆前端立體側面厚度條 */}
+            <polygon
+                points={`${REnd[0]},${REnd[1]} ${REnd[0]},${REnd[1] - WALL_H - 7} ${REnd[0] + W_THICK},${REnd[1] - WALL_H - 12} ${REnd[0] + W_THICK},${REnd[1] - 5}`}
+                fill="#B0B8CA"
+            />
         </g>
     );
 }
 
-/** 房間裡的自己：捏好的胸像接上短短的腿（Q 版全身） */
+/** 房間裡的自己：直接繪製 1:3 全身 Low-Poly 頭像（包含全身服裝、斗篷、手臂、長褲與球鞋） */
 function Me({ avatar, emoji }: { avatar: AvatarConfig | null; emoji?: string }) {
-    const bust = useMemo(() => (avatar ? renderAvatarSvg(avatar, { background: false, frame: { x: -29, y: -80, size: 58 } }) : null), [avatar]);
-    if (!avatar || !bust) {
+    const fullBody = useMemo(() => (avatar ? renderAvatarSvg(avatar, { background: false, frame: { x: -40, y: -76, size: 80 } }) : null), [avatar]);
+    if (!avatar || !fullBody) {
         return (
             <g>
-                <Shadow r={0.3} />
+                <Shadow r={0.34} />
                 <text x={0} y={-8} textAnchor="middle" fontSize={40}>
                     {emoji || '🙂'}
                 </text>
             </g>
         );
     }
-    const pants = avatar.outfit === 'overall' ? CLOTH[avatar.outfitColor] : '#5A6A92';
     return (
         <g>
-            <Shadow r={0.3} />
-            <rect x={-11} y={-27} width={9.5} height={23} rx={3} fill={pants} stroke={LINE} strokeWidth={2} />
-            <rect x={1.5} y={-27} width={9.5} height={23} rx={3} fill={pants} stroke={LINE} strokeWidth={2} />
-            <ellipse cx={-7} cy={-3} rx={7} ry={3.8} fill="#FFFFFF" stroke={LINE} strokeWidth={2} />
-            <ellipse cx={7} cy={-3} rx={7} ry={3.8} fill="#FFFFFF" stroke={LINE} strokeWidth={2} />
-            <g dangerouslySetInnerHTML={{ __html: bust }} />
+            <Shadow r={0.36} />
+            <g dangerouslySetInnerHTML={{ __html: fullBody }} />
         </g>
     );
 }
@@ -277,8 +457,8 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
             hint = (
                 <polygon
                     points={tilePoly(tx, ty, size)}
-                    fill={ok ? 'rgba(108,197,110,.35)' : 'rgba(226,80,74,.3)'}
-                    stroke={ok ? '#3E9A47' : '#C0392B'}
+                    fill={ok ? 'rgba(108,197,110,.38)' : 'rgba(226,80,74,.32)'}
+                    stroke={ok ? '#FFFFFF' : '#FFD2D0'}
                     strokeWidth={2}
                     strokeDasharray={drag?.moved ? undefined : '6 4'}
                     pointerEvents="none"
@@ -293,20 +473,22 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
     return (
         <svg
             ref={svgRef}
-            viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-            className={`room-scene block w-full h-full ${editable ? 'is-editable' : ''}`}
+            viewBox={`${SCENE_VB_X} ${SCENE_VB_Y} ${SCENE_VB_W} ${SCENE_VB_H}`}
+            className={`room-scene block w-full h-full rounded-3xl overflow-hidden shadow-soft ${editable ? 'is-editable' : ''}`}
             role="img"
             aria-label="我的房間"
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={() => setDrag(null)}
         >
+            <IslandBackground />
             <Walls theme={theme} />
             <Floor style={floor} />
             {flats.filter((i) => i !== draggingRef).map((i) => renderItem(i, i))}
             {hint}
             {order.filter((ref) => ref !== draggingRef).map((ref, i) => renderItem(ref, i))}
             {draggingRef !== null && renderItem(draggingRef, 0)}
+            <IslandForeground />
         </svg>
     );
 };
