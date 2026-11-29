@@ -1,0 +1,89 @@
+-- 裝扮小舖：用星幣買頭像部件和房間家具
+-- 在 Supabase SQL Editor 整份貼上執行一次即可（可重複執行）
+-- 前端商品清單：src/features/cosmetics/cosmetics.ts（價格必須和下面 buy_cosmetics 的表一致）
+
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS owned_cosmetics TEXT[] NOT NULL DEFAULT '{}';
+
+-- 一次買一件或多件（捏臉時可能同時試穿好幾件）。
+-- 全部在同一個交易裡：檢查權限 → 鎖住這個人的資料 → 算價格 → 檢查星幣 → 扣款 → 加進收藏。
+-- 價格只看這裡的表，不相信前端傳來的數字。
+CREATE OR REPLACE FUNCTION buy_cosmetics(p_profile_id UUID, p_item_ids TEXT[])
+RETURNS JSONB AS $$
+DECLARE
+  v_owned TEXT[];
+  v_new TEXT[];
+  v_unknown TEXT;
+  v_total INTEGER;
+  v_names TEXT;
+  v_balance INTEGER;
+BEGIN
+  IF p_item_ids IS NULL OR cardinality(p_item_ids) = 0 OR cardinality(p_item_ids) > 20 THEN
+    RAISE EXCEPTION 'invalid items';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM profiles actor
+    JOIN profiles target ON target.id = p_profile_id
+    WHERE actor.id = auth.uid()
+      AND (
+        actor.id = target.id
+        OR (actor.family_id IS NOT NULL AND actor.family_id = target.family_id)
+      )
+  ) THEN
+    RAISE EXCEPTION 'not allowed';
+  END IF;
+
+  -- 鎖住這一列，連點兩下也不會扣兩次錢
+  SELECT COALESCE(owned_cosmetics, '{}') INTO v_owned FROM profiles WHERE id = p_profile_id FOR UPDATE;
+
+  WITH catalog(id, name, price) AS (
+    VALUES
+      ('eyes:cool', '酷酷眼', 30),
+      ('faceAcc:shades', '墨鏡', 30),
+      ('hat:horn', '小惡魔角', 40),
+      ('hair:twin', '雙馬尾', 40),
+      ('hat:crown', '皇冠', 60),
+      ('outfit:cape', '魔法師斗篷', 60),
+      ('furniture:trophy', '獎盃', 30),
+      ('furniture:aquarium', '魚缸', 50),
+      ('furniture:piano', '鋼琴', 70),
+      ('furniture:tent', '小帳篷', 80)
+  ),
+  wanted AS (
+    SELECT DISTINCT unnest(p_item_ids) AS id
+  )
+  SELECT
+    (SELECT w.id FROM wanted w LEFT JOIN catalog c ON c.id = w.id WHERE c.id IS NULL LIMIT 1),
+    COALESCE(array_agg(c.id ORDER BY c.id) FILTER (WHERE NOT c.id = ANY(v_owned)), '{}'),
+    COALESCE(SUM(c.price) FILTER (WHERE NOT c.id = ANY(v_owned)), 0),
+    string_agg(c.name, '、' ORDER BY c.id) FILTER (WHERE NOT c.id = ANY(v_owned))
+  INTO v_unknown, v_new, v_total, v_names
+  FROM wanted w
+  JOIN catalog c ON c.id = w.id;
+
+  IF v_unknown IS NOT NULL THEN
+    RAISE EXCEPTION 'unknown item: %', v_unknown;
+  END IF;
+
+  -- 全部都已經買過了：不扣錢，直接回傳
+  IF cardinality(v_new) = 0 THEN
+    RETURN jsonb_build_object('owned', to_jsonb(v_owned), 'spent', 0, 'balance', get_child_star_balance(p_profile_id));
+  END IF;
+
+  v_balance := get_child_star_balance(p_profile_id);
+  IF v_balance < v_total THEN
+    RAISE EXCEPTION 'not enough stars: need %, have %', v_total, v_balance;
+  END IF;
+
+  INSERT INTO star_transactions (user_id, amount, type, description, game_id, created_by)
+  VALUES (p_profile_id, -v_total, 'spend', '裝扮小舖: ' || v_names, 'cosmetics:' || array_to_string(v_new, ','), auth.uid());
+
+  UPDATE profiles SET owned_cosmetics = v_owned || v_new WHERE id = p_profile_id
+  RETURNING owned_cosmetics INTO v_owned;
+
+  RETURN jsonb_build_object('owned', to_jsonb(v_owned), 'spent', v_total, 'balance', v_balance - v_total);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+GRANT EXECUTE ON FUNCTION buy_cosmetics(UUID, TEXT[]) TO authenticated;

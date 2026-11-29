@@ -2,7 +2,7 @@
  * 捏臉頭像：部件資料與 SVG 繪製。
  * 頭像是 200×200 的胸像（頭＋肩膀），全部由這裡的路徑即時畫出來，資料庫只存「每一類選了哪一個」。
  * 新增部件時只能往後加、不要改 id，已經存好的頭像才不會變樣。
- * 標了 later 的部件是之後商店街／打倒魔王才解鎖的，現在不會出現在選單裡。
+ * 標了 later 的部件要在裝扮小舖用星幣買（features/cosmetics），隨機捏臉不會抽到。
  */
 
 export interface AvatarConfig {
@@ -250,15 +250,16 @@ export interface AvatarCategory {
     color?: { key: ColorKey; label: string; swatches: string[] };
 }
 const available = (list: AvatarPart[]) => list.filter((p) => !p.later);
+/** 選單裡會列出 later 的部件，但要在裝扮小舖買過才能用（編輯器會上鎖、標價格） */
 export const AVATAR_CATEGORIES: AvatarCategory[] = [
-    { key: 'face', label: '臉型', parts: available(FACES), color: { key: 'skin', label: '膚色', swatches: SKIN } },
-    { key: 'hair', label: '髮型', parts: available(HAIRS), color: { key: 'hairColor', label: '髮色', swatches: HAIR_COLORS } },
-    { key: 'eyes', label: '眼睛', parts: available(EYES) },
-    { key: 'mouth', label: '嘴巴', parts: available(MOUTHS) },
-    { key: 'cheek', label: '臉頰', parts: available(CHEEKS) },
-    { key: 'outfit', label: '衣服', parts: available(OUTFITS), color: { key: 'outfitColor', label: '顏色', swatches: CLOTH } },
-    { key: 'hat', label: '頭飾', parts: available(HATS), color: { key: 'hatColor', label: '顏色', swatches: CLOTH } },
-    { key: 'faceAcc', label: '臉部配件', parts: available(FACE_ACCS) },
+    { key: 'face', label: '臉型', parts: FACES, color: { key: 'skin', label: '膚色', swatches: SKIN } },
+    { key: 'hair', label: '髮型', parts: HAIRS, color: { key: 'hairColor', label: '髮色', swatches: HAIR_COLORS } },
+    { key: 'eyes', label: '眼睛', parts: EYES },
+    { key: 'mouth', label: '嘴巴', parts: MOUTHS },
+    { key: 'cheek', label: '臉頰', parts: CHEEKS },
+    { key: 'outfit', label: '衣服', parts: OUTFITS, color: { key: 'outfitColor', label: '顏色', swatches: CLOTH } },
+    { key: 'hat', label: '頭飾', parts: HATS, color: { key: 'hatColor', label: '顏色', swatches: CLOTH } },
+    { key: 'faceAcc', label: '臉部配件', parts: FACE_ACCS },
     { key: 'bg', label: '背景', parts: BG_NAMES.map((name, i) => ({ id: String(i), name })) },
 ];
 

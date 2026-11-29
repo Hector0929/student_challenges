@@ -51,6 +51,8 @@ export interface Profile {
     avatar_config?: unknown;
     /** 我的房間佈置（見 features/room/roomModel.ts）；需執行 add_room_config.sql */
     room_config?: unknown;
+    /** 在裝扮小舖買過的東西（見 features/cosmetics/cosmetics.ts）；需執行 add_cosmetics_shop.sql */
+    owned_cosmetics?: string[] | null;
     parent_id?: string;
     family_id?: string;
     pin_code?: string; // Hashed/Encrypted ideally, but frontend might just send it

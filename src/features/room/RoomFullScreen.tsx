@@ -5,9 +5,15 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, FlipHorizontal2, PackageOpen, Shirt, X } from 'lucide-react';
+import { ArrowLeft, FlipHorizontal2, PackageOpen, Shirt, Star, X } from 'lucide-react';
+import { useStarBalance } from '../../hooks/useQuests';
+import { formatStars } from '../../lib/formatStars';
 import { normalizeAvatar } from '../avatar/avatarParts';
 import { AvatarEditor } from '../avatar/AvatarEditor';
+import { cosmeticById, cosmeticId, isLocked, type Cosmetic } from '../cosmetics/cosmetics';
+import { PriceTag } from '../cosmetics/PriceTag';
+import { buyErrorMessage, useBuyCosmetics } from '../cosmetics/useBuyCosmetics';
+import { useOwnedCosmetics } from '../cosmetics/useOwnedCosmetics';
 import { FurnitureThumb } from './roomArt';
 import { RoomScene, type ItemRef } from './RoomScene';
 import { useRoomMonsters, useSaveRoom } from './useRoomData';
@@ -32,6 +38,7 @@ interface RoomProfile {
     avatar_url?: string | null;
     avatar_config?: unknown;
     room_config?: unknown;
+    owned_cosmetics?: unknown;
 }
 
 interface RoomFullScreenProps {
@@ -69,6 +76,11 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
     const monsters = useRoomMonsters(profile.id);
     const monsterMap = useMemo(() => new Map(monsters.list.map((m) => [m.key, m])), [monsters.list]);
     const avatar = normalizeAvatar(profile.avatar_config);
+    const [owned, addOwned] = useOwnedCosmetics(profile.owned_cosmetics);
+    const { data: balance = 0 } = useStarBalance(profile.id);
+    const buy = useBuyCosmetics();
+    /** 點了還沒買的家具，等小孩確認要不要買 */
+    const [offer, setOffer] = useState<Cosmetic | null>(null);
 
     /* ---------- 自動存檔 ---------- */
     const { mutate: saveRoom } = useSaveRoom();
@@ -135,6 +147,25 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                 return f ? rest : { ...rest, f: 1 as const };
             }),
         }));
+    const pickFurniture = (id: string, later?: boolean) => {
+        if (!isLocked('furniture', { id, later }, owned)) return add(id);
+        buy.reset();
+        setOffer(cosmeticById(cosmeticId('furniture', id)) ?? null);
+    };
+    const confirmBuy = () => {
+        if (!offer) return;
+        buy.mutate(
+            { profileId: profile.id, itemIds: [offer.id] },
+            {
+                onSuccess: (r) => {
+                    addOwned(r.owned);
+                    setOffer(null);
+                    setToast(`買到${offer.name}了！`);
+                    add(offer.partId);
+                },
+            },
+        );
+    };
     const remove = (ref: number) => {
         update((r) => ({ ...r, items: r.items.filter((_, i) => i !== ref) }));
         setSelected(null);
@@ -231,16 +262,55 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                         ))}
                     </div>
                     <div role="tabpanel" className="overflow-y-auto p-2">
+                        {tab === 'furniture' && offer && (
+                            <div role="group" aria-label={`買${offer.name}`} className="mb-2 p-2.5 rounded-2xl border-2 border-amber-300 bg-amber-50 grid gap-2">
+                                <div className="flex items-center gap-2">
+                                    <span className="block w-12 h-12 shrink-0">
+                                        <FurnitureThumb id={offer.partId} />
+                                    </span>
+                                    <p className="font-body text-sm text-amber-900 leading-snug">
+                                        要用 <b className="inline-flex items-center gap-0.5"><Star size={12} className="text-yellow-500" fill="currentColor" aria-hidden="true" />{formatStars(offer.price)}</b> 星幣買<b>{offer.name}</b>嗎？
+                                        <span className="block text-xs text-amber-700">你有 {formatStars(balance)} 星幣</span>
+                                    </p>
+                                </div>
+                                {buy.isError && <p role="alert" className="font-body text-xs text-danger-dark">{buyErrorMessage(buy.error)}</p>}
+                                {!buy.isError && balance < offer.price && <p className="font-body text-xs text-danger-dark">星幣還不夠，再去完成一些任務吧！</p>}
+                                <div className="flex gap-2">
+                                    <button type="button" onClick={() => setOffer(null)} className="flex-1 py-1.5 rounded-full border-2 border-line bg-white font-heading text-sm text-ink cursor-pointer hover:bg-surface">
+                                        先不要
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={confirmBuy}
+                                        disabled={buy.isPending || balance < offer.price}
+                                        className="flex-1 py-1.5 rounded-full border-2 border-primary bg-primary font-heading text-sm text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        {buy.isPending ? '購買中…' : '買下來'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
                         {tab === 'furniture' && (
                             <div className="grid grid-cols-5 sm:grid-cols-7 lg:grid-cols-3 gap-1.5 sm:gap-2">
-                                {FURNITURE.filter((f) => !f.later).map((f) => (
-                                    <button key={f.id} type="button" onClick={() => add(f.id)} className="flex flex-col items-center gap-0.5 p-1 rounded-2xl border-2 border-line bg-white cursor-pointer hover:bg-surface">
-                                        <span className="block w-full aspect-square">
-                                            <FurnitureThumb id={f.id} flat={f.flat} />
-                                        </span>
-                                        <span className="font-body text-xs font-bold text-ink-soft">{f.name}</span>
-                                    </button>
-                                ))}
+                                {FURNITURE.map((f) => {
+                                    const locked = isLocked('furniture', f, owned);
+                                    const price = locked ? cosmeticById(cosmeticId('furniture', f.id))?.price : undefined;
+                                    return (
+                                        <button
+                                            key={f.id}
+                                            type="button"
+                                            onClick={() => pickFurniture(f.id, f.later)}
+                                            aria-label={price !== undefined ? `${f.name}（${price} 星幣）` : undefined}
+                                            className={`relative flex flex-col items-center gap-0.5 p-1 rounded-2xl border-2 bg-white cursor-pointer ${locked ? 'border-dashed border-amber-400 hover:bg-amber-50' : 'border-line hover:bg-surface'}`}
+                                        >
+                                            <span className={`block w-full aspect-square ${locked ? 'opacity-70' : ''}`}>
+                                                <FurnitureThumb id={f.id} flat={f.flat} />
+                                            </span>
+                                            <span className="font-body text-xs font-bold text-ink-soft">{f.name}</span>
+                                            {price !== undefined && <PriceTag price={price} className="absolute top-1 right-1" />}
+                                        </button>
+                                    );
+                                })}
                             </div>
                         )}
                         {tab === 'monsters' &&

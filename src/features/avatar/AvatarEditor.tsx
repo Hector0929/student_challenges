@@ -1,6 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Dices } from 'lucide-react';
+import { Dices, Star } from 'lucide-react';
 import { ClayDialog } from '../../components/ClayDialog';
+import { useStarBalance } from '../../hooks/useQuests';
+import { formatStars } from '../../lib/formatStars';
+import { cosmeticById, cosmeticId, isLocked, totalPrice, unownedInAvatar, type CosmeticSlot } from '../cosmetics/cosmetics';
+import { PriceTag } from '../cosmetics/PriceTag';
+import { buyErrorMessage, useBuyCosmetics } from '../cosmetics/useBuyCosmetics';
+import { useOwnedCosmetics } from '../cosmetics/useOwnedCosmetics';
 import { useSaveAvatar } from './useSaveAvatar';
 import {
     AVATAR_CATEGORIES,
@@ -17,7 +23,7 @@ interface AvatarEditorProps {
     isOpen: boolean;
     onClose: () => void;
     /** 要捏臉的人（孩子自己，或家長在「管理孩子」選的孩子） */
-    profile: { id: string; name: string; avatar_config?: unknown };
+    profile: { id: string; name: string; avatar_config?: unknown; owned_cosmetics?: unknown };
 }
 
 const Svg: React.FC<{ config: AvatarConfig; className?: string }> = ({ config, className = '' }) => {
@@ -29,10 +35,29 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
     const [config, setConfig] = useState<AvatarConfig>(() => normalizeAvatar(profile.avatar_config) ?? DEFAULT_AVATAR);
     const [tab, setTab] = useState<(typeof AVATAR_CATEGORIES)[number]['key']>('face');
     const save = useSaveAvatar();
+    const buy = useBuyCosmetics();
+    const [owned, addOwned] = useOwnedCosmetics(profile.owned_cosmetics);
+    const { data: balance = 0, isLoading: balanceLoading } = useStarBalance(profile.id);
     const cat = AVATAR_CATEGORIES.find((c) => c.key === tab) ?? AVATAR_CATEGORIES[0];
 
-    const handleSave = () =>
-        save.mutate({ profileId: profile.id, config }, { onSuccess: onClose });
+    /** 正在試穿、還沒買的東西 */
+    const trying = unownedInAvatar(config, owned);
+    const cost = totalPrice(trying);
+    const short = !balanceLoading && balance < cost;
+
+    const handleSave = () => {
+        if (!trying.length) return save.mutate({ profileId: profile.id, config }, { onSuccess: onClose });
+        buy.mutate(
+            { profileId: profile.id, itemIds: trying.map((c) => c.id) },
+            {
+                onSuccess: (r) => {
+                    addOwned(r.owned);
+                    save.mutate({ profileId: profile.id, config }, { onSuccess: onClose });
+                },
+            },
+        );
+    };
+    const busy = save.isPending || buy.isPending;
 
     return (
         <ClayDialog
@@ -41,6 +66,24 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
             title={`${profile.name} 的造型`}
             footer={
                 <div className="grid gap-2">
+                    {trying.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 rounded-2xl border-2 border-amber-300 bg-amber-50 font-body text-sm text-amber-900">
+                            <span>
+                                試穿中：<b>{trying.map((c) => c.name).join('、')}</b>
+                            </span>
+                            <span className="ml-auto inline-flex items-center gap-1 font-heading">
+                                <Star size={14} className="text-yellow-500" fill="currentColor" aria-hidden="true" />
+                                {formatStars(cost)}
+                                <span className="font-body text-xs text-amber-700">（你有 {formatStars(balance)}）</span>
+                            </span>
+                            {short && <span className="w-full text-xs text-danger-dark">星幣不夠，可以換掉一些試穿的東西再存檔。</span>}
+                        </div>
+                    )}
+                    {buy.isError && (
+                        <p role="alert" className="font-body text-sm text-danger-dark">
+                            {buyErrorMessage(buy.error)}
+                        </p>
+                    )}
                     {save.isError && (
                         <p role="alert" className="font-body text-sm text-danger-dark">
                             存檔失敗。如果是第一次使用，請家長先在 Supabase SQL Editor 執行 supabase/add_avatar_config.sql。
@@ -48,8 +91,8 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
                     )}
                     <div className="flex gap-3">
                         <button type="button" onClick={onClose} className="clay-btn clay-btn-secondary flex-1 py-3">取消</button>
-                        <button type="button" onClick={handleSave} disabled={save.isPending} className="clay-btn flex-1 py-3">
-                            {save.isPending ? '儲存中…' : '完成'}
+                        <button type="button" onClick={handleSave} disabled={busy || (trying.length > 0 && (short || balanceLoading))} className="clay-btn flex-1 py-3">
+                            {buy.isPending ? '購買中…' : save.isPending ? '儲存中…' : trying.length ? `買下並完成（${formatStars(cost)} 星幣）` : '完成'}
                         </button>
                     </div>
                 </div>
@@ -107,16 +150,20 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
                     <div role="tabpanel" aria-label={cat.label} className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                         {cat.parts.map((part) => {
                             const on = isSelected(config, cat.key, part.id);
+                            const locked = isLocked(cat.key as CosmeticSlot, part, owned);
+                            const price = locked ? cosmeticById(cosmeticId(cat.key as CosmeticSlot, part.id))?.price : undefined;
                             return (
                                 <button
                                     key={part.id}
                                     type="button"
                                     aria-pressed={on}
                                     onClick={() => setConfig(withPart(config, cat.key, part.id))}
-                                    className={`flex flex-col items-center gap-1 p-1 pb-1.5 rounded-2xl border-2 bg-white cursor-pointer transition-colors ${on ? 'border-primary bg-green-50' : 'border-line hover:bg-surface'}`}
+                                    aria-label={price !== undefined ? `${part.name}（${price} 星幣，可以先試穿）` : undefined}
+                                    className={`relative flex flex-col items-center gap-1 p-1 pb-1.5 rounded-2xl border-2 bg-white cursor-pointer transition-colors ${on ? 'border-primary bg-green-50' : locked ? 'border-dashed border-amber-400 hover:bg-amber-50' : 'border-line hover:bg-surface'}`}
                                 >
                                     <Svg config={withPart(config, cat.key, part.id)} className="w-full aspect-square rounded-xl" />
                                     <span className={`font-body text-xs font-bold ${on ? 'text-primary-dark' : 'text-ink-soft'}`}>{part.name}</span>
+                                    {price !== undefined && <PriceTag price={price} className="absolute top-1.5 right-1.5" />}
                                 </button>
                             );
                         })}

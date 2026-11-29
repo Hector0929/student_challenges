@@ -31,7 +31,7 @@ export interface FurnitureDef {
     name: string;
     /** 地毯這類平貼在地上的東西：可以和家具、怪獸疊在同一格，佔 2×2 格 */
     flat?: boolean;
-    /** 第三期才在商店街／魔王獎勵解鎖 */
+    /** 要在裝扮小舖用星幣買才能擺（見 features/cosmetics） */
     later?: boolean;
 }
 
@@ -49,6 +49,11 @@ export const FURNITURE: FurnitureDef[] = [
     { id: 'ball', name: '皮球' },
     { id: 'rug_round', name: '圓地毯', flat: true },
     { id: 'rug_stripe', name: '條紋地毯', flat: true },
+    // 以下要在裝扮小舖用星幣買（features/cosmetics）
+    { id: 'trophy', name: '獎盃', later: true },
+    { id: 'aquarium', name: '魚缸', later: true },
+    { id: 'piano', name: '鋼琴', later: true },
+    { id: 'tent', name: '小帳篷', later: true },
 ];
 const FURN_BY_ID = new Map(FURNITURE.map((f) => [f.id, f]));
 export const furnitureDef = (k: string) => FURN_BY_ID.get(k);

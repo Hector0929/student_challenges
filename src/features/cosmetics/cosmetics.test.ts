@@ -1,0 +1,61 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createElement } from 'react';
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_AVATAR, randomAvatar } from '../avatar/avatarParts';
+import { FURNITURE } from '../room/roomModel';
+import { FurnitureArt } from '../room/roomArt';
+import { COSMETICS, cosmeticId, isLocked, normalizeOwned, totalPrice, unownedInAvatar } from './cosmetics';
+
+const sql = readFileSync(resolve(__dirname, '../../../supabase/add_cosmetics_shop.sql'), 'utf8');
+const sqlCatalog = new Map([...sql.matchAll(/\('([a-zA-Z]+:[a-z0-9_]+)', '[^']*', (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
+
+describe('裝扮小舖商品', () => {
+    it('每一件 later 部件都有價格，而且和 SQL 的價目表一模一樣', () => {
+        expect(COSMETICS.length).toBeGreaterThan(0);
+        expect(new Map(COSMETICS.map((c) => [c.id, c.price]))).toEqual(sqlCatalog);
+        for (const c of COSMETICS) expect(c.price).toBeGreaterThan(0);
+    });
+
+    it('商品 id 不重複', () => {
+        expect(new Set(COSMETICS.map((c) => c.id)).size).toBe(COSMETICS.length);
+    });
+
+    it('每件家具都畫得出來（包含要買的）', () => {
+        for (const f of FURNITURE) {
+            const html = renderToStaticMarkup(createElement('svg', null, createElement(FurnitureArt, { id: f.id })));
+            expect(html, f.id).toMatch(/<(polygon|path|ellipse|circle|rect)/);
+        }
+    });
+
+    it('隨機捏臉不會抽到還沒買的部件', () => {
+        let seed = 1;
+        const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+        for (let i = 0; i < 300; i++) expect(unownedInAvatar(randomAvatar(rand), new Set())).toEqual([]);
+    });
+});
+
+describe('擁有的東西', () => {
+    it('normalizeOwned 只留下認得的 id', () => {
+        expect(normalizeOwned(null).size).toBe(0);
+        expect(normalizeOwned('hat:crown').size).toBe(0);
+        expect([...normalizeOwned(['hat:crown', 'hat:cap', 42, 'nope', 'furniture:tent'])]).toEqual(['hat:crown', 'furniture:tent']);
+    });
+
+    it('只有 later 的部件會上鎖，買過就解鎖', () => {
+        const owned = normalizeOwned(['hat:crown']);
+        expect(isLocked('hat', { id: 'cap' }, owned)).toBe(false);
+        expect(isLocked('hat', { id: 'crown', later: true }, owned)).toBe(false);
+        expect(isLocked('hat', { id: 'horn', later: true }, owned)).toBe(true);
+        expect(isLocked('furniture', { id: 'tent', later: true }, owned)).toBe(true);
+    });
+
+    it('unownedInAvatar 列出試穿中還沒買的東西和總價', () => {
+        const config = { ...DEFAULT_AVATAR, hat: 'crown', faceAcc: 'shades', outfit: 'cape' };
+        const trying = unownedInAvatar(config, normalizeOwned(['outfit:cape']));
+        expect(trying.map((c) => c.id).sort()).toEqual([cosmeticId('faceAcc', 'shades'), cosmeticId('hat', 'crown')]);
+        expect(totalPrice(trying)).toBe(30 + 60);
+        expect(unownedInAvatar(DEFAULT_AVATAR, new Set())).toEqual([]);
+    });
+});

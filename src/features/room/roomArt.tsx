@@ -161,6 +161,84 @@ function Ball() {
     );
 }
 
+function Trophy() {
+    return (
+        <g>
+            <Box su={0.16} sv={0.16} h={10} color="#8C5A3C" />
+            <Box su={0.1} sv={0.1} z0={10} h={4} color="#E8B83A" />
+            <rect x={-2.5} y={-24} width={5} height={10} fill="#E8B83A" stroke={LINE} strokeWidth={1.4} />
+            <path d="M-12 -44 L12 -44 C12 -30 6 -24 0 -24 C-6 -24 -12 -30 -12 -44 Z" fill="#FFD23F" stroke={LINE} strokeWidth={SW} strokeLinejoin="round" />
+            <path d="M-12 -41 C-20 -41 -20 -31 -9 -30 M12 -41 C20 -41 20 -31 9 -30" fill="none" stroke={LINE} strokeWidth={SW} strokeLinecap="round" />
+            <path d="M0 -40 l1.8 3.6 4 .6 -2.9 2.8 .7 4 -3.6 -1.9 -3.6 1.9 .7 -4 -2.9 -2.8 4 -.6 Z" fill="#FFFFFF" />
+        </g>
+    );
+}
+function Aquarium() {
+    const glass = { su: 0.36, sv: 0.22, z0: 22, h: 28 };
+    const fish = (x: number, y: number, c: string, flip = false) => (
+        <g transform={`translate(${x} ${y}) scale(${flip ? -1 : 1} 1)`}>
+            <ellipse cx={0} cy={0} rx={5} ry={3.2} fill={c} stroke={LINE} strokeWidth={1} />
+            <path d="M4.5 0 L9 -3 L9 3 Z" fill={c} stroke={LINE} strokeWidth={1} strokeLinejoin="round" />
+            <circle cx={-2.2} cy={-0.6} r={0.9} fill={LINE} />
+        </g>
+    );
+    return (
+        <g>
+            <Box su={0.38} sv={0.24} h={22} color="#9A6640" />
+            <Box {...glass} color="#9FD8F5" top="#C8ECFB" />
+            <g opacity={0.95}>
+                {fish(-6, -38, '#FF8A4C')}
+                {fish(10, -46, '#FFD23F', true)}
+                <path d="M-14 -24 C-16 -30 -12 -34 -14 -40 M-10 -24 C-8 -30 -12 -32 -10 -36" fill="none" stroke="#5BB55E" strokeWidth={2.4} strokeLinecap="round" />
+                <circle cx={4} cy={-56} r={1.6} fill="#FFFFFF" />
+                <circle cx={7} cy={-61} r={1.1} fill="#FFFFFF" />
+            </g>
+        </g>
+    );
+}
+function Piano() {
+    const keys = 9;
+    return (
+        <g>
+            {[[-0.38, -0.22], [0.38, -0.22], [-0.38, 0.14], [0.38, 0.14]].map(([u, v]) => (
+                <Box key={`${u}${v}`} cu={u} cv={v} su={0.04} sv={0.04} h={20} color="#2E2A36" />
+            ))}
+            <Box cv={-0.08} su={0.44} sv={0.2} z0={20} h={42} color="#3A3546" top="#4A4458" />
+            <Box cv={0.18} su={0.42} sv={0.08} z0={30} h={6} color="#3A3546" />
+            {Array.from({ length: keys }, (_, i) => {
+                const u0 = -0.4 + (i * 0.8) / keys;
+                const u1 = u0 + 0.8 / keys;
+                return <polygon key={i} points={[P(u0, 0.12, 36), P(u1, 0.12, 36), P(u1, 0.26, 36), P(u0, 0.26, 36)].join(' ')} fill="#FFFDF8" stroke={LINE} strokeWidth={0.8} />;
+            })}
+            {[1, 2, 4, 5, 6].map((i) => {
+                const u = -0.4 + (i * 0.8) / keys - 0.025;
+                return <polygon key={`b${i}`} points={[P(u, 0.12, 37), P(u + 0.05, 0.12, 37), P(u + 0.05, 0.2, 37), P(u, 0.2, 37)].join(' ')} fill="#2E2A36" />;
+            })}
+            <path d="M-4 -78 L-4 -90 L6 -93 L6 -81" fill="none" stroke="#FFD23F" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx={-6.5} cy={-78} r={3} fill="#FFD23F" />
+            <circle cx={3.5} cy={-81} r={3} fill="#FFD23F" />
+        </g>
+    );
+}
+function Tent() {
+    const s = 0.46;
+    const H = 44;
+    const ridgeBack = P(0, -s, H);
+    const ridgeFront = P(0, s, H);
+    const stripe = (k: number) => [P(s * k, -s, H * (1 - k)), P(s * k, s, H * (1 - k))];
+    return (
+        <g>
+            {poly([P(-s, -s), ridgeBack, ridgeFront, P(-s, s)], '#E8735F')}
+            {poly([P(s, -s), ridgeBack, ridgeFront, P(s, s)], '#FF8A73')}
+            <polygon points={[...stripe(0.45), ...stripe(0.62).reverse()].join(' ')} fill="#FFF1D6" opacity={0.85} />
+            {poly([P(-s, s), ridgeFront, P(s, s)], '#FFB547')}
+            {poly([P(-0.2, s), P(0, s, H * 0.62), P(0.2, s)], '#5A3B2E')}
+            <path d={`M${ridgeBack.replace(',', ' ')} l0 -12`} stroke={LINE} strokeWidth={SW} strokeLinecap="round" />
+            <path d={`M${ridgeBack.replace(',', ' ')} m0 -12 l10 3 -10 4 Z`} fill="#FFD23F" stroke={LINE} strokeWidth={1.4} strokeLinejoin="round" />
+        </g>
+    );
+}
+
 /** 地毯：佔 2×2 格，(0,0) 是四格交會的中心 */
 function RugRound() {
     return (
@@ -198,6 +276,10 @@ const ART: Record<string, React.FC> = {
     ball: Ball,
     rug_round: RugRound,
     rug_stripe: RugStripe,
+    trophy: Trophy,
+    aquarium: Aquarium,
+    piano: Piano,
+    tent: Tent,
 };
 
 export const FurnitureArt: React.FC<{ id: string }> = ({ id }) => {
@@ -207,7 +289,7 @@ export const FurnitureArt: React.FC<{ id: string }> = ({ id }) => {
 
 /** 家具選單的縮圖 */
 export const FurnitureThumb: React.FC<{ id: string; flat?: boolean }> = ({ id, flat }) => (
-    <svg viewBox={flat ? '-62 -34 124 68' : '-36 -84 72 96'} className="w-full h-full" aria-hidden="true" focusable="false">
+    <svg viewBox={flat ? '-62 -34 124 68' : '-40 -96 80 108'} className="w-full h-full" aria-hidden="true" focusable="false">
         {!flat && <Shadow />}
         <FurnitureArt id={id} />
     </svg>
