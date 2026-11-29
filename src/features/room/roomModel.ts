@@ -33,6 +33,8 @@ export interface FurnitureDef {
     flat?: boolean;
     /** 要在裝扮小舖用星幣買才能擺（見 features/cosmetics） */
     later?: boolean;
+    /** 魔王寶物：打倒單字闖關這個世界的魔王才拿得到 */
+    boss?: string;
 }
 
 export const FURNITURE: FurnitureDef[] = [
@@ -54,6 +56,9 @@ export const FURNITURE: FurnitureDef[] = [
     { id: 'aquarium', name: '魚缸', later: true },
     { id: 'piano', name: '鋼琴', later: true },
     { id: 'tent', name: '小帳篷', later: true },
+    // 魔王寶物
+    { id: 'fireplace', name: '火焰暖爐', boss: 'lava' },
+    { id: 'rocket', name: '火箭模型', boss: 'star' },
 ];
 const FURN_BY_ID = new Map(FURNITURE.map((f) => [f.id, f]));
 export const furnitureDef = (k: string) => FURN_BY_ID.get(k);

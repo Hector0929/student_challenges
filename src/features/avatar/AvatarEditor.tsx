@@ -3,8 +3,8 @@ import { Dices, Star } from 'lucide-react';
 import { ClayDialog } from '../../components/ClayDialog';
 import { useStarBalance } from '../../hooks/useQuests';
 import { formatStars } from '../../lib/formatStars';
-import { cosmeticById, cosmeticId, isLocked, totalPrice, unownedInAvatar, type CosmeticSlot } from '../cosmetics/cosmetics';
-import { PriceTag } from '../cosmetics/PriceTag';
+import { bossRewardById, cosmeticById, cosmeticId, isLocked, lockedRewardsInAvatar, totalPrice, unownedInAvatar, type CosmeticSlot } from '../cosmetics/cosmetics';
+import { BossTag, PriceTag } from '../cosmetics/PriceTag';
 import { buyErrorMessage, useBuyCosmetics } from '../cosmetics/useBuyCosmetics';
 import { useOwnedCosmetics } from '../cosmetics/useOwnedCosmetics';
 import { useSaveAvatar } from './useSaveAvatar';
@@ -36,16 +36,19 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
     const [tab, setTab] = useState<(typeof AVATAR_CATEGORIES)[number]['key']>('face');
     const save = useSaveAvatar();
     const buy = useBuyCosmetics();
-    const [owned, addOwned] = useOwnedCosmetics(profile.owned_cosmetics);
+    const [owned, addOwned] = useOwnedCosmetics(profile);
     const { data: balance = 0, isLoading: balanceLoading } = useStarBalance(profile.id);
     const cat = AVATAR_CATEGORIES.find((c) => c.key === tab) ?? AVATAR_CATEGORIES[0];
 
     /** 正在試穿、還沒買的東西 */
     const trying = unownedInAvatar(config, owned);
     const cost = totalPrice(trying);
+    /** 還沒打倒魔王就先試穿的寶物：可以看，但不能存 */
+    const bossLocked = lockedRewardsInAvatar(config, owned);
     const short = !balanceLoading && balance < cost;
 
     const handleSave = () => {
+        if (bossLocked.length) return;
         if (!trying.length) return save.mutate({ profileId: profile.id, config }, { onSuccess: onClose });
         buy.mutate(
             { profileId: profile.id, itemIds: trying.map((c) => c.id) },
@@ -66,6 +69,11 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
             title={`${profile.name} 的造型`}
             footer={
                 <div className="grid gap-2">
+                    {bossLocked.length > 0 && (
+                        <p className="px-3 py-2 rounded-2xl border-2 border-violet-300 bg-violet-50 font-body text-sm text-violet-900">
+                            {bossLocked.map((r) => `打倒「${r.bossName}」才能拿到${r.name}`).join('；')}。先換掉它才能存檔喔！
+                        </p>
+                    )}
                     {trying.length > 0 && (
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 rounded-2xl border-2 border-amber-300 bg-amber-50 font-body text-sm text-amber-900">
                             <span>
@@ -91,7 +99,7 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
                     )}
                     <div className="flex gap-3">
                         <button type="button" onClick={onClose} className="clay-btn clay-btn-secondary flex-1 py-3">取消</button>
-                        <button type="button" onClick={handleSave} disabled={busy || (trying.length > 0 && (short || balanceLoading))} className="clay-btn flex-1 py-3">
+                        <button type="button" onClick={handleSave} disabled={busy || bossLocked.length > 0 || (trying.length > 0 && (short || balanceLoading))} className="clay-btn flex-1 py-3">
                             {buy.isPending ? '購買中…' : save.isPending ? '儲存中…' : trying.length ? `買下並完成（${formatStars(cost)} 星幣）` : '完成'}
                         </button>
                     </div>
@@ -152,18 +160,20 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
                             const on = isSelected(config, cat.key, part.id);
                             const locked = isLocked(cat.key as CosmeticSlot, part, owned);
                             const price = locked ? cosmeticById(cosmeticId(cat.key as CosmeticSlot, part.id))?.price : undefined;
+                            const reward = locked ? bossRewardById(cosmeticId(cat.key as CosmeticSlot, part.id)) : undefined;
                             return (
                                 <button
                                     key={part.id}
                                     type="button"
                                     aria-pressed={on}
                                     onClick={() => setConfig(withPart(config, cat.key, part.id))}
-                                    aria-label={price !== undefined ? `${part.name}（${price} 星幣，可以先試穿）` : undefined}
-                                    className={`relative flex flex-col items-center gap-1 p-1 pb-1.5 rounded-2xl border-2 bg-white cursor-pointer transition-colors ${on ? 'border-primary bg-green-50' : locked ? 'border-dashed border-amber-400 hover:bg-amber-50' : 'border-line hover:bg-surface'}`}
+                                    aria-label={price !== undefined ? `${part.name}（${price} 星幣，可以先試穿）` : reward ? `${part.name}（打倒${reward.bossName}才能拿到，可以先試穿）` : undefined}
+                                    className={`relative flex flex-col items-center gap-1 p-1 pb-1.5 rounded-2xl border-2 bg-white cursor-pointer transition-colors ${on ? 'border-primary bg-green-50' : reward ? 'border-dashed border-violet-400 hover:bg-violet-50' : locked ? 'border-dashed border-amber-400 hover:bg-amber-50' : 'border-line hover:bg-surface'}`}
                                 >
                                     <Svg config={withPart(config, cat.key, part.id)} className="w-full aspect-square rounded-xl" />
                                     <span className={`font-body text-xs font-bold ${on ? 'text-primary-dark' : 'text-ink-soft'}`}>{part.name}</span>
                                     {price !== undefined && <PriceTag price={price} className="absolute top-1.5 right-1.5" />}
+                                    {reward && <BossTag className="absolute top-1.5 right-1.5" />}
                                 </button>
                             );
                         })}

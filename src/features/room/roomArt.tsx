@@ -239,6 +239,40 @@ function Tent() {
     );
 }
 
+function Fireplace() {
+    const su = 0.22, sv = 0.42;
+    const face = (v0: number, v1: number, z0: number, z1: number) => [P(su, v0, z0), P(su, v1, z0), P(su, v1, z1), P(su, v0, z1)].join(' ');
+    return (
+        <g>
+            <Box su={su} sv={sv} h={44} color="#C8654B" />
+            {[10, 22, 34].map((z) => (
+                <line key={z} x1={P(su, -sv, z).split(',')[0]} y1={P(su, -sv, z).split(',')[1]} x2={P(su, sv, z).split(',')[0]} y2={P(su, sv, z).split(',')[1]} stroke={shade('#C8654B', 0.7)} strokeWidth={1.2} />
+            ))}
+            <polygon points={face(-0.24, 0.24, 2, 28)} fill="#3A2A24" stroke={LINE} strokeWidth={SW} strokeLinejoin="round" />
+            <g transform={`translate(${((su - 0) * A).toFixed(1)} ${(su * (A / 2) - 8).toFixed(1)})`}>
+                <path d="M-9 0 C-12 -8 -6 -12 -5 -18 C-2 -12 0 -14 0 -22 C5 -15 9 -12 8 -6 C10 -8 11 -4 9 0 Z" fill="#FF8A3D" stroke={LINE} strokeWidth={1.4} strokeLinejoin="round" />
+                <path d="M-4 0 C-6 -5 -2 -8 0 -12 C2 -8 5 -6 4 0 Z" fill="#FFD23F" />
+            </g>
+            <Box su={su + 0.04} sv={sv + 0.04} z0={44} h={5} color="#8C5A3C" />
+            <Box cv={-0.18} su={0.06} sv={0.06} z0={49} h={9} color="#FFD23F" />
+        </g>
+    );
+}
+function Rocket() {
+    return (
+        <g>
+            <ellipse cx={0} cy={0} rx={16} ry={8} fill="#8C7A6B" stroke={LINE} strokeWidth={SW} />
+            <rect x={-1.5} y={-14} width={3} height={14} fill="#8C7A6B" stroke={LINE} strokeWidth={1} />
+            <path d="M-11 -28 L-20 -14 L-11 -18 Z M11 -28 L20 -14 L11 -18 Z" fill="#FF6B6B" stroke={LINE} strokeWidth={SW} strokeLinejoin="round" />
+            <path d="M-11 -16 L-11 -62 C-11 -76 -4 -86 0 -90 C4 -86 11 -76 11 -62 L11 -16 Z" fill="#F7F3FF" stroke={LINE} strokeWidth={SW} strokeLinejoin="round" />
+            <path d="M-9 -72 C-6 -80 -3 -86 0 -90 C3 -86 6 -80 9 -72 Z" fill="#FF6B6B" stroke={LINE} strokeWidth={1.6} strokeLinejoin="round" />
+            <circle cx={0} cy={-52} r={6} fill="#6FB8E8" stroke={LINE} strokeWidth={SW} />
+            <circle cx={-2} cy={-54} r={1.6} fill="#FFFFFF" />
+            <path d="M-5 -16 L0 -8 L5 -16 Z" fill="#FFB547" stroke={LINE} strokeWidth={1.2} strokeLinejoin="round" />
+        </g>
+    );
+}
+
 /** 地毯：佔 2×2 格，(0,0) 是四格交會的中心 */
 function RugRound() {
     return (
@@ -280,6 +314,8 @@ const ART: Record<string, React.FC> = {
     aquarium: Aquarium,
     piano: Piano,
     tent: Tent,
+    fireplace: Fireplace,
+    rocket: Rocket,
 };
 
 export const FurnitureArt: React.FC<{ id: string }> = ({ id }) => {

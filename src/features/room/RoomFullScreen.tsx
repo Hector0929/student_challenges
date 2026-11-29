@@ -10,8 +10,8 @@ import { useStarBalance } from '../../hooks/useQuests';
 import { formatStars } from '../../lib/formatStars';
 import { normalizeAvatar } from '../avatar/avatarParts';
 import { AvatarEditor } from '../avatar/AvatarEditor';
-import { cosmeticById, cosmeticId, isLocked, type Cosmetic } from '../cosmetics/cosmetics';
-import { PriceTag } from '../cosmetics/PriceTag';
+import { bossRewardById, cosmeticById, cosmeticId, isLocked, type Cosmetic } from '../cosmetics/cosmetics';
+import { BossTag, PriceTag } from '../cosmetics/PriceTag';
 import { buyErrorMessage, useBuyCosmetics } from '../cosmetics/useBuyCosmetics';
 import { useOwnedCosmetics } from '../cosmetics/useOwnedCosmetics';
 import { FurnitureThumb } from './roomArt';
@@ -76,7 +76,7 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
     const monsters = useRoomMonsters(profile.id);
     const monsterMap = useMemo(() => new Map(monsters.list.map((m) => [m.key, m])), [monsters.list]);
     const avatar = normalizeAvatar(profile.avatar_config);
-    const [owned, addOwned] = useOwnedCosmetics(profile.owned_cosmetics);
+    const [owned, addOwned] = useOwnedCosmetics(profile);
     const { data: balance = 0 } = useStarBalance(profile.id);
     const buy = useBuyCosmetics();
     /** 點了還沒買的家具，等小孩確認要不要買 */
@@ -147,8 +147,13 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                 return f ? rest : { ...rest, f: 1 as const };
             }),
         }));
-    const pickFurniture = (id: string, later?: boolean) => {
-        if (!isLocked('furniture', { id, later }, owned)) return add(id);
+    const pickFurniture = (id: string, later?: boolean, boss?: string) => {
+        if (!isLocked('furniture', { id, later, boss }, owned)) return add(id);
+        const reward = bossRewardById(cosmeticId('furniture', id));
+        if (reward) {
+            setOffer(null);
+            return setToast(`打倒單字闖關的「${reward.bossName}」就能得到${reward.name}！`);
+        }
         buy.reset();
         setOffer(cosmeticById(cosmeticId('furniture', id)) ?? null);
     };
@@ -295,19 +300,21 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                                 {FURNITURE.map((f) => {
                                     const locked = isLocked('furniture', f, owned);
                                     const price = locked ? cosmeticById(cosmeticId('furniture', f.id))?.price : undefined;
+                                    const reward = locked ? bossRewardById(cosmeticId('furniture', f.id)) : undefined;
                                     return (
                                         <button
                                             key={f.id}
                                             type="button"
-                                            onClick={() => pickFurniture(f.id, f.later)}
-                                            aria-label={price !== undefined ? `${f.name}（${price} 星幣）` : undefined}
-                                            className={`relative flex flex-col items-center gap-0.5 p-1 rounded-2xl border-2 bg-white cursor-pointer ${locked ? 'border-dashed border-amber-400 hover:bg-amber-50' : 'border-line hover:bg-surface'}`}
+                                            onClick={() => pickFurniture(f.id, f.later, f.boss)}
+                                            aria-label={price !== undefined ? `${f.name}（${price} 星幣）` : reward ? `${f.name}（打倒${reward.bossName}才能拿到）` : undefined}
+                                            className={`relative flex flex-col items-center gap-0.5 p-1 rounded-2xl border-2 bg-white cursor-pointer ${reward ? 'border-dashed border-violet-400 hover:bg-violet-50' : locked ? 'border-dashed border-amber-400 hover:bg-amber-50' : 'border-line hover:bg-surface'}`}
                                         >
                                             <span className={`block w-full aspect-square ${locked ? 'opacity-70' : ''}`}>
                                                 <FurnitureThumb id={f.id} flat={f.flat} />
                                             </span>
                                             <span className="font-body text-xs font-bold text-ink-soft">{f.name}</span>
                                             {price !== undefined && <PriceTag price={price} className="absolute top-1 right-1" />}
+                                            {reward && <BossTag className="absolute top-1 right-1" />}
                                         </button>
                                     );
                                 })}

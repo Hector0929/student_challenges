@@ -1,20 +1,15 @@
 import { useMemo } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useUser } from '../../contexts/UserContext';
-import { loadGameData } from '../../hooks/useGameSaveBridge';
 import { MONSTERS, useTowerProgress } from '../../hooks/useTowerProgress';
+import { useWordQuestSave } from '../cosmetics/useWordQuestSave';
 import { mergeMonsters, monstersFromTower, monstersFromWordQuest, type RoomMonster } from './roomMonsters';
 import type { RoomConfig } from './roomModel';
 
 /** 這個孩子收服過的所有怪獸（單字闖關＋怪獸塔） */
 export function useRoomMonsters(userId: string) {
-    const wq = useQuery({
-        queryKey: ['game-save', userId, 'word_quest'],
-        queryFn: async () => (await loadGameData(userId, 'word_quest')).data,
-        enabled: !!userId,
-        staleTime: 30_000,
-    });
+    const wq = useWordQuestSave(userId);
     const tower = useTowerProgress(userId);
     const list = useMemo<RoomMonster[]>(
         () => mergeMonsters(monstersFromWordQuest(wq.data), monstersFromTower(tower.data?.monsters_collected, MONSTERS)),

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AVATAR, randomAvatar } from '../avatar/avatarParts';
 import { FURNITURE } from '../room/roomModel';
 import { FurnitureArt } from '../room/roomArt';
-import { COSMETICS, cosmeticId, isLocked, normalizeOwned, totalPrice, unownedInAvatar } from './cosmetics';
+import { BOSS_REWARDS, COSMETICS, WORLD_BOSSES, bossRewardsFromSave, cosmeticId, isLocked, lockedRewardsInAvatar, normalizeOwned, totalPrice, unownedInAvatar } from './cosmetics';
 
 const sql = readFileSync(resolve(__dirname, '../../../supabase/add_cosmetics_shop.sql'), 'utf8');
 const sqlCatalog = new Map([...sql.matchAll(/\('([a-zA-Z]+:[a-z0-9_]+)', '[^']*', (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
@@ -32,7 +32,11 @@ describe('裝扮小舖商品', () => {
     it('隨機捏臉不會抽到還沒買的部件', () => {
         let seed = 1;
         const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-        for (let i = 0; i < 300; i++) expect(unownedInAvatar(randomAvatar(rand), new Set())).toEqual([]);
+        for (let i = 0; i < 300; i++) {
+            const a = randomAvatar(rand);
+            expect(unownedInAvatar(a, new Set())).toEqual([]);
+            expect(lockedRewardsInAvatar(a, new Set())).toEqual([]);
+        }
     });
 });
 
@@ -57,5 +61,41 @@ describe('擁有的東西', () => {
         expect(trying.map((c) => c.id).sort()).toEqual([cosmeticId('faceAcc', 'shades'), cosmeticId('hat', 'crown')]);
         expect(totalPrice(trying)).toBe(30 + 60);
         expect(unownedInAvatar(DEFAULT_AVATAR, new Set())).toEqual([]);
+    });
+});
+
+const game = readFileSync(resolve(__dirname, '../../../public/games/word_quest.html'), 'utf8');
+
+describe('魔王寶物', () => {
+    it('六個世界各一件，和遊戲裡的魔王、寶物名字一致', () => {
+        const treasure = JSON.parse(game.match(/const BOSS_TREASURE = (\{[^}]*\});/)![1].replace(/(\w+):/g, '"$1":'));
+        expect(Object.fromEntries(BOSS_REWARDS.map((r) => [r.world, r.name]))).toEqual(treasure);
+        for (const [world, boss] of Object.entries(WORLD_BOSSES)) {
+            expect(game, world).toMatch(new RegExp(`${world}: W_\\(.*B_\\("boss_\\w+", "${boss}"`));
+        }
+        expect(game).toMatch(/const BOSS_GATE = 2;/);
+        expect(game).toMatch(/const STAGE_KIND = \[[^\]]*\];/);
+        expect(game.match(/const STAGE_KIND = \[([^\]]*)\]/)![1].split(',').map((x) => x.trim())).toEqual(['"word"', '"word"', '"word"', '"sentence"', '"mix"', '"boss"']);
+    });
+
+    it('寶物買不到（不在商品清單、SQL 也沒有）', () => {
+        for (const r of BOSS_REWARDS) {
+            expect(COSMETICS.some((c) => c.id === r.id)).toBe(false);
+            expect(sqlCatalog.has(r.id)).toBe(false);
+        }
+    });
+
+    it('從存檔讀：魔王關拿到騎士（2）以上才算打倒', () => {
+        expect(bossRewardsFromSave(null)).toEqual([]);
+        expect(bossRewardsFromSave({ stages: [] })).toEqual([]);
+        expect(bossRewardsFromSave({ stages: { 'meadow-6': 1, 'lake-6': 2, 'lava-5': 3, 'star-6': 3 } }).sort()).toEqual(['faceAcc:goggles', 'furniture:rocket']);
+    });
+
+    it('打倒前上鎖，打倒後可以用', () => {
+        const owned = normalizeOwned(bossRewardsFromSave({ stages: { 'meadow-6': 2 } }));
+        expect(isLocked('hat', { id: 'leafcrown', boss: 'meadow' }, owned)).toBe(false);
+        expect(isLocked('hat', { id: 'thunder', boss: 'storm' }, owned)).toBe(true);
+        const config = { ...DEFAULT_AVATAR, hat: 'thunder', outfit: 'rainbow' };
+        expect(lockedRewardsInAvatar(config, owned).map((r) => r.bossName).sort()).toEqual(['彩虹飛龍', '雷霆烏雲王'].sort());
     });
 });

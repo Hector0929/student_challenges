@@ -379,6 +379,8 @@ const EVO_NAMES = {
 const EVO_ART = Object.fromEntries(Object.entries(EVO_NAMES).map(([id, name]) => [id, { name, img: `monsters/evo/${id}.png` }]));
 const STARTERS = ["penguin_knight", "phoenix_chick", "moon_bunny"];
 const UNLOCK_BY_BOSS = { lake: "star_bit", storm: "valentine_diamond", star: "ufo_king" };
+/* 魔王寶物：打倒魔王送的造型／家具，到 App 的「換造型」「我的房間」使用（名字要和 src/features/avatar、room 一致） */
+const BOSS_TREASURE = { meadow: "翡翠葉冠", lake: "潛水蛙鏡", lava: "火焰暖爐", storm: "雷雲髮箍", temple: "彩虹毛衣", star: "火箭模型" };
 const SHARDS_TO_RECRUIT = 5;
 const UPGRADE_COST = { 2: 40, 3: 100, evo: 200 }; // 星塵
 const SHARD_DUST = 5; // 收服後多的碎片換成星塵
@@ -1824,6 +1826,7 @@ function battle(cfg) {
       if (tier === 3 && firstTier && P.potions < 9) { P.potions++; rewards.push("🧪 勇者獎勵藥水 +1"); }
       if (kind === "boss" && tier >= BOSS_GATE && prev < BOSS_GATE) {
         if (P.potions < 9) { P.potions++; rewards.push("🧪 魔王獎勵藥水 +1"); }
+        if (BOSS_TREASURE[w.id]) rewards.push(`🎁 魔王寶物「${BOSS_TREASURE[w.id]}」→ 去「換造型」或「我的房間」看看！`);
         const pid = UNLOCK_BY_BOSS[w.id];
         if (pid && !owned(pid)) { recruit(pid); unlockedNow = stats(pid); }
         if (wi + 1 < WORLDS.length) { P.world = wi + 1; rewards.push(`🗺️ ${WORLDS[wi + 1].name} 開放`); }

@@ -3,11 +3,11 @@
  * 頭像部件直接畫在孩子自己的頭像上當預覽；買完要去「換造型」或「我的房間」使用。
  */
 import React, { useMemo, useState } from 'react';
-import { Check, Shirt, Sofa, Star } from 'lucide-react';
+import { Check, Crown, Lock, Shirt, Sofa, Star } from 'lucide-react';
 import { formatStars } from '../../lib/formatStars';
 import { DEFAULT_AVATAR, normalizeAvatar, renderAvatarSvg, type AvatarConfig } from '../avatar/avatarParts';
 import { FurnitureThumb } from '../room/roomArt';
-import { COSMETICS, type Cosmetic } from './cosmetics';
+import { BOSS_REWARDS, COSMETICS, type BossReward, type Cosmetic } from './cosmetics';
 import { buyErrorMessage, useBuyCosmetics } from './useBuyCosmetics';
 import { useOwnedCosmetics } from './useOwnedCosmetics';
 
@@ -16,13 +16,13 @@ interface CosmeticsShopProps {
     starBalance: number;
 }
 
-const AvatarPreview: React.FC<{ base: AvatarConfig; item: Cosmetic }> = ({ base, item }) => {
+const AvatarPreview: React.FC<{ base: AvatarConfig; item: Cosmetic | BossReward }> = ({ base, item }) => {
     const html = useMemo(() => renderAvatarSvg({ ...base, [item.slot]: item.partId }), [base, item]);
     return <span className="block w-full h-full overflow-hidden rounded-xl" aria-hidden="true" dangerouslySetInnerHTML={{ __html: html }} />;
 };
 
 export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalance }) => {
-    const [owned, addOwned] = useOwnedCosmetics(profile.owned_cosmetics);
+    const [owned, addOwned] = useOwnedCosmetics(profile);
     const buy = useBuyCosmetics();
     const [buyingId, setBuyingId] = useState<string | null>(null);
     const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -100,6 +100,43 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
                     </div>
                 </section>
             ))}
+            <section className="clay-card p-4 sm:p-5" style={{ borderRadius: '20px' }} aria-label="魔王寶物">
+                <h3 className="flex items-center gap-2 font-heading text-lg font-bold text-ink mb-1">
+                    <Crown size={18} />
+                    魔王寶物
+                </h3>
+                <p className="font-body text-xs text-ink-soft mb-3">買不到！在「怪獸單字闖關」用騎士以上打倒魔王才拿得到。</p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    {BOSS_REWARDS.map((r) => {
+                        const have = owned.has(r.id);
+                        return (
+                            <div key={r.id} className={`flex flex-col p-2.5 rounded-2xl border-2 bg-white ${have ? 'border-emerald-300' : 'border-violet-200'}`}>
+                                <div className={`w-full aspect-square mb-2 rounded-xl border-2 flex items-center justify-center overflow-hidden ${have ? 'bg-amber-50/60 border-amber-100' : 'bg-violet-50 border-violet-100'}`}>
+                                    {r.slot === 'furniture' ? (
+                                        <span className={`block w-4/5 h-4/5 ${have ? '' : 'opacity-60'}`}>
+                                            <FurnitureThumb id={r.partId} />
+                                        </span>
+                                    ) : (
+                                        <span className={`block w-full h-full ${have ? '' : 'opacity-60'}`}>
+                                            <AvatarPreview base={base} item={r} />
+                                        </span>
+                                    )}
+                                </div>
+                                <h4 className="font-heading text-sm font-bold text-center text-ink mb-2">{r.name}</h4>
+                                {have ? (
+                                    <span className="mt-auto flex items-center justify-center gap-1 w-full py-2 rounded-xl text-xs font-heading font-bold bg-emerald-50 text-emerald-700 border-2 border-emerald-200">
+                                        <Check size={14} /> 已獲得
+                                    </span>
+                                ) : (
+                                    <span className="mt-auto flex items-center justify-center gap-1 w-full py-2 px-1 rounded-xl text-[11px] font-heading font-bold text-center bg-violet-50 text-violet-800 border-2 border-violet-200">
+                                        <Lock size={12} className="shrink-0" aria-hidden="true" /> 打倒{r.bossName}
+                                    </span>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            </section>
         </div>
     );
 };

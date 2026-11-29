@@ -10,3 +10,11 @@ export const PriceTag: React.FC<{ price: number; className?: string }> = ({ pric
         {formatStars(price)}
     </span>
 );
+
+/** 魔王寶物角落的小標籤 */
+export const BossTag: React.FC<{ className?: string }> = ({ className = '' }) => (
+    <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-violet-100 border border-violet-300 text-[10px] font-bold text-violet-800 leading-none ${className}`}>
+        <Lock size={9} aria-hidden="true" />
+        魔王
+    </span>
+);

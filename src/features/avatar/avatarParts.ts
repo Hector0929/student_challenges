@@ -25,7 +25,10 @@ export interface AvatarConfig {
 export interface AvatarPart {
     id: string;
     name: string;
+    /** 要在裝扮小舖用星幣買 */
     later?: boolean;
+    /** 魔王寶物：打倒單字闖關這個世界（world id）的魔王才拿得到，不能買 */
+    boss?: string;
 }
 
 const L = '#5D4037'; // 外框色＝App 的文字咖啡色
@@ -111,6 +114,7 @@ export const OUTFITS: AvatarPart[] = [
     { id: 'collar', name: '圓領襯衫' },
     { id: 'armor', name: '小勇者鎧甲' },
     { id: 'cape', name: '魔法師斗篷', later: true },
+    { id: 'rainbow', name: '彩虹毛衣', boss: 'temple' },
 ];
 export const HATS: AvatarPart[] = [
     { id: 'none', name: '沒有' },
@@ -121,6 +125,8 @@ export const HATS: AvatarPart[] = [
     { id: 'flower', name: '小花' },
     { id: 'crown', name: '皇冠', later: true },
     { id: 'horn', name: '小惡魔角', later: true },
+    { id: 'leafcrown', name: '翡翠葉冠', boss: 'meadow' },
+    { id: 'thunder', name: '雷雲髮箍', boss: 'storm' },
 ];
 export const FACE_ACCS: AvatarPart[] = [
     { id: 'none', name: '沒有' },
@@ -128,6 +134,7 @@ export const FACE_ACCS: AvatarPart[] = [
     { id: 'band', name: 'OK 繃' },
     { id: 'sticker', name: '星星貼紙' },
     { id: 'shades', name: '墨鏡', later: true },
+    { id: 'goggles', name: '潛水蛙鏡', boss: 'lake' },
 ];
 
 function outfitSvg(id: string, c: string, skin: string) {
@@ -147,6 +154,10 @@ function outfitSvg(id: string, c: string, skin: string) {
             return `${shoulders('#C9D3E0')}${neckV}<path d="M76 168 L124 168 L120 204 L80 204 Z" fill="${c}" ${o}/><path d="M100 176 L108 186 L100 196 L92 186 Z" fill="#FFD23F" ${o} stroke-width="2.5"/><ellipse cx="44" cy="174" rx="18" ry="12" fill="#AEB9C9" ${o}/><ellipse cx="156" cy="174" rx="18" ry="12" fill="#AEB9C9" ${o}/>`;
         case 'cape':
             return `<path d="M24 204 C28 166 56 148 100 148 C144 148 172 166 176 204 Z" fill="${dk}" ${o}/><path d="M50 204 C54 176 72 158 100 158 C128 158 146 176 150 204 Z" fill="${c}" ${o}/>${neckV}<path d="${star(100, 186, 9, 4)}" fill="#FFD23F" ${o} stroke-width="2.5"/>`;
+        case 'rainbow':
+            return `${shoulders('#FFF7EE')}${neckV}${['#FF6B6B', '#FFB547', '#FFD23F', '#6CC56E', '#4FA3E0', '#9C7BE6']
+                .map((col, i) => `<path d="M${46 + i * 9} 204 C${46 + i * 9} ${178 + i * 3} ${70 + i * 5} ${164 + i * 4} 100 ${164 + i * 4} C${130 - i * 5} ${164 + i * 4} ${154 - i * 9} ${178 + i * 3} ${154 - i * 9} 204" fill="none" stroke="${col}" stroke-width="7"/>`)
+                .join('')}<path d="M30 204 C30 170 58 152 100 152 C142 152 170 170 170 204 Z" fill="none" ${o}/>`;
         default: // tee
             return `${shoulders(c)}${neckV}<path d="M58 176 L60 204 M142 176 L140 204" fill="none" ${o} stroke-width="3" opacity=".5"/>`;
     }
@@ -165,6 +176,12 @@ function hatSvg(id: string, c: string) {
             return `<g transform="translate(62 54)">${[0, 72, 144, 216, 288].map((a) => `<ellipse cx="0" cy="-9" rx="6.5" ry="9" fill="${c}" ${o} stroke-width="2.5" transform="rotate(${a})"/>`).join('')}<circle r="5.5" fill="#FFD23F" ${o} stroke-width="2.5"/></g>`;
         case 'crown':
             return `<path d="M68 44 L72 14 L87 30 L100 10 L113 30 L128 14 L132 44 Z" fill="#FFD23F" ${o}/><circle cx="100" cy="34" r="4" fill="#FF6B8B"/><circle cx="82" cy="37" r="3" fill="#4FA3E0"/><circle cx="118" cy="37" r="3" fill="#6CC56E"/>`;
+        case 'leafcrown': {
+            const leaf = (x: number, y: number, a: number) => `<ellipse cx="${x}" cy="${y}" rx="6" ry="11" fill="#6CC56E" ${o} stroke-width="2.5" transform="rotate(${a} ${x} ${y})"/>`;
+            return `<path d="M54 64 C66 44 134 44 146 64" fill="none" stroke="#8C5A3C" stroke-width="5" stroke-linecap="round"/>${leaf(60, 54, -50)}${leaf(74, 44, -30)}${leaf(126, 44, 30)}${leaf(140, 54, 50)}${leaf(87, 39, -12)}${leaf(113, 39, 12)}<path d="M100 26 L109 38 L100 50 L91 38 Z" fill="#3BD58A" ${o} stroke-width="3"/><path d="M96 34 L100 30 L104 34" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".8"/>`;
+        }
+        case 'thunder':
+            return `<path d="M60 66 C60 40 140 40 140 66" fill="none" stroke="#46557A" stroke-width="5" stroke-linecap="round"/><path d="M114 40 a10 10 0 0 1 10 -12 a13 13 0 0 1 24 2 a9 9 0 0 1 4 17 L118 47 a8 8 0 0 1 -4 -7 Z" fill="#E8EEF7" ${o} stroke-width="3"/><path d="M134 46 L126 60 L134 60 L128 74 L144 56 L136 56 L142 46 Z" fill="#FFD23F" ${o} stroke-width="2.5"/>`;
         case 'horn':
             return `<path d="M64 50 C56 34 60 20 70 14 C70 26 76 36 82 42 Z M136 50 C144 34 140 20 130 14 C130 26 124 36 118 42 Z" fill="#E2504A" ${o}/>`;
         default:
@@ -179,6 +196,8 @@ function faceAccSvg(id: string) {
             return `<g transform="translate(134 116) rotate(-28)"><rect x="-13" y="-5.5" width="26" height="11" rx="5.5" fill="#F5CFA0" ${o} stroke-width="2.5"/><rect x="-4.5" y="-5.5" width="9" height="11" fill="#E9B57E"/></g>`;
         case 'sticker':
             return `<path d="${star(66, 116, 8, 3.6)}" fill="#FFD23F" ${o} stroke-width="2.5"/>`;
+        case 'goggles':
+            return `<path d="M48 97 L62 97 M138 97 L152 97" stroke="#2F8F9D" stroke-width="7" stroke-linecap="round"/><circle cx="80" cy="98" r="16" fill="#9FD8F5" fill-opacity=".75" stroke="#2F8F9D" stroke-width="6"/><circle cx="120" cy="98" r="16" fill="#9FD8F5" fill-opacity=".75" stroke="#2F8F9D" stroke-width="6"/><path d="M95 98 L105 98" stroke="#2F8F9D" stroke-width="5"/><path d="M72 92 Q76 88 81 88 M112 92 Q116 88 121 88" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>`;
         case 'shades':
             return `<path d="M64 92 L96 92 L94 106 Q80 112 66 106 Z M104 92 L136 92 L134 106 Q120 112 106 106 Z" fill="${L}"/><path d="M60 92 L140 92" ${o} stroke-width="3.5"/>`;
         default:
@@ -249,8 +268,8 @@ export interface AvatarCategory {
     parts: AvatarPart[];
     color?: { key: ColorKey; label: string; swatches: string[] };
 }
-const available = (list: AvatarPart[]) => list.filter((p) => !p.later);
-/** 選單裡會列出 later 的部件，但要在裝扮小舖買過才能用（編輯器會上鎖、標價格） */
+const available = (list: AvatarPart[]) => list.filter((p) => !p.later && !p.boss);
+/** 選單裡會列出 later／boss 的部件，但要買過或打倒魔王才能用（編輯器會上鎖） */
 export const AVATAR_CATEGORIES: AvatarCategory[] = [
     { key: 'face', label: '臉型', parts: FACES, color: { key: 'skin', label: '膚色', swatches: SKIN } },
     { key: 'hair', label: '髮型', parts: HAIRS, color: { key: 'hairColor', label: '髮色', swatches: HAIR_COLORS } },
