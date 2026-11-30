@@ -19,6 +19,9 @@ export interface FamilySettings {
     fun_games_enabled: boolean;
     learning_area_enabled: boolean;
     disabled_games: string[];  // Array of disabled game IDs
+    // 裝扮小舖（supabase/add_cosmetics_shop.sql；還沒跑 SQL 時欄位不存在）
+    cosmetics_shop_enabled?: boolean;
+    cosmetics_weekly_limit?: number | null;  // null = 不限制
     updated_at: string;
     updated_by?: string;
 }

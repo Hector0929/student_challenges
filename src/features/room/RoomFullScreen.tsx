@@ -6,11 +6,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, FlipHorizontal2, PackageOpen, Shirt, Star, X } from 'lucide-react';
-import { useStarBalance } from '../../hooks/useQuests';
+import { useCosmeticsRules } from '../cosmetics/useCosmeticsRules';
 import { formatStars } from '../../lib/formatStars';
 import { normalizeAvatar } from '../avatar/avatarParts';
 import { AvatarEditor } from '../avatar/AvatarEditor';
-import { bossRewardById, cosmeticById, cosmeticId, isLocked, type Cosmetic } from '../cosmetics/cosmetics';
+import { bossRewardById, buyBlock, cosmeticById, cosmeticId, isLocked, type Cosmetic } from '../cosmetics/cosmetics';
 import { BossTag, PriceTag } from '../cosmetics/PriceTag';
 import { buyErrorMessage, useBuyCosmetics } from '../cosmetics/useBuyCosmetics';
 import { useOwnedCosmetics } from '../cosmetics/useOwnedCosmetics';
@@ -75,10 +75,12 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
     const monsterMap = useMemo(() => new Map(monsters.list.map((m) => [m.key, m])), [monsters.list]);
     const avatar = normalizeAvatar(profile.avatar_config);
     const [owned, addOwned] = useOwnedCosmetics(profile);
-    const { data: balance = 0 } = useStarBalance(profile.id);
+    const { rules } = useCosmeticsRules(profile.id);
     const buy = useBuyCosmetics();
     /** 點了還沒買的家具，等小孩確認要不要買 */
     const [offer, setOffer] = useState<Cosmetic | null>(null);
+
+    const offerBlock = offer ? buyBlock(rules, offer.price) : null;
 
     /* ---------- 自動存檔 ---------- */
     const { mutate: saveRoom } = useSaveRoom();
@@ -341,11 +343,11 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                                 </span>
                                 <p className="font-body text-sm text-amber-900 leading-snug">
                                     要用 <b className="inline-flex items-center gap-0.5"><Star size={12} className="text-yellow-500" fill="currentColor" aria-hidden="true" />{formatStars(offer.price)}</b> 星幣買<b>{offer.name}</b>嗎？
-                                    <span className="block text-xs text-amber-700">你有 {formatStars(balance)} 星幣</span>
+                                    <span className="block text-xs text-amber-700">你有 {formatStars(rules.balance)} 星幣</span>
                                 </p>
                             </div>
                             {buy.isError && <p role="alert" className="font-body text-xs text-danger-dark">{buyErrorMessage(buy.error)}</p>}
-                            {!buy.isError && balance < offer.price && <p className="font-body text-xs text-danger-dark">星幣還不夠，再去完成一些任務吧！</p>}
+                            {!buy.isError && offerBlock && <p className="font-body text-xs text-danger-dark">{offerBlock.message}</p>}
                             <div className="flex gap-2">
                                 <button type="button" onClick={() => setOffer(null)} className="flex-1 py-1.5 rounded-full border-2 border-line bg-white font-heading text-sm text-ink cursor-pointer hover:bg-surface">
                                     先不要
@@ -353,7 +355,7 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                                 <button
                                     type="button"
                                     onClick={confirmBuy}
-                                    disabled={buy.isPending || balance < offer.price}
+                                    disabled={buy.isPending || !!offerBlock}
                                     className="flex-1 py-1.5 rounded-full border-2 border-primary bg-primary font-heading text-sm text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     {buy.isPending ? '購買中…' : '買下來'}

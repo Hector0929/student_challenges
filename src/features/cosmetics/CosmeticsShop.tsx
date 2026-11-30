@@ -7,7 +7,8 @@ import { Check, Crown, Lock, Shirt, Sofa, Star } from 'lucide-react';
 import { formatStars } from '../../lib/formatStars';
 import { DEFAULT_AVATAR, normalizeAvatar, renderAvatarSvg, type AvatarConfig } from '../avatar/avatarParts';
 import { FurnitureThumb } from '../room/roomArt';
-import { BOSS_REWARDS, COSMETICS, type BossReward, type Cosmetic } from './cosmetics';
+import { BOSS_REWARDS, COSMETICS, buyBlock, weeklyRemaining, type BossReward, type Cosmetic } from './cosmetics';
+import { useCosmeticsRules } from './useCosmeticsRules';
 import { buyErrorMessage, useBuyCosmetics } from './useBuyCosmetics';
 import { useOwnedCosmetics } from './useOwnedCosmetics';
 
@@ -15,6 +16,8 @@ interface CosmeticsShopProps {
     profile: { id: string; avatar_config?: unknown; owned_cosmetics?: unknown };
     starBalance: number;
 }
+
+const BLOCK_LABEL = { closed: '暫停販售', weekly: '本週額度不夠', stars: '星幣不足' } as const;
 
 const AvatarPreview: React.FC<{ base: AvatarConfig; item: Cosmetic | BossReward }> = ({ base, item }) => {
     const html = useMemo(() => renderAvatarSvg({ ...base, [item.slot]: item.partId }, { crop: item.slot === 'outfit' ? 'full' : 'portrait' }), [base, item]);
@@ -26,6 +29,10 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
     const buy = useBuyCosmetics();
     const [buyingId, setBuyingId] = useState<string | null>(null);
     const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+    const { rules } = useCosmeticsRules(profile.id);
+    // 商店街已經有即時的餘額，用它比較準
+    const shopRules = { ...rules, balance: starBalance };
+    const left = weeklyRemaining(shopRules);
     const base = useMemo(() => normalizeAvatar(profile.avatar_config) ?? DEFAULT_AVATAR, [profile.avatar_config]);
 
     const handleBuy = (item: Cosmetic) => {
@@ -51,6 +58,15 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
 
     return (
         <div className="grid gap-4">
+            {!rules.open ? (
+                <div role="note" className="px-3 py-2 rounded-xl border-2 border-sky-200 bg-sky-50 text-sm font-heading text-sky-900">
+                    🔒 爸媽把裝扮小舖關起來了，現在只能看、不能買。魔王寶物還是可以靠打倒魔王拿到喔！
+                </div>
+            ) : rules.weeklyLimit != null ? (
+                <div role="note" className="px-3 py-2 rounded-xl border-2 border-sky-200 bg-sky-50 text-sm font-heading text-sky-900">
+                    📅 這週買裝扮還能花 <b>{formatStars(left)}</b> 星幣（每週最多 {formatStars(rules.weeklyLimit)}，星期一重新計算）
+                </div>
+            ) : null}
             {message && (
                 <div role="status" className={`px-3 py-2 rounded-xl border-2 text-sm font-heading ${message.ok ? 'bg-white border-emerald-200 text-emerald-800' : 'bg-red-50 border-red-200 text-danger-dark'}`}>
                     {message.text}
@@ -65,7 +81,8 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                         {sec.items.map((item) => {
                             const have = owned.has(item.id);
-                            const affordable = starBalance >= item.price;
+                            const block = buyBlock(shopRules, item.price);
+                            const affordable = !block;
                             return (
                                 <div key={item.id} className={`relative flex flex-col p-2.5 rounded-2xl border-2 bg-white ${have ? 'border-emerald-300' : 'border-amber-200'}`}>
                                     <div className="w-full aspect-square mb-2 rounded-xl bg-amber-50/60 border-2 border-amber-100 flex items-center justify-center overflow-hidden">
@@ -91,7 +108,7 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
                                             className={`mt-auto flex items-center justify-center gap-1 w-full py-2 rounded-xl text-xs font-heading font-bold border-b-2 transition-all ${affordable ? 'bg-emerald-500 text-white border-emerald-700 hover:brightness-110 active:scale-95' : 'bg-gray-200 text-gray-500 border-gray-300 cursor-not-allowed'}`}
                                         >
                                             <Star size={12} className={affordable ? 'text-yellow-200' : 'text-gray-400'} fill="currentColor" aria-hidden="true" />
-                                            {buyingId === item.id ? '購買中…' : affordable ? formatStars(item.price) : `${formatStars(item.price)}・星幣不足`}
+                                            {buyingId === item.id ? '購買中…' : affordable ? formatStars(item.price) : `${formatStars(item.price)}・${BLOCK_LABEL[block.code]}`}
                                         </button>
                                     )}
                                 </div>

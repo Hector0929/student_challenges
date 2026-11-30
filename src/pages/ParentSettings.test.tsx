@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { supabase } from '../lib/supabase';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ParentSettings } from './ParentSettings';
 
@@ -133,6 +134,58 @@ describe('ParentSettings', () => {
             expect(screen.getByLabelText('定存日利率')).toHaveValue('0.012');
             expect(screen.getByLabelText('最短定存天數')).toHaveValue('10');
             expect(screen.getByLabelText('提前解約違約金比例')).toHaveValue('0.08');
+        });
+    });
+
+    describe('裝扮小舖管理', () => {
+        /** 讓「儲存設定」走得完：families / profiles 的 update 都回傳成功 */
+        const allowSave = () => {
+            const chain: Record<string, unknown> = {};
+            for (const k of ['select', 'update', 'eq']) chain[k] = vi.fn(() => chain);
+            chain.single = vi.fn().mockResolvedValue({ data: { id: 'parent-1', name: '家長', family_id: 'family-1' }, error: null });
+            chain.then = (resolve: (v: unknown) => unknown) => resolve({ data: [{ id: 'family-1' }], error: null });
+            vi.mocked(supabase.from).mockImplementation(() => chain as never);
+        };
+        /** 等 PIN 載入後直接送出表單（跳過瀏覽器的必填檢查） */
+        const save = async () => {
+            await screen.findByDisplayValue('1234');
+            fireEvent.submit(screen.getByRole('button', { name: /儲存設定/ }).closest('form')!);
+        };
+        const switchNamed = (name: string) => screen.getByRole('switch', { name: new RegExp(name) });
+
+        it('讀出家長存過的每週上限', async () => {
+            useFamilySettingsMock.mockReturnValue({ data: { cosmetics_shop_enabled: true, cosmetics_weekly_limit: 250 } });
+            render(<ParentSettings />);
+            await waitFor(() => expect(screen.getByLabelText('每週裝扮花費上限（星幣）')).toHaveValue(250));
+            expect(switchNamed('開放裝扮小舖')).toHaveAttribute('aria-checked', 'true');
+        });
+
+        it('還沒跑 SQL、也沒改過：不送裝扮欄位，其他設定照樣存得了', async () => {
+            allowSave();
+            const mutateAsync = vi.fn();
+            useUpdateFamilySettingsMock.mockReturnValue({ mutateAsync });
+            render(<ParentSettings />);
+            await save();
+            await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+            expect(mutateAsync.mock.calls[0][0]).not.toHaveProperty('cosmetics_shop_enabled');
+            expect(mutateAsync.mock.calls[0][0]).not.toHaveProperty('cosmetics_weekly_limit');
+        });
+
+        it('打開每週上限會存數字，關掉商店會存 false', async () => {
+            allowSave();
+            const mutateAsync = vi.fn();
+            useUpdateFamilySettingsMock.mockReturnValue({ mutateAsync });
+            render(<ParentSettings />);
+            fireEvent.click(switchNamed('每週花費上限'));
+            fireEvent.change(screen.getByLabelText('每週裝扮花費上限（星幣）'), { target: { value: '80' } });
+            await save();
+            await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+            expect(mutateAsync.mock.calls[0][0]).toMatchObject({ cosmetics_shop_enabled: true, cosmetics_weekly_limit: 80 });
+
+            fireEvent.click(switchNamed('開放裝扮小舖'));
+            await save();
+            await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(2));
+            expect(mutateAsync.mock.calls[1][0]).toMatchObject({ cosmetics_shop_enabled: false });
         });
     });
 });

@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Dices, Star } from 'lucide-react';
 import { ClayDialog } from '../../components/ClayDialog';
-import { useStarBalance } from '../../hooks/useQuests';
 import { formatStars } from '../../lib/formatStars';
-import { bossRewardById, cosmeticById, cosmeticId, isLocked, lockedRewardsInAvatar, totalPrice, unownedInAvatar, type CosmeticSlot } from '../cosmetics/cosmetics';
+import { bossRewardById, buyBlock, cosmeticById, cosmeticId, isLocked, lockedRewardsInAvatar, totalPrice, unownedInAvatar, type CosmeticSlot } from '../cosmetics/cosmetics';
 import { BossTag, PriceTag } from '../cosmetics/PriceTag';
 import { buyErrorMessage, useBuyCosmetics } from '../cosmetics/useBuyCosmetics';
+import { useCosmeticsRules } from '../cosmetics/useCosmeticsRules';
 import { useOwnedCosmetics } from '../cosmetics/useOwnedCosmetics';
 import { useSaveAvatar } from './useSaveAvatar';
 import {
@@ -40,7 +40,7 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
     const save = useSaveAvatar();
     const buy = useBuyCosmetics();
     const [owned, addOwned] = useOwnedCosmetics(profile);
-    const { data: balance = 0, isLoading: balanceLoading } = useStarBalance(profile.id);
+    const { rules, loading: rulesLoading } = useCosmeticsRules(profile.id);
     const cat = AVATAR_CATEGORIES.find((c) => c.key === tab) ?? AVATAR_CATEGORIES[0];
 
     /** 正在試穿、還沒買的東西 */
@@ -48,7 +48,8 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
     const cost = totalPrice(trying);
     /** 還沒打倒魔王就先試穿的寶物：可以看，但不能存 */
     const bossLocked = lockedRewardsInAvatar(config, owned);
-    const short = !balanceLoading && balance < cost;
+    /** 買不了的原因（商店關了、超過每週上限、星幣不夠） */
+    const block = rulesLoading ? null : buyBlock(rules, cost);
 
     const handleSave = () => {
         if (bossLocked.length) return;
@@ -85,9 +86,9 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
                             <span className="ml-auto inline-flex items-center gap-1 font-heading">
                                 <Star size={14} className="text-yellow-500" fill="currentColor" aria-hidden="true" />
                                 {formatStars(cost)}
-                                <span className="font-body text-xs text-amber-700">（你有 {formatStars(balance)}）</span>
+                                <span className="font-body text-xs text-amber-700">（你有 {formatStars(rules.balance)}）</span>
                             </span>
-                            {short && <span className="w-full text-xs text-danger-dark">星幣不夠，可以換掉一些試穿的東西再存檔。</span>}
+                            {block && <span className="w-full text-xs text-danger-dark">{block.message}換掉試穿的東西就能存檔。</span>}
                         </div>
                     )}
                     {buy.isError && (
@@ -102,7 +103,7 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
                     )}
                     <div className="flex gap-3">
                         <button type="button" onClick={onClose} className="clay-btn clay-btn-secondary flex-1 py-3">取消</button>
-                        <button type="button" onClick={handleSave} disabled={busy || bossLocked.length > 0 || (trying.length > 0 && (short || balanceLoading))} className="clay-btn flex-1 py-3">
+                        <button type="button" onClick={handleSave} disabled={busy || bossLocked.length > 0 || (trying.length > 0 && (!!block || rulesLoading))} className="clay-btn flex-1 py-3">
                             {buy.isPending ? '購買中…' : save.isPending ? '儲存中…' : trying.length ? `買下並完成（${formatStars(cost)} 星幣）` : '完成'}
                         </button>
                     </div>

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AVATAR, randomAvatar } from '../avatar/avatarParts';
 import { FURNITURE } from '../room/roomModel';
 import { FurnitureArt } from '../room/roomArt';
-import { BOSS_REWARDS, COSMETICS, WORLD_BOSSES, bossRewardsFromSave, cosmeticId, isLocked, lockedRewardsInAvatar, normalizeOwned, totalPrice, unownedInAvatar } from './cosmetics';
+import { BOSS_REWARDS, COSMETICS, WORLD_BOSSES, bossRewardsFromSave, buyBlock, cosmeticId, isLocked, lockedRewardsInAvatar, normalizeOwned, totalPrice, unownedInAvatar, weekStartTaipei, weeklyRemaining } from './cosmetics';
 
 const sql = readFileSync(resolve(__dirname, '../../../supabase/add_cosmetics_shop.sql'), 'utf8');
 const sqlCatalog = new Map([...sql.matchAll(/\('([a-zA-Z]+:[a-z0-9_]+)', '[^']*', (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
@@ -97,5 +97,39 @@ describe('魔王寶物', () => {
         expect(isLocked('hat', { id: 'thunder', boss: 'storm' }, owned)).toBe(true);
         const config = { ...DEFAULT_AVATAR, hat: 'thunder', outfit: 'rainbow' };
         expect(lockedRewardsInAvatar(config, owned).map((r) => r.bossName).sort()).toEqual(['彩虹飛龍', '雷霆烏雲王'].sort());
+    });
+});
+
+describe('家長設定', () => {
+    const rules = { open: true, weeklyLimit: null, spentThisWeek: 0, balance: 100 };
+
+    it('這週從台灣時間星期一 00:00 開始', () => {
+        // 2026-11-30 是星期一；台灣 00:00 = UTC 前一天 16:00
+        expect(weekStartTaipei(new Date('2026-11-30T03:00:00Z')).toISOString()).toBe('2026-11-29T16:00:00.000Z');
+        expect(weekStartTaipei(new Date('2026-12-06T15:59:59Z')).toISOString()).toBe('2026-11-29T16:00:00.000Z'); // 星期日 23:59 台灣
+        expect(weekStartTaipei(new Date('2026-12-06T16:00:00Z')).toISOString()).toBe('2026-12-06T16:00:00.000Z'); // 下週一 00:00 台灣
+        expect(weekStartTaipei(new Date('2026-11-29T15:30:00Z')).toISOString()).toBe('2026-11-22T16:00:00.000Z'); // 星期日 23:30 台灣
+    });
+
+    it('SQL 用一樣的週一和台灣時間', () => {
+        expect(sql).toContain("date_trunc('week', now() AT TIME ZONE 'Asia/Taipei') AT TIME ZONE 'Asia/Taipei'");
+        expect(sql).toContain("game_id LIKE 'cosmetics:%'");
+    });
+
+    it('沒有限制時都可以買（只看星幣）', () => {
+        expect(weeklyRemaining(rules)).toBe(Infinity);
+        expect(buyBlock(rules, 100)).toBeNull();
+        expect(buyBlock(rules, 101)?.code).toBe('stars');
+        expect(buyBlock({ ...rules, open: false, balance: 0 }, 0)).toBeNull();
+    });
+
+    it('商店關了最優先，再來是每週上限，最後才是星幣', () => {
+        expect(buyBlock({ ...rules, open: false }, 30)?.code).toBe('closed');
+        const limited = { ...rules, weeklyLimit: 100, spentThisWeek: 70, balance: 10 };
+        expect(weeklyRemaining(limited)).toBe(30);
+        expect(buyBlock(limited, 40)?.code).toBe('weekly');
+        expect(buyBlock(limited, 30)?.code).toBe('stars');
+        expect(buyBlock({ ...limited, balance: 500 }, 30)).toBeNull();
+        expect(buyBlock({ ...limited, spentThisWeek: 120 }, 30)?.message).toContain('用完了');
     });
 });

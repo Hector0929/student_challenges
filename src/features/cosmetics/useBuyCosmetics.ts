@@ -12,6 +12,8 @@ export interface BuyResult {
 export function buyErrorMessage(error: unknown): string {
     const msg = error instanceof Error ? error.message : typeof error === 'object' && error && 'message' in error ? String((error as { message: unknown }).message) : '';
     if (msg.includes('not enough stars')) return '星幣不夠喔，再去完成一些任務吧！';
+    if (msg.includes('shop closed')) return '爸媽把裝扮小舖關起來了，想買東西可以先問問爸媽喔。';
+    if (msg.includes('weekly limit')) return '這週買裝扮的星幣已經到上限了，下星期一再來吧！';
     if (msg.includes('buy_cosmetics') || msg.includes('owned_cosmetics')) return '商店還沒開張。請家長先在 Supabase SQL Editor 執行 supabase/add_cosmetics_shop.sql。';
     if (msg.includes('not allowed')) return '不能幫這個人買東西喔。';
     return '買的時候出了點問題，等一下再試一次。';
@@ -33,6 +35,7 @@ export function useBuyCosmetics() {
             queryClient.setQueryData(['star_balance', profileId], result.balance);
             queryClient.invalidateQueries({ queryKey: ['star_balance', profileId] });
             queryClient.invalidateQueries({ queryKey: ['star_transactions'] });
+            queryClient.invalidateQueries({ queryKey: ['cosmetics_week_spent', profileId] });
             queryClient.invalidateQueries({ queryKey: ['children'] });
         },
     });

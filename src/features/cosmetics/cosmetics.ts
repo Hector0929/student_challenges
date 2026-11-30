@@ -124,3 +124,48 @@ export function unownedInAvatar(config: AvatarConfig, owned: Set<string>): Cosme
 }
 
 export const totalPrice = (items: Cosmetic[]) => items.reduce((s, c) => s + c.price, 0);
+
+/* ---------- 家長設定：商店開關、每週花費上限 ---------- */
+
+export interface CosmeticsRules {
+    /** 家長有沒有開放裝扮小舖（沒設定過＝開） */
+    open: boolean;
+    /** 每週最多能花多少星幣買裝扮；null＝不限制 */
+    weeklyLimit: number | null;
+    /** 這週（台灣時間週一 00:00 起）已經花在裝扮上的星幣 */
+    spentThisWeek: number;
+    balance: number;
+}
+
+export const DEFAULT_COSMETICS_RULES: Omit<CosmeticsRules, 'spentThisWeek' | 'balance'> = { open: true, weeklyLimit: null };
+
+const TAIPEI_OFFSET_MS = 8 * 3600 * 1000; // 台灣沒有日光節約時間
+
+/** 這週的開始：台灣時間星期一 00:00（和 SQL 的 date_trunc('week', now() AT TIME ZONE 'Asia/Taipei') 一樣） */
+export function weekStartTaipei(now: Date = new Date()): Date {
+    const t = new Date(now.getTime() + TAIPEI_OFFSET_MS);
+    const daysSinceMonday = (t.getUTCDay() + 6) % 7;
+    return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() - daysSinceMonday) - TAIPEI_OFFSET_MS);
+}
+
+/** 這週還能花多少在裝扮上；不限制時回傳 Infinity */
+export function weeklyRemaining(rules: Pick<CosmeticsRules, 'weeklyLimit' | 'spentThisWeek'>): number {
+    return rules.weeklyLimit == null ? Infinity : Math.max(0, rules.weeklyLimit - rules.spentThisWeek);
+}
+
+export type BuyBlock = { code: 'closed' | 'weekly' | 'stars'; message: string };
+
+/** 能不能花 cost 星幣買裝扮；可以就回傳 null，不行就給小孩看得懂的原因（伺服器也會再檢查一次） */
+export function buyBlock(rules: CosmeticsRules, cost: number): BuyBlock | null {
+    if (cost <= 0) return null;
+    if (!rules.open) return { code: 'closed', message: '爸媽把裝扮小舖關起來了，想買東西可以先問問爸媽喔。' };
+    const left = weeklyRemaining(rules);
+    if (cost > left) {
+        return {
+            code: 'weekly',
+            message: left > 0 ? `這週買裝扮還能花 ${left} 星幣，不夠買這些。下星期一再來吧！` : '這週買裝扮的星幣已經用完了，下星期一再來吧！',
+        };
+    }
+    if (rules.balance < cost) return { code: 'stars', message: '星幣還不夠，再去完成一些任務吧！' };
+    return null;
+}

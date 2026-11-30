@@ -23,6 +23,9 @@ import { LEARNING_ITEMS } from '../features/learning/config/learningItems';
 import { getManageableLearningItems } from '../features/learning/utils/learningFilters';
 import { ProfileAvatar } from '../features/avatar/ProfileAvatar';
 
+/** 打開「每週花費上限」時預設的星幣數（大約兩件裝扮） */
+const DEFAULT_COSMETICS_WEEKLY_LIMIT = 100;
+
 // Component for individual game toggle
 type ToggleableItem = Pick<FunGame, 'id' | 'name' | 'icon'> | Pick<LearningItem, 'id' | 'name' | 'icon'>;
 
@@ -129,6 +132,10 @@ export const ParentSettings: React.FC = () => {
     const [learningAreaEnabled, setLearningAreaEnabled] = useState(true);
     const [disabledGames, setDisabledGames] = useState<string[]>([]);
     const [showSentenceSettings, setShowSentenceSettings] = useState(false);
+    // 裝扮小舖
+    const [cosmeticsShopEnabled, setCosmeticsShopEnabled] = useState(true);
+    const [cosmeticsLimitOn, setCosmeticsLimitOn] = useState(false);
+    const [cosmeticsLimit, setCosmeticsLimit] = useState<number | string>(DEFAULT_COSMETICS_WEEKLY_LIMIT);
     const manageableLearningItems = getManageableLearningItems(LEARNING_ITEMS);
 
     // Fetch children
@@ -177,6 +184,10 @@ export const ParentSettings: React.FC = () => {
             setFunGamesEnabled(familySettings.fun_games_enabled ?? true);
             setLearningAreaEnabled(familySettings.learning_area_enabled ?? true);
             setDisabledGames(familySettings.disabled_games ?? []);
+            setCosmeticsShopEnabled(familySettings.cosmetics_shop_enabled ?? true);
+            const limit = familySettings.cosmetics_weekly_limit;
+            setCosmeticsLimitOn(typeof limit === 'number' && limit > 0);
+            if (typeof limit === 'number' && limit > 0) setCosmeticsLimit(limit);
         }
     }, [familySettings]);
 
@@ -221,6 +232,17 @@ export const ParentSettings: React.FC = () => {
         const parsed = Math.floor(Number(value));
         if (!Number.isFinite(parsed)) return fallback;
         return Math.max(minimum, parsed);
+    };
+
+    /**
+     * 裝扮小舖的設定。資料庫還沒有這兩個欄位（沒跑 SQL）時，家長也沒改過就不送，
+     * 以免整份家長設定都存不了。
+     */
+    const cosmeticsSettingsPayload = () => {
+        const weeklyLimit = cosmeticsLimitOn ? normalizeIntegerInput(cosmeticsLimit, DEFAULT_COSMETICS_WEEKLY_LIMIT) : null;
+        const columnsExist = familySettings != null && 'cosmetics_shop_enabled' in familySettings;
+        if (!columnsExist && cosmeticsShopEnabled && weeklyLimit === null) return {};
+        return { cosmetics_shop_enabled: cosmeticsShopEnabled, cosmetics_weekly_limit: weeklyLimit };
     };
 
     const handleUpdateProfile = async (e: React.FormEvent) => {
@@ -277,6 +299,7 @@ export const ParentSettings: React.FC = () => {
                     fun_games_enabled: funGamesEnabled,
                     learning_area_enabled: learningAreaEnabled,
                     disabled_games: disabledGames,
+                    ...cosmeticsSettingsPayload(),
                 }),
                 updateFamilyBankSettingsMutation.mutateAsync({
                     demand_daily_rate: normalizeDecimalInput(demandDailyRate, DEFAULT_FAMILY_BANK_SETTINGS.demand_daily_rate, { min: 0 }),
@@ -293,7 +316,10 @@ export const ParentSettings: React.FC = () => {
             setMessage({ text: '設定已更新！', type: 'success' });
         } catch (error) {
             console.error('Update failed:', error);
-            const msg = error instanceof Error ? error.message : '更新失敗';
+            const raw = error instanceof Error ? error.message : typeof error === 'object' && error && 'message' in error ? String((error as { message: unknown }).message) : '';
+            const msg = raw.includes('cosmetics_')
+                ? '裝扮小舖的設定還不能存：請先在 Supabase SQL Editor 再執行一次 supabase/add_cosmetics_shop.sql。'
+                : raw || '更新失敗';
             setMessage({ text: msg, type: 'error' });
         } finally {
             setLoading(false);
@@ -666,6 +692,52 @@ export const ParentSettings: React.FC = () => {
                                 找不到家庭資訊（family_id），暫時無法設定商店。請重新登入家長帳號後再試。
                             </div>
                         )}
+                    </div>
+
+                    {/* Cosmetics Shop Section */}
+                    <div className="border-b-2 border-dashed border-gray-300 pb-6">
+                        <h3 className="font-heading text-lg mb-4 flex items-center gap-2">
+                            <div className="bg-pink-100 p-1 rounded text-pink-600">🎀</div>
+                            裝扮小舖管理
+                        </h3>
+                        <p className="text-sm text-gray-600 mb-4">
+                            孩子可以用星幣買頭像裝扮和房間家具。魔王寶物不受這裡影響，打倒魔王就拿得到。
+                        </p>
+                        <div className="bg-pink-50 border-2 border-pink-200 p-4 rounded-lg space-y-4">
+                            <ToggleSwitch
+                                enabled={cosmeticsShopEnabled}
+                                onChange={setCosmeticsShopEnabled}
+                                label="🛍️ 開放裝扮小舖"
+                                description="關閉後孩子還是看得到商品，但不能買"
+                            />
+                            {cosmeticsShopEnabled && (
+                                <>
+                                    <ToggleSwitch
+                                        enabled={cosmeticsLimitOn}
+                                        onChange={setCosmeticsLimitOn}
+                                        label="📅 每週花費上限"
+                                        description="每週一（台灣時間）重新計算，每個孩子分開算"
+                                    />
+                                    {cosmeticsLimitOn && (
+                                        <label className="flex items-center gap-2 text-sm text-gray-700">
+                                            每週最多花
+                                            <input
+                                                type="number"
+                                                inputMode="numeric"
+                                                min={1}
+                                                step={1}
+                                                value={cosmeticsLimit}
+                                                onChange={(e) => setCosmeticsLimit(e.target.value)}
+                                                onBlur={() => setCosmeticsLimit(normalizeIntegerInput(cosmeticsLimit, DEFAULT_COSMETICS_WEEKLY_LIMIT))}
+                                                aria-label="每週裝扮花費上限（星幣）"
+                                                className="w-24 px-3 py-2 border-2 border-gray-300 rounded-lg font-heading text-center focus:border-pink-400 focus:outline-none"
+                                            />
+                                            星幣
+                                        </label>
+                                    )}
+                                </>
+                            )}
+                        </div>
                     </div>
 
                     {/* PIN Section */}

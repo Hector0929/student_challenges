@@ -4,6 +4,11 @@
 
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS owned_cosmetics TEXT[] NOT NULL DEFAULT '{}';
 
+-- 家長設定（家長設定頁 → 裝扮小舖）：關掉商店、每週最多花多少星幣（NULL＝不限制）
+ALTER TABLE family_settings ADD COLUMN IF NOT EXISTS cosmetics_shop_enabled BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE family_settings ADD COLUMN IF NOT EXISTS cosmetics_weekly_limit INTEGER
+  CHECK (cosmetics_weekly_limit IS NULL OR cosmetics_weekly_limit > 0);
+
 -- 一次買一件或多件（捏臉時可能同時試穿好幾件）。
 -- 全部在同一個交易裡：檢查權限 → 鎖住這個人的資料 → 算價格 → 檢查星幣 → 扣款 → 加進收藏。
 -- 價格只看這裡的表，不相信前端傳來的數字。
@@ -16,6 +21,9 @@ DECLARE
   v_total INTEGER;
   v_names TEXT;
   v_balance INTEGER;
+  v_open BOOLEAN;
+  v_limit INTEGER;
+  v_week_spent INTEGER;
 BEGIN
   IF p_item_ids IS NULL OR cardinality(p_item_ids) = 0 OR cardinality(p_item_ids) > 20 THEN
     RAISE EXCEPTION 'invalid items';
@@ -69,6 +77,30 @@ BEGIN
   -- 全部都已經買過了：不扣錢，直接回傳
   IF cardinality(v_new) = 0 THEN
     RETURN jsonb_build_object('owned', to_jsonb(v_owned), 'spent', 0, 'balance', get_child_star_balance(p_profile_id));
+  END IF;
+
+  -- 家長的規則（沒有設定過＝開放、不限制）
+  SELECT COALESCE(fs.cosmetics_shop_enabled, true), fs.cosmetics_weekly_limit
+  INTO v_open, v_limit
+  FROM profiles p
+  LEFT JOIN family_settings fs ON fs.family_id = p.family_id
+  WHERE p.id = p_profile_id;
+
+  IF NOT v_open THEN
+    RAISE EXCEPTION 'shop closed';
+  END IF;
+
+  IF v_limit IS NOT NULL THEN
+    -- 這週＝台灣時間星期一 00:00 起（前端 weekStartTaipei 用一樣的算法）
+    SELECT COALESCE(-SUM(amount), 0) INTO v_week_spent
+    FROM star_transactions
+    WHERE user_id = p_profile_id
+      AND type = 'spend'
+      AND game_id LIKE 'cosmetics:%'
+      AND created_at >= (date_trunc('week', now() AT TIME ZONE 'Asia/Taipei') AT TIME ZONE 'Asia/Taipei');
+    IF v_week_spent + v_total > v_limit THEN
+      RAISE EXCEPTION 'weekly limit: spent %, need %, limit %', v_week_spent, v_total, v_limit;
+    END IF;
   END IF;
 
   v_balance := get_child_star_balance(p_profile_id);
