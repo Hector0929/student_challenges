@@ -210,6 +210,15 @@ a.clay-card:hover,
   outline-offset: 2px;
 }
 
+/* 不能按的時候要看得出來（例如星幣不夠、還沒打倒魔王） */
+.clay-btn:disabled,
+.clay-btn:disabled:hover {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
 /* Secondary Button */
 .clay-btn-secondary {
   background: var(--bg-card);

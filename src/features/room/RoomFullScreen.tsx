@@ -243,7 +243,7 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                 </div>
 
                 {/* 收納抽屜 */}
-                <aside className="shrink-0 border-t-[3px] lg:border-t-0 lg:border-l-[3px] border-line bg-white lg:w-[340px] flex flex-col max-h-[40dvh] lg:max-h-none">
+                <aside className="relative shrink-0 border-t-[3px] lg:border-t-0 lg:border-l-[3px] border-line bg-white lg:w-[340px] flex flex-col max-h-[40dvh] lg:max-h-none">
                     <div role="tablist" aria-label="收納" className="flex gap-1.5 p-2 border-b-2 border-line/30">
                         {(
                             [
@@ -265,34 +265,6 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                         ))}
                     </div>
                     <div role="tabpanel" className="overflow-y-auto p-2">
-                        {tab === 'furniture' && offer && (
-                            <div role="group" aria-label={`買${offer.name}`} className="mb-2 p-2.5 rounded-2xl border-2 border-amber-300 bg-amber-50 grid gap-2">
-                                <div className="flex items-center gap-2">
-                                    <span className="block w-12 h-12 shrink-0">
-                                        <FurnitureThumb id={offer.partId} />
-                                    </span>
-                                    <p className="font-body text-sm text-amber-900 leading-snug">
-                                        要用 <b className="inline-flex items-center gap-0.5"><Star size={12} className="text-yellow-500" fill="currentColor" aria-hidden="true" />{formatStars(offer.price)}</b> 星幣買<b>{offer.name}</b>嗎？
-                                        <span className="block text-xs text-amber-700">你有 {formatStars(balance)} 星幣</span>
-                                    </p>
-                                </div>
-                                {buy.isError && <p role="alert" className="font-body text-xs text-danger-dark">{buyErrorMessage(buy.error)}</p>}
-                                {!buy.isError && balance < offer.price && <p className="font-body text-xs text-danger-dark">星幣還不夠，再去完成一些任務吧！</p>}
-                                <div className="flex gap-2">
-                                    <button type="button" onClick={() => setOffer(null)} className="flex-1 py-1.5 rounded-full border-2 border-line bg-white font-heading text-sm text-ink cursor-pointer hover:bg-surface">
-                                        先不要
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={confirmBuy}
-                                        disabled={buy.isPending || balance < offer.price}
-                                        className="flex-1 py-1.5 rounded-full border-2 border-primary bg-primary font-heading text-sm text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                    >
-                                        {buy.isPending ? '購買中…' : '買下來'}
-                                    </button>
-                                </div>
-                            </div>
-                        )}
                         {tab === 'furniture' && (
                             <div className="grid grid-cols-5 sm:grid-cols-7 lg:grid-cols-3 gap-1.5 sm:gap-2">
                                 {FURNITURE.map((f) => {
@@ -360,6 +332,35 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                             </div>
                         )}
                     </div>
+                    {/* 浮在抽屜上，不會把家具格子往下推（避免手指點到別的東西） */}
+                    {tab === 'furniture' && offer && (
+                        <div role="group" aria-label={`買${offer.name}`} className="absolute left-2 right-2 bottom-2 z-10 p-2.5 rounded-2xl border-2 border-amber-300 bg-amber-50 grid gap-2 shadow-lg">
+                            <div className="flex items-center gap-2">
+                                <span className="block w-12 h-12 shrink-0">
+                                    <FurnitureThumb id={offer.partId} />
+                                </span>
+                                <p className="font-body text-sm text-amber-900 leading-snug">
+                                    要用 <b className="inline-flex items-center gap-0.5"><Star size={12} className="text-yellow-500" fill="currentColor" aria-hidden="true" />{formatStars(offer.price)}</b> 星幣買<b>{offer.name}</b>嗎？
+                                    <span className="block text-xs text-amber-700">你有 {formatStars(balance)} 星幣</span>
+                                </p>
+                            </div>
+                            {buy.isError && <p role="alert" className="font-body text-xs text-danger-dark">{buyErrorMessage(buy.error)}</p>}
+                            {!buy.isError && balance < offer.price && <p className="font-body text-xs text-danger-dark">星幣還不夠，再去完成一些任務吧！</p>}
+                            <div className="flex gap-2">
+                                <button type="button" onClick={() => setOffer(null)} className="flex-1 py-1.5 rounded-full border-2 border-line bg-white font-heading text-sm text-ink cursor-pointer hover:bg-surface">
+                                    先不要
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={confirmBuy}
+                                    disabled={buy.isPending || balance < offer.price}
+                                    className="flex-1 py-1.5 rounded-full border-2 border-primary bg-primary font-heading text-sm text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    {buy.isPending ? '購買中…' : '買下來'}
+                                </button>
+                            </div>
+                        </div>
+                    )}
                 </aside>
             </div>
 
