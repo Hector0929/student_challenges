@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ROOM, GRID, canPlace, drawOrder, findFreeTile, normalizeRoom, pointToTile, tileCenter, type RoomConfig } from './roomModel';
+import { DEFAULT_ROOM, GRID, canPlace, drawOrder, findFreeTile, normalizeRoom, pointToTile, roomSummary, tileCenter, type RoomConfig } from './roomModel';
 import { WORD_QUEST_MONSTERS, mergeMonsters, monstersFromTower, monstersFromWordQuest } from './roomMonsters';
 
 describe('normalizeRoom', () => {
@@ -99,5 +99,13 @@ describe('房間的怪獸', () => {
         const ids = [...html.matchAll(/\b[PEB]_\("(\w+)", "([^"]+)"/g)].map((m) => `${m[1]}:${m[2]}`);
         expect(ids.length).toBeGreaterThan(30);
         expect(WORD_QUEST_MONSTERS.map((m) => `${m.id}:${m.name}`).sort()).toEqual(ids.sort());
+    });
+});
+
+describe('roomSummary', () => {
+    it('分開算家具和怪獸，不認得的東西不算', () => {
+        const room: RoomConfig = { ...DEFAULT_ROOM, items: [{ k: 'bed', x: 0, y: 0 }, { k: 'wq:moon_bunny', x: 2, y: 2 }, { k: 'tw:slime', x: 3, y: 3 }, { k: 'plant', x: 4, y: 4 }] };
+        expect(roomSummary(room)).toEqual({ furniture: 2, monsters: 2 });
+        expect(roomSummary({ ...DEFAULT_ROOM, items: [] })).toEqual({ furniture: 0, monsters: 0 });
     });
 });

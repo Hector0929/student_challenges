@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, FlipHorizontal2, PackageOpen, Shirt, Star, X } from 'lucide-react';
+import { ArrowLeft, DoorOpen, FlipHorizontal2, PackageOpen, Shirt, Star, X } from 'lucide-react';
 import { useCosmeticsRules } from '../cosmetics/useCosmeticsRules';
 import { formatStars } from '../../lib/formatStars';
 import { normalizeAvatar } from '../avatar/avatarParts';
@@ -16,7 +16,9 @@ import { buyErrorMessage, useBuyCosmetics } from '../cosmetics/useBuyCosmetics';
 import { useOwnedCosmetics } from '../cosmetics/useOwnedCosmetics';
 import { FurnitureThumb } from './roomArt';
 import { RoomScene, SCENE_VB_H, SCENE_VB_W, type ItemRef } from './RoomScene';
-import { useRoomMonsters, useSaveRoom } from './useRoomData';
+import { useFamilyChildren, useRoomMonsters, useSaveRoom } from './useRoomData';
+import { RoomVisit, type VisitProfile } from './RoomVisit';
+import { ProfileAvatar } from '../avatar/ProfileAvatar';
 import {
     DEFAULT_ROOM,
     FLOORS,
@@ -79,6 +81,11 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
     const buy = useBuyCosmetics();
     /** 點了還沒買的家具，等小孩確認要不要買 */
     const [offer, setOffer] = useState<Cosmetic | null>(null);
+    /** 去兄弟姊妹的房間逛逛 */
+    const { data: children } = useFamilyChildren();
+    const siblings = useMemo(() => (children ?? []).filter((c) => c.id !== profile.id), [children, profile.id]);
+    const [pickingVisit, setPickingVisit] = useState(false);
+    const [visiting, setVisiting] = useState<VisitProfile | null>(null);
 
     const offerBlock = offer ? buyBlock(rules, offer.price) : null;
 
@@ -110,17 +117,26 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
     };
     useEffect(() => () => flush(), [flush]); // 關掉房間時把還沒存的存起來
 
+    const endVisit = useCallback(() => setVisiting(null), []);
+    const startVisit = (p: VisitProfile) => {
+        flush(); // 先把自己的房間存好
+        setPickingVisit(false);
+        setSelected(null);
+        setVisiting(p);
+    };
     const close = useCallback(() => {
         flush();
         onClose();
     }, [flush, onClose]);
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && !avatarOpen) close();
+            if (e.key !== 'Escape' || avatarOpen || visiting) return;
+            if (pickingVisit) setPickingVisit(false);
+            else close();
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [close, avatarOpen]);
+    }, [close, avatarOpen, visiting, pickingVisit]);
 
     useEffect(() => {
         if (!toast) return;
@@ -195,6 +211,35 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                 <span role="status" className={`hidden sm:inline font-body text-xs ${saveState === 'error' ? 'text-danger-dark' : 'text-ink-muted'}`}>
                     {saveLabel}
                 </span>
+                {siblings.length > 0 && (
+                    <div className="relative">
+                        <button
+                            type="button"
+                            onClick={() => setPickingVisit((v) => !v)}
+                            aria-expanded={pickingVisit}
+                            aria-haspopup="true"
+                            className="flex items-center gap-1 px-3 py-2 rounded-control border-2 border-line bg-white font-heading text-sm text-ink cursor-pointer hover:bg-surface"
+                        >
+                            <DoorOpen size={16} /> 拜訪
+                        </button>
+                        {pickingVisit && (
+                            <div role="group" aria-label="去誰的房間" className="absolute right-0 top-full mt-2 z-20 w-56 p-2 rounded-2xl border-2 border-line bg-white shadow-lg grid gap-1">
+                                <p className="px-2 pt-1 pb-1.5 font-heading text-xs text-ink-soft">去誰的房間逛逛？</p>
+                                {siblings.map((c) => (
+                                    <button
+                                        key={c.id}
+                                        type="button"
+                                        onClick={() => startVisit(c)}
+                                        className="flex items-center gap-2 px-2 py-1.5 rounded-xl font-heading text-sm text-ink text-left cursor-pointer hover:bg-surface"
+                                    >
+                                        <ProfileAvatar profile={c} className="w-8 h-8" emojiClassName="text-xl" />
+                                        {c.name}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
                 <button type="button" onClick={() => setAvatarOpen(true)} className="flex items-center gap-1 px-3 py-2 rounded-control border-2 border-line bg-white font-heading text-sm text-ink cursor-pointer hover:bg-surface">
                     <Shirt size={16} /> 換造型
                 </button>
@@ -367,6 +412,15 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
             </div>
 
             {avatarOpen && <AvatarEditor isOpen onClose={() => setAvatarOpen(false)} profile={profile} />}
+            {visiting && (
+                <RoomVisit
+                    key={visiting.id}
+                    host={visiting}
+                    others={siblings.filter((c) => c.id !== visiting.id)}
+                    onVisit={setVisiting}
+                    onBack={endVisit}
+                />
+            )}
         </div>
     );
 };

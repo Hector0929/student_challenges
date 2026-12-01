@@ -1,0 +1,37 @@
+import '@testing-library/jest-dom';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { RoomVisit } from './RoomVisit';
+import { DEFAULT_ROOM } from './roomModel';
+
+vi.mock('./useRoomData', () => ({
+    useRoomMonsters: () => ({ list: [], isLoading: false }),
+}));
+
+const leon = { id: 'leon', name: 'Leon', room_config: { ...DEFAULT_ROOM, items: [{ k: 'bed', x: 0, y: 0 }, { k: 'wq:moon_bunny', x: 5, y: 1 }] } };
+const akila = { id: 'akila', name: 'Akila', room_config: null };
+
+describe('RoomVisit', () => {
+    it('只能看：沒有收納抽屜、可以接著去別人的房間、Esc 回自己的房間', () => {
+        const onVisit = vi.fn();
+        const onBack = vi.fn();
+        render(<RoomVisit host={leon} others={[akila]} onVisit={onVisit} onBack={onBack} />);
+
+        expect(screen.getByRole('dialog', { name: '參觀 Leon 的房間' })).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Leon 的房間有 1 件家具、1 隻怪獸。');
+        expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Akila/ }));
+        expect(onVisit).toHaveBeenCalledWith(akila);
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+        fireEvent.click(screen.getByRole('button', { name: /回我的房間/ }));
+        expect(onBack).toHaveBeenCalledTimes(2);
+    });
+
+    it('還沒佈置過的人顯示預設房間和提示', () => {
+        render(<RoomVisit host={akila} others={[]} onVisit={vi.fn()} onBack={vi.fn()} />);
+        expect(screen.getByRole('status')).toHaveTextContent('Akila 還沒開始佈置房間喔！');
+        expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    });
+});

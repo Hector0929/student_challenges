@@ -197,3 +197,14 @@ export const shade = (hex: string, k: number) =>
             return Math.max(0, Math.min(255, Math.round(next))).toString(16).padStart(2, '0');
         })
         .join('');
+
+/** 參觀別人房間時的一句介紹：擺了幾件家具、幾隻怪獸 */
+export function roomSummary(room: RoomConfig): { furniture: number; monsters: number } {
+    let furniture = 0;
+    let monsters = 0;
+    for (const it of room.items) {
+        if (isMonsterKey(it.k)) monsters++;
+        else if (FURN_BY_ID.has(it.k)) furniture++;
+    }
+    return { furniture, monsters };
+}

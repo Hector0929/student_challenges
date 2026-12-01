@@ -1,11 +1,24 @@
 import { useMemo } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useUser } from '../../contexts/UserContext';
 import { MONSTERS, useTowerProgress } from '../../hooks/useTowerProgress';
 import { useWordQuestSave } from '../cosmetics/useWordQuestSave';
 import { mergeMonsters, monstersFromTower, monstersFromWordQuest, type RoomMonster } from './roomMonsters';
 import type { RoomConfig } from './roomModel';
+import type { Profile } from '../../types/database';
+
+/** 家裡所有的孩子（和選角色、管理孩子用同一個查詢，資料共用） */
+export function useFamilyChildren() {
+    return useQuery({
+        queryKey: ['children'],
+        queryFn: async () => {
+            const { data, error } = await supabase.from('profiles').select('*').eq('role', 'child').order('name');
+            if (error) throw error;
+            return data as Profile[];
+        },
+    });
+}
 
 /** 這個孩子收服過的所有怪獸（單字闖關＋怪獸塔） */
 export function useRoomMonsters(userId: string) {
