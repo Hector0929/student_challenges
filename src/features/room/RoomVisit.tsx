@@ -8,6 +8,8 @@ import { normalizeAvatar } from '../avatar/avatarParts';
 import { ProfileAvatar } from '../avatar/ProfileAvatar';
 import { RoomScene, SCENE_VB_H, SCENE_VB_W } from './RoomScene';
 import { useRoomMonsters } from './useRoomData';
+import { bossesBeatenFromSave } from '../cosmetics/cosmetics';
+import { useWordQuestSave } from '../cosmetics/useWordQuestSave';
 import { DEFAULT_ROOM, normalizeRoom, roomSummary } from './roomModel';
 
 export interface VisitProfile {
@@ -32,6 +34,9 @@ export const RoomVisit: React.FC<RoomVisitProps> = ({ host, others, onVisit, onB
     const monsters = useRoomMonsters(host.id);
     const monsterMap = useMemo(() => new Map(monsters.list.map((m) => [m.key, m])), [monsters.list]);
     const { furniture, monsters: placed } = roomSummary(room);
+    const { data: wqSave } = useWordQuestSave(host.id);
+    const bossesBeaten = useMemo(() => bossesBeatenFromSave(wqSave), [wqSave]);
+    const bossLine = bossesBeaten.length ? `牆上有 ${bossesBeaten.length} 座魔王獎盃！` : '';
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -58,11 +63,12 @@ export const RoomVisit: React.FC<RoomVisitProps> = ({ host, others, onVisit, onB
             <div className="relative flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 bg-[#6CAE38]">
                 <div className="w-full h-full max-w-[980px] flex items-center justify-center">
                     <div className="w-full max-h-full" style={{ aspectRatio: `${SCENE_VB_W} / ${SCENE_VB_H}`, maxWidth: `calc((100dvh - 200px) * ${SCENE_VB_W / SCENE_VB_H})`, minWidth: 'min(100%, 320px)' }}>
-                        <RoomScene room={room} monsters={monsterMap} avatar={normalizeAvatar(host.avatar_config)} avatarEmoji={host.avatar_url ?? undefined} />
+                        <RoomScene room={room} monsters={monsterMap} avatar={normalizeAvatar(host.avatar_config)} avatarEmoji={host.avatar_url ?? undefined} bossesBeaten={bossesBeaten} />
                     </div>
                 </div>
                 <p role="status" className="absolute left-1/2 -translate-x-1/2 bottom-2 px-4 py-2 rounded-full border-2 border-line bg-white shadow-soft font-body text-xs sm:text-sm text-ink-soft text-center max-w-[calc(100%-16px)]">
                     {saved ? `${host.name} 的房間有 ${furniture} 件家具、${placed} 隻怪獸。` : `${host.name} 還沒開始佈置房間喔！`}
+                    {bossLine}
                 </p>
             </div>
 

@@ -7,6 +7,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { renderAvatarSvg, type AvatarConfig } from '../avatar/avatarParts';
 import { FurnitureArt, Shadow } from './roomArt';
 import type { RoomMonster } from './roomMonsters';
+import { WORLD_BOSSES } from '../cosmetics/cosmetics';
 import {
     A,
     FLOORS,
@@ -20,6 +21,7 @@ import {
     isFlat,
     isMonsterKey,
     pointToTile,
+    TROPHY_COLORS,
     shade,
     tileCenter,
     type RoomConfig,
@@ -44,6 +46,8 @@ interface RoomSceneProps {
     selected?: ItemRef | null;
     onSelect?: (ref: ItemRef | null) => void;
     onMove?: (ref: ItemRef, x: number, y: number) => void;
+    /** 在單字闖關打倒過魔王的世界（world id）；有的話左牆會掛獎盃架 */
+    bossesBeaten?: string[];
 }
 
 const SLOPE = (Math.atan(0.5) * 180) / Math.PI;
@@ -320,6 +324,67 @@ function Walls({ theme }: { theme: (typeof WALLS)[number] }) {
     );
 }
 
+/** 一座獎盃（原點在底座正中間的底部）：打倒了就是世界顏色的杯子，還沒打倒是淡淡的影子 */
+function Trophy({ color, x, title }: { color?: string; x: number; title: string }) {
+    if (!color) {
+        return (
+            <g transform={`translate(${x} 0)`} opacity={0.16}>
+                <title>{title}</title>
+                <polygon points="-7,-21 7,-21 4,-10 1,-8 1,-4 5,-3 5,0 -5,0 -5,-3 -1,-4 -1,-8 -4,-10" fill="#2E2A40" />
+            </g>
+        );
+    }
+    return (
+        <g transform={`translate(${x} 0)`}>
+            <title>{title}</title>
+            {/* 木頭底座 */}
+            <polygon points="-6,-4 6,-4 6,0 -6,0" fill="#7A4E30" />
+            <polygon points="-6,-4 6,-4 5,-5.5 -5,-5.5" fill="#9C6B43" />
+            {/* 金色杯腳 */}
+            <polygon points="-1.5,-10 1.5,-10 2.5,-5.5 -2.5,-5.5" fill="#E0A82E" />
+            <polygon points="0,-10 1.5,-10 2.5,-5.5 0,-5.5" fill="#C48A1C" />
+            {/* 把手 */}
+            <polygon points="-7,-20 -10,-19 -9.5,-14 -5.5,-12 -6,-14 -8,-15 -8,-18.5" fill={shade(color, 0.8)} />
+            <polygon points="7,-20 10,-19 9.5,-14 5.5,-12 6,-14 8,-15 8,-18.5" fill={shade(color, 0.7)} />
+            {/* 杯身：左亮右暗的兩個切面 */}
+            <polygon points="-7.5,-22 0,-22 0,-10 -4,-11" fill={color} />
+            <polygon points="0,-22 7.5,-22 4,-11 0,-10" fill={shade(color, 0.78)} />
+            <polygon points="-7.5,-22 7.5,-22 6.5,-23.5 -6.5,-23.5" fill={shade(color, 1.18)} />
+            {/* 星星 */}
+            <polygon points="0,-19.5 1.1,-17 3.6,-17 1.6,-15.3 2.4,-12.8 0,-14.3 -2.4,-12.8 -1.6,-15.3 -3.6,-17 -1.1,-17" fill="#FFF4C2" />
+        </g>
+    );
+}
+
+/** 左牆角落的魔王獎盃架：兩層，每層三個世界 */
+function BossShelf({ beaten }: { beaten: string[] }) {
+    const worlds = Object.keys(WORLD_BOSSES);
+    const done = new Set(beaten);
+    const T0 = 2.35; // 架子左端（沿著左牆從牆角算幾格）
+    const LEN = 2 * A; // 架子長度（畫面上的水平距離）
+    const shelf = (h: number, row: string[]) => {
+        const [ox, oy] = wallPt('L', T0, h).split(',').map(Number);
+        return (
+            <g key={h} transform={`matrix(1 -0.5 0 1 ${ox} ${oy})`}>
+                {/* 層板投在牆上的影子、層板正面、層板頂面 */}
+                <polygon points={`2,3 ${LEN - 2},3 ${LEN - 2},8 2,8`} fill="#0D1333" opacity={0.1} />
+                <polygon points={`0,0 ${LEN},0 ${LEN},4 0,4`} fill="#8A5A36" />
+                <polygon points={`0,0 ${LEN},0 ${LEN + 2},-3 2,-3`} fill="#B07C4F" />
+                {row.map((w, i) => {
+                    const won = done.has(w);
+                    return <Trophy key={w} x={LEN * ((i + 0.5) / row.length) + 1} color={won ? TROPHY_COLORS[w] : undefined} title={won ? `打倒了${WORLD_BOSSES[w]}` : '還沒打倒的魔王'} />;
+                })}
+            </g>
+        );
+    };
+    return (
+        <g role="img" aria-label={`魔王獎盃：打倒了 ${beaten.length} 隻魔王`}>
+            {shelf(104, worlds.slice(0, 3))}
+            {shelf(72, worlds.slice(3, 6))}
+        </g>
+    );
+}
+
 /** 房間裡的自己：直接繪製 1:3 全身 Low-Poly 頭像（包含全身服裝、斗篷、手臂、長褲與球鞋） */
 function Me({ avatar, emoji }: { avatar: AvatarConfig | null; emoji?: string }) {
     const fullBody = useMemo(() => (avatar ? renderAvatarSvg(avatar, { background: false, frame: { x: -40, y: -76, size: 80 } }) : null), [avatar]);
@@ -354,7 +419,7 @@ function Monster({ mon, delay }: { mon: RoomMonster; delay: number }) {
     );
 }
 
-export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, avatarEmoji, editable = false, selected = null, onSelect, onMove }) => {
+export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, avatarEmoji, editable = false, selected = null, onSelect, onMove, bossesBeaten = [] }) => {
     const svgRef = useRef<SVGSVGElement>(null);
     const [drag, setDrag] = useState<{ ref: ItemRef; dx: number; dy: number; sx: number; sy: number; px: number; py: number; moved: boolean; id: number } | null>(null);
 
@@ -483,6 +548,7 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
         >
             <IslandBackground />
             <Walls theme={theme} />
+            {bossesBeaten.length > 0 && <BossShelf beaten={bossesBeaten} />}
             <Floor style={floor} />
             {flats.filter((i) => i !== draggingRef).map((i) => renderItem(i, i))}
             {hint}

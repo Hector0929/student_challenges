@@ -10,10 +10,11 @@ import { useCosmeticsRules } from '../cosmetics/useCosmeticsRules';
 import { formatStars } from '../../lib/formatStars';
 import { normalizeAvatar } from '../avatar/avatarParts';
 import { AvatarEditor } from '../avatar/AvatarEditor';
-import { bossRewardById, buyBlock, cosmeticById, cosmeticId, isLocked, type Cosmetic } from '../cosmetics/cosmetics';
+import { bossRewardById, bossesBeatenFromSave, buyBlock, cosmeticById, cosmeticId, isLocked, type Cosmetic } from '../cosmetics/cosmetics';
 import { BossTag, PriceTag } from '../cosmetics/PriceTag';
 import { buyErrorMessage, useBuyCosmetics } from '../cosmetics/useBuyCosmetics';
 import { useOwnedCosmetics } from '../cosmetics/useOwnedCosmetics';
+import { useWordQuestSave } from '../cosmetics/useWordQuestSave';
 import { FurnitureThumb } from './roomArt';
 import { RoomScene, SCENE_VB_H, SCENE_VB_W, type ItemRef } from './RoomScene';
 import { useFamilyChildren, useRoomMonsters, useSaveRoom } from './useRoomData';
@@ -77,6 +78,8 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
     const monsterMap = useMemo(() => new Map(monsters.list.map((m) => [m.key, m])), [monsters.list]);
     const avatar = normalizeAvatar(profile.avatar_config);
     const [owned, addOwned] = useOwnedCosmetics(profile);
+    const { data: wqSave } = useWordQuestSave(profile.id);
+    const bossesBeaten = useMemo(() => bossesBeatenFromSave(wqSave), [wqSave]);
     const { rules } = useCosmeticsRules(profile.id);
     const buy = useBuyCosmetics();
     /** 點了還沒買的家具，等小孩確認要不要買 */
@@ -255,7 +258,7 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                 <div className="relative flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 bg-[#6CAE38]">
                     <div className="w-full h-full max-w-[980px] flex items-center justify-center">
                         <div className="w-full max-h-full" style={{ aspectRatio: `${SCENE_VB_W} / ${SCENE_VB_H}`, maxWidth: `calc((100dvh - 280px) * ${SCENE_VB_W / SCENE_VB_H})`, minWidth: 'min(100%, 320px)' }}>
-                            <RoomScene room={room} monsters={monsterMap} avatar={avatar} avatarEmoji={profile.avatar_url ?? undefined} editable selected={sel} onSelect={setSelected} onMove={move} />
+                            <RoomScene room={room} monsters={monsterMap} avatar={avatar} avatarEmoji={profile.avatar_url ?? undefined} editable selected={sel} onSelect={setSelected} onMove={move} bossesBeaten={bossesBeaten} />
                         </div>
                     </div>
 

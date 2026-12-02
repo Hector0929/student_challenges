@@ -92,12 +92,18 @@ const REWARD_BY_ID = new Map(BOSS_REWARDS.map((r) => [r.id, r]));
 export const bossRewardById = (id: string) => REWARD_BY_ID.get(id);
 
 /** 從單字闖關存檔算出已經拿到的魔王寶物 */
-export function bossRewardsFromSave(save: unknown): string[] {
+/** 打倒了哪些世界的魔王（世界 id，照遊戲裡的世界順序） */
+export function bossesBeatenFromSave(save: unknown): string[] {
     if (!save || typeof save !== 'object' || Array.isArray(save)) return [];
     const stages = (save as { stages?: unknown }).stages;
     if (!stages || typeof stages !== 'object' || Array.isArray(stages)) return [];
     const st = stages as Record<string, unknown>;
-    return BOSS_REWARDS.filter((r) => (Number(st[`${r.world}-${BOSS_STAGE}`]) || 0) >= BOSS_GATE).map((r) => r.id);
+    return Object.keys(WORLD_BOSSES).filter((w) => (Number(st[`${w}-${BOSS_STAGE}`]) || 0) >= BOSS_GATE);
+}
+
+export function bossRewardsFromSave(save: unknown): string[] {
+    const beaten = new Set(bossesBeatenFromSave(save));
+    return BOSS_REWARDS.filter((r) => beaten.has(r.world)).map((r) => r.id);
 }
 
 /** 轉成「擁有的東西」集合（買的＋魔王寶物）；不認得的 id 直接丟掉 */

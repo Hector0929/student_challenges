@@ -208,3 +208,13 @@ export function roomSummary(room: RoomConfig): { furniture: number; monsters: nu
     }
     return { furniture, monsters };
 }
+
+/** 牆上魔王獎盃的顏色（和 word_quest.html 每個世界的 acc 色一樣） */
+export const TROPHY_COLORS: Record<string, string> = {
+    meadow: '#5fb85a',
+    lake: '#3aa6d8',
+    lava: '#e0623a',
+    storm: '#7a6fd6',
+    temple: '#e06fb0',
+    star: '#5b4fc4',
+};

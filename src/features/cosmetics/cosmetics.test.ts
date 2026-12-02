@@ -4,9 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AVATAR, randomAvatar } from '../avatar/avatarParts';
-import { FURNITURE } from '../room/roomModel';
+import { FURNITURE, TROPHY_COLORS } from '../room/roomModel';
 import { FurnitureArt } from '../room/roomArt';
-import { BOSS_REWARDS, COSMETICS, WORLD_BOSSES, bossRewardsFromSave, buyBlock, cosmeticId, isLocked, lockedRewardsInAvatar, normalizeOwned, totalPrice, unownedInAvatar, weekStartTaipei, weeklyRemaining } from './cosmetics';
+import { BOSS_REWARDS, COSMETICS, WORLD_BOSSES, bossRewardsFromSave, bossesBeatenFromSave, buyBlock, cosmeticId, isLocked, lockedRewardsInAvatar, normalizeOwned, totalPrice, unownedInAvatar, weekStartTaipei, weeklyRemaining } from './cosmetics';
 
 const sql = readFileSync(resolve(__dirname, '../../../supabase/add_cosmetics_shop.sql'), 'utf8');
 const sqlCatalog = new Map([...sql.matchAll(/\('([a-zA-Z]+:[a-z0-9_]+)', '[^']*', (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
@@ -89,6 +89,19 @@ describe('魔王寶物', () => {
         expect(bossRewardsFromSave(null)).toEqual([]);
         expect(bossRewardsFromSave({ stages: [] })).toEqual([]);
         expect(bossRewardsFromSave({ stages: { 'meadow-6': 1, 'lake-6': 2, 'lava-5': 3, 'star-6': 3 } }).sort()).toEqual(['faceAcc:goggles', 'furniture:rocket']);
+    });
+
+    it('打倒了哪些世界的魔王（照世界順序）', () => {
+        expect(bossesBeatenFromSave(undefined)).toEqual([]);
+        expect(bossesBeatenFromSave({ stages: { 'star-6': 2, 'meadow-6': 4, 'lake-6': 1, 'lava-3': 3 } })).toEqual(['meadow', 'star']);
+    });
+
+    it('房間獎盃的顏色和遊戲裡每個世界的顏色一樣', () => {
+        for (const w of Object.keys(WORLD_BOSSES)) {
+            const acc = game.match(new RegExp(`\\{ id: "${w}",[^}]*acc: "(#[0-9a-f]{6})"`))?.[1];
+            expect(TROPHY_COLORS[w], w).toBe(acc);
+        }
+        expect(Object.keys(TROPHY_COLORS).sort()).toEqual(Object.keys(WORLD_BOSSES).sort());
     });
 
     it('打倒前上鎖，打倒後可以用', () => {
