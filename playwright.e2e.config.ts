@@ -6,7 +6,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { localSupabase } from './tests/e2e-db/localSupabase';
 
 const db = localSupabase();
-const PORT = 5174; // 和平常開發用的 5173 分開，才不會接到連正式資料庫的那個伺服器
+const PORT = 5185; // 和平常開發用的 5173 分開，才不會接到連正式資料庫的那個伺服器（也避開其他專案常用的 5174）
 
 export default defineConfig({
     testDir: './tests/e2e',

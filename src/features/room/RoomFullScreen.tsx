@@ -273,7 +273,7 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                     {/* 選取中的工具列 */}
                     <div className="absolute left-1/2 -translate-x-1/2 bottom-2 flex items-center gap-2 px-3 py-2 rounded-full border-2 border-line bg-white shadow-soft max-w-[calc(100%-16px)]">
                         {sel === null ? (
-                            <span className="font-body text-xs sm:text-sm text-ink-soft px-1">點一下東西可以選取，拖拉或點地板就能搬家</span>
+                            <span className="font-body text-xs sm:text-sm text-ink-soft px-1">點一下東西可以選取，拖拉或點地板就能搬家；兩指張開可以放大</span>
                         ) : (
                             <>
                                 <span className="font-heading text-sm text-ink truncate max-w-[9rem]">{selName}</span>

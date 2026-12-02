@@ -3,7 +3,9 @@
  * 一張 SVG 畫出外圍低多邊形草地、松樹、岩石、水岸，以及立體厚牆、3D 方塊地板、家具、怪獸和自己。
  * 可以直接拖拉東西；拖不太動的小朋友也可以「點一下選取 → 點空地」搬過去。
  */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import { MAX_ZOOM, ZOOM_STEP, clientToView, fullCamera, gestureCamera, viewBoxOf, zoomAt, type Box, type Camera } from './roomCamera';
 import { renderAvatarSvg, type AvatarConfig } from '../avatar/avatarParts';
 import { FurnitureArt, Shadow } from './roomArt';
 import type { RoomMonster } from './roomMonsters';
@@ -37,6 +39,13 @@ export const SCENE_VB_X = -84;
 export const SCENE_VB_Y = -20;
 export const SCENE_VB_W = 648;
 export const SCENE_VB_H = 448;
+const SCENE_BOX: Box = { x: SCENE_VB_X, y: SCENE_VB_Y, w: SCENE_VB_W, h: SCENE_VB_H };
+/** 手指移動超過幾個螢幕像素才算「拖動畫面」，不然就是點一下 */
+const PAN_SLOP = 6;
+
+type Gesture =
+    | { kind: 'pan'; start: Camera; startMid: [number, number]; moved: boolean; rect: DOMRect }
+    | { kind: 'pinch'; start: Camera; startMid: [number, number]; startDist: number; rect: DOMRect };
 
 interface RoomSceneProps {
     room: RoomConfig;
@@ -426,6 +435,53 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
     const n = sizeOf(room);
     const [drag, setDrag] = useState<{ ref: ItemRef; dx: number; dy: number; sx: number; sy: number; px: number; py: number; moved: boolean; id: number } | null>(null);
 
+    /* ---------- 鏡頭：兩指縮放、拖空地移動畫面、滾輪、按鈕 ---------- */
+    const [cam, setCam] = useState<Camera>(() => fullCamera(SCENE_BOX));
+    const pointers = useRef(new Map<number, [number, number]>());
+    const gesture = useRef<Gesture | null>(null);
+    const twoFingers = (): { mid: [number, number]; dist: number } | null => {
+        const pts = [...pointers.current.values()];
+        if (pts.length < 2) return null;
+        const [a, b] = pts;
+        return { mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], dist: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])) };
+    };
+    const rectOf = () => svgRef.current?.getBoundingClientRect() ?? null;
+    const zoomBy = (factor: number) => setCam((c) => zoomAt(c, factor, c.cx, c.cy, SCENE_BOX));
+    useEffect(() => {
+        const svg = svgRef.current;
+        if (!svg) return;
+        // 滾輪（或觸控板捏合）以游標為中心縮放；要 passive: false 才能擋住頁面捲動
+        const onWheel = (e: WheelEvent) => {
+            e.preventDefault();
+            const rect = svg.getBoundingClientRect();
+            const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025));
+            setCam((c) => {
+                const [px, py] = clientToView(c, SCENE_BOX, rect, e.clientX, e.clientY);
+                return zoomAt(c, factor, px, py, SCENE_BOX);
+            });
+        };
+        svg.addEventListener('wheel', onWheel, { passive: false });
+        return () => svg.removeEventListener('wheel', onWheel);
+    }, []);
+
+    /** 每一根手指一放下就記住（capture：比家具的拖曳先知道）；第二根手指放下就變成兩指縮放 */
+    const onPointerDownCapture = (e: React.PointerEvent) => {
+        pointers.current.set(e.pointerId, [e.clientX, e.clientY]);
+        const two = twoFingers();
+        const rect = rectOf();
+        if (two && rect) {
+            setDrag(null); // 兩指時取消拖家具
+            gesture.current = { kind: 'pinch', start: cam, startMid: two.mid, startDist: two.dist, rect };
+        }
+    };
+    /** 一根手指按在空地（家具會自己攔下來）：準備拖動畫面 */
+    const onPointerDown = (e: React.PointerEvent) => {
+        const rect = rectOf();
+        if (pointers.current.size !== 1 || gesture.current || !rect) return;
+        gesture.current = { kind: 'pan', start: cam, startMid: [e.clientX, e.clientY], moved: false, rect };
+        svgRef.current?.setPointerCapture?.(e.pointerId);
+    };
+
     const toSvg = (e: React.PointerEvent): [number, number] => {
         const svg = svgRef.current;
         const ctm = svg?.getScreenCTM();
@@ -441,6 +497,7 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
     const startDrag = (ref: ItemRef) => (e: React.PointerEvent) => {
         if (!editable) return;
         e.stopPropagation();
+        if (gesture.current?.kind === 'pinch') return;
         const [px, py] = toSvg(e);
         const [x, y] = posOf(ref);
         const [ax, ay] = anchorOf(keyOf(ref), x, y);
@@ -448,11 +505,34 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
         setDrag({ ref, dx: ax - px, dy: ay - py, sx: px, sy: py, px, py, moved: false, id: e.pointerId });
     };
     const onPointerMove = (e: React.PointerEvent) => {
+        if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, [e.clientX, e.clientY]);
+        const g = gesture.current;
+        if (g?.kind === 'pinch') {
+            const two = twoFingers();
+            if (two) setCam(gestureCamera(g.start, SCENE_BOX, g.rect, g.startMid, two.mid, two.dist / g.startDist));
+            return;
+        }
+        if (g?.kind === 'pan') {
+            if (!g.moved && Math.hypot(e.clientX - g.startMid[0], e.clientY - g.startMid[1]) > PAN_SLOP) g.moved = true;
+            if (g.moved) setCam(gestureCamera(g.start, SCENE_BOX, g.rect, g.startMid, [e.clientX, e.clientY], 1));
+            return;
+        }
         if (!drag || e.pointerId !== drag.id) return;
         const [px, py] = toSvg(e);
         setDrag((d) => (d ? { ...d, px, py, moved: d.moved || Math.hypot(px - d.sx, py - d.sy) > 6 } : d));
     };
     const onPointerUp = (e: React.PointerEvent) => {
+        pointers.current.delete(e.pointerId);
+        const g = gesture.current;
+        if (g?.kind === 'pinch') {
+            // 兩指縮放結束：等所有手指都放開才恢復，剩下那根手指不算點一下
+            if (pointers.current.size === 0) gesture.current = null;
+            return;
+        }
+        if (g?.kind === 'pan') {
+            gesture.current = null;
+            if (g.moved) return; // 拖動畫面，不算點一下
+        }
         if (drag && e.pointerId === drag.id) {
             const { ref, moved } = drag;
             if (moved) {
@@ -540,16 +620,26 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
     const flats = room.items.map((it, i) => (isFlat(it.k) ? i : -1)).filter((i) => i >= 0);
     const draggingRef = drag?.moved ? drag.ref : null;
 
+    const vb = viewBoxOf(cam, SCENE_BOX);
+    const zoomBtn = 'flex items-center justify-center w-9 h-9 rounded-full border-2 border-line bg-white/95 text-ink shadow-soft cursor-pointer hover:bg-surface disabled:opacity-40 disabled:cursor-not-allowed';
+
     return (
+        <div className="relative w-full h-full">
         <svg
             ref={svgRef}
-            viewBox={`${SCENE_VB_X} ${SCENE_VB_Y} ${SCENE_VB_W} ${SCENE_VB_H}`}
-            className={`room-scene block w-full h-full rounded-3xl overflow-hidden shadow-soft ${editable ? 'is-editable' : ''}`}
+            viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
+            className={`room-scene block w-full h-full rounded-3xl overflow-hidden shadow-soft ${editable ? 'is-editable' : ''}${cam.z > 1 ? ' is-zoomed' : ''}`}
             role="img"
             aria-label="我的房間"
+            onPointerDownCapture={onPointerDownCapture}
+            onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
-            onPointerCancel={() => setDrag(null)}
+            onPointerCancel={(e) => {
+                pointers.current.delete(e.pointerId);
+                if (pointers.current.size === 0) gesture.current = null;
+                setDrag(null);
+            }}
         >
             <IslandBackground />
             {/* 房間擴建後格子變多，整個房間縮小到和 7×7 一樣大（以牆角為中心） */}
@@ -564,5 +654,20 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
             </g>
             <IslandForeground />
         </svg>
+            {/* 放大鏡按鈕：用滑鼠或不會兩指縮放的小朋友也能放大 */}
+            <div role="group" aria-label="放大縮小" className="absolute top-2 right-2 flex flex-col gap-1.5">
+                <button type="button" onClick={() => zoomBy(ZOOM_STEP)} disabled={cam.z >= MAX_ZOOM - 0.01} aria-label="放大" className={zoomBtn}>
+                    <ZoomIn size={18} />
+                </button>
+                <button type="button" onClick={() => zoomBy(1 / ZOOM_STEP)} disabled={cam.z <= 1.01} aria-label="縮小" className={zoomBtn}>
+                    <ZoomOut size={18} />
+                </button>
+                {cam.z > 1.01 && (
+                    <button type="button" onClick={() => setCam(fullCamera(SCENE_BOX))} aria-label="看整個房間" className={zoomBtn}>
+                        <Maximize2 size={16} />
+                    </button>
+                )}
+            </div>
+        </div>
     );
 };
