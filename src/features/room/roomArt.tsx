@@ -403,3 +403,30 @@ export const FurnitureThumb: React.FC<{ id: string; flat?: boolean }> = ({ id, f
         <FurnitureArt id={id} />
     </svg>
 );
+
+/** 房間擴建的小圖：n×n 的等角地板，外圍多出來的那一圈用亮色標出來 */
+export function RoomSizeIcon({ n, from = n }: { n: number; from?: number }) {
+    const s = 40 / n; // 半格寬，讓不同大小的地板畫出來一樣大
+    const pt = (x: number, y: number) => `${50 + (x - y) * s},${20 + (x + y) * (s / 2)}`;
+    const tiles: React.ReactNode[] = [];
+    for (let x = 0; x < n; x++) {
+        for (let y = 0; y < n; y++) {
+            const added = x >= from || y >= from;
+            tiles.push(
+                <polygon
+                    key={`${x},${y}`}
+                    points={[pt(x, y), pt(x + 1, y), pt(x + 1, y + 1), pt(x, y + 1)].join(' ')}
+                    fill={added ? ((x + y) % 2 ? '#FFC94D' : '#FFB547') : (x + y) % 2 ? '#C9A47A' : '#D8B68C'}
+                    stroke="#FFFFFF"
+                    strokeWidth={0.6}
+                />,
+            );
+        }
+    }
+    return (
+        <svg viewBox="0 0 100 70" className="block w-full h-full" aria-hidden="true">
+            <polygon points={`${pt(0, 0)} ${pt(n, 0)} ${50 + n * s},${20 + n * (s / 2) + 6} 50,${20 + n * s + 6} ${50 - n * s},${20 + n * (s / 2) + 6} ${pt(0, n)}`} fill="#8B8884" />
+            {tiles}
+        </svg>
+    );
+}

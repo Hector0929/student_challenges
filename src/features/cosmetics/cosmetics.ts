@@ -1,6 +1,6 @@
 /**
  * 裝扮小舖：用星幣買頭像部件和房間家具。
- * 商品就是 avatarParts / roomModel 裡標了 later 的部件，id 一律是「分類:部件 id」。
+ * 商品就是 avatarParts / roomModel 裡標了 later 的部件，加上房間擴建（room:size8、room:size9）；id 一律是「分類:部件 id」。
  *
  * 價格的權威在 supabase/add_cosmetics_shop.sql 的 buy_cosmetics()，這裡的價格只是顯示用；
  * 兩邊必須一致（cosmetics.test.ts 會比對）。新增商品時兩邊都要加，id 只能往後加、不要改。
@@ -9,9 +9,9 @@
  * 是不是打倒了直接看單字闖關的存檔，不另外存在資料庫。
  */
 import { EYES, FACE_ACCS, HAIRS, HATS, OUTFITS, type AvatarConfig, type AvatarPart } from '../avatar/avatarParts';
-import { FURNITURE } from '../room/roomModel';
+import { FURNITURE, GRID, ROOM_SIZES } from '../room/roomModel';
 
-export type CosmeticSlot = 'eyes' | 'hair' | 'outfit' | 'hat' | 'faceAcc' | 'furniture';
+export type CosmeticSlot = 'eyes' | 'hair' | 'outfit' | 'hat' | 'faceAcc' | 'furniture' | 'room';
 
 export interface Cosmetic {
     /** 存在 profiles.owned_cosmetics 裡的 id，例如 hat:crown */
@@ -33,6 +33,8 @@ const PRICES: Record<string, number> = {
     'furniture:aquarium': 50,
     'furniture:piano': 70,
     'furniture:tent': 80,
+    'room:size8': 500,
+    'room:size9': 1000,
 };
 
 export const cosmeticId = (slot: CosmeticSlot, partId: string) => `${slot}:${partId}`;
@@ -53,7 +55,30 @@ export const COSMETICS: Cosmetic[] = AVATAR_SLOTS.flatMap(([slot, parts]) =>
             const id = cosmeticId(slot, p.id);
             return { id, slot, partId: p.id, name: p.name, price: PRICES[id] ?? 0 };
         }),
+).concat(
+    ROOM_SIZES.filter((n) => n > GRID).map((n) => {
+        const id = cosmeticId('room', `size${n}`);
+        return { id, slot: 'room' as const, partId: `size${n}`, name: `房間擴建 ${n}×${n}`, price: PRICES[id] ?? 0 };
+    }),
 ).sort((a, b) => a.price - b.price || a.id.localeCompare(b.id));
+
+/** 房間有多大：買過最大的擴建（要照順序買，8×8 → 9×9） */
+export function roomSizeFromOwned(owned: Set<string>): number {
+    let n = GRID;
+    for (const size of ROOM_SIZES) {
+        if (size <= GRID) continue;
+        if (!owned.has(cosmeticId('room', `size${size}`))) break; // 中間缺一級就停在這裡
+        n = size;
+    }
+    return n;
+}
+
+/** 下一個可以買的房間擴建；已經最大就回傳 null */
+export function nextRoomUpgrade(owned: Set<string>): Cosmetic | null {
+    const now = roomSizeFromOwned(owned);
+    const next = ROOM_SIZES.find((n) => n > now);
+    return next ? BY_ID.get(cosmeticId('room', `size${next}`)) ?? null : null;
+}
 
 const BY_ID = new Map(COSMETICS.map((c) => [c.id, c]));
 export const cosmeticById = (id: string) => BY_ID.get(id);
@@ -122,7 +147,7 @@ export function lockedRewardsInAvatar(config: AvatarConfig, owned: Set<string>):
     return AVATAR_KEYS.map((k) => bossRewardById(cosmeticId(k, config[k]))).filter((r): r is BossReward => !!r && !owned.has(r.id));
 }
 
-const AVATAR_KEYS: Exclude<CosmeticSlot, 'furniture'>[] = ['eyes', 'hair', 'outfit', 'hat', 'faceAcc'];
+const AVATAR_KEYS: Exclude<CosmeticSlot, 'furniture' | 'room'>[] = ['eyes', 'hair', 'outfit', 'hat', 'faceAcc'];
 
 /** 頭像設定裡正在「試穿」、還沒買的商品 */
 export function unownedInAvatar(config: AvatarConfig, owned: Set<string>): Cosmetic[] {

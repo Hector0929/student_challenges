@@ -1,4 +1,4 @@
--- 裝扮小舖：用星幣買頭像部件和房間家具
+-- 裝扮小舖：用星幣買頭像部件、房間家具和房間擴建
 -- 在 Supabase SQL Editor 整份貼上執行一次即可（可重複執行）
 -- 前端商品清單：src/features/cosmetics/cosmetics.ts（價格必須和下面 buy_cosmetics 的表一致）
 
@@ -56,7 +56,9 @@ BEGIN
       ('furniture:trophy', '獎盃', 30),
       ('furniture:aquarium', '魚缸', 50),
       ('furniture:piano', '鋼琴', 70),
-      ('furniture:tent', '小帳篷', 80)
+      ('furniture:tent', '小帳篷', 80),
+      ('room:size8', '房間擴建 8×8', 500),
+      ('room:size9', '房間擴建 9×9', 1000)
   ),
   wanted AS (
     SELECT DISTINCT unnest(p_item_ids) AS id
@@ -72,6 +74,11 @@ BEGIN
 
   IF v_unknown IS NOT NULL THEN
     RAISE EXCEPTION 'unknown item: %', v_unknown;
+  END IF;
+
+  -- 房間擴建要照順序：9×9 要先有（或同時買）8×8
+  IF 'room:size9' = ANY(v_new) AND NOT ('room:size8' = ANY(v_owned) OR 'room:size8' = ANY(v_new)) THEN
+    RAISE EXCEPTION 'room size8 first';
   END IF;
 
   -- 全部都已經買過了：不扣錢，直接回傳

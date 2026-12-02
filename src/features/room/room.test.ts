@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ROOM, GRID, canPlace, drawOrder, findFreeTile, normalizeRoom, pointToTile, roomSummary, tileCenter, type RoomConfig } from './roomModel';
+import { DEFAULT_ROOM, GRID, ORIGIN_X, ORIGIN_Y, canPlace, drawOrder, findFreeTile, normalizeRoom, pointToTile, roomScale, roomSummary, sizeOf, tileCenter, unscalePoint, type RoomConfig } from './roomModel';
 import { WORD_QUEST_MONSTERS, mergeMonsters, monstersFromTower, monstersFromWordQuest } from './roomMonsters';
 
 describe('normalizeRoom', () => {
@@ -107,5 +107,48 @@ describe('roomSummary', () => {
         const room: RoomConfig = { ...DEFAULT_ROOM, items: [{ k: 'bed', x: 0, y: 0 }, { k: 'wq:moon_bunny', x: 2, y: 2 }, { k: 'tw:slime', x: 3, y: 3 }, { k: 'plant', x: 4, y: 4 }] };
         expect(roomSummary(room)).toEqual({ furniture: 2, monsters: 2 });
         expect(roomSummary({ ...DEFAULT_ROOM, items: [] })).toEqual({ furniture: 0, monsters: 0 });
+    });
+});
+
+describe('房間擴建', () => {
+    const big = { ...DEFAULT_ROOM, items: [{ k: 'bed', x: 8, y: 8 }, { k: 'rug_round', x: 7, y: 7 }, { k: 'desk', x: 7, y: 0 }] };
+
+    it('7×7 的房間放不下 (8,8)，9×9 的放得下；房間大小不信任存檔裡的 n', () => {
+        expect(normalizeRoom(big)!.items).toEqual([]);
+        expect(normalizeRoom({ ...big, n: 9 })!.items).toEqual([]);
+        const nine = normalizeRoom(big, 9)!;
+        expect(sizeOf(nine)).toBe(9);
+        expect(nine.items.map((it) => it.k)).toEqual(['bed', 'rug_round', 'desk']);
+        expect(sizeOf(normalizeRoom(big, 8)!)).toBe(8);
+        expect(normalizeRoom(big, 8)!.items.map((it) => it.k)).toEqual(['desk']);
+        expect(sizeOf(normalizeRoom(big, 99)!)).toBe(9);
+    });
+
+    it('7×7 存檔不多寫 n，舊的房間資料完全不變', () => {
+        expect(normalizeRoom(DEFAULT_ROOM, 7)).toEqual(DEFAULT_ROOM);
+        expect(normalizeRoom(DEFAULT_ROOM, 8)).toEqual({ ...DEFAULT_ROOM, n: 8 });
+    });
+
+    it('放東西、找空位都照房間大小', () => {
+        const nine = { ...DEFAULT_ROOM, items: [], n: 9 };
+        expect(canPlace(nine, 'bed', 8, 8)).toBe(true);
+        expect(canPlace({ ...nine, n: 7 }, 'bed', 8, 8)).toBe(false);
+        expect(canPlace(nine, 'rug_round', 7, 7)).toBe(true);
+        expect(canPlace(nine, 'rug_round', 8, 7)).toBe(false);
+        expect(findFreeTile({ ...nine, me: [0, 0] }, 'bed')).toEqual([4, 4]);
+    });
+
+    it('縮放後點到的位置換回格子不會跑掉', () => {
+        for (const n of [7, 8, 9]) {
+            const s = roomScale(n);
+            for (const [x, y] of [[0, 0], [n - 1, n - 1], [3, 5]] as const) {
+                const [cx, cy] = tileCenter(x, y);
+                // 畫面上（縮放後）的位置
+                const px = ORIGIN_X + (cx - ORIGIN_X) * s;
+                const py = ORIGIN_Y + (cy - ORIGIN_Y) * s;
+                expect(pointToTile(...unscalePoint(px, py, n)), `${n}:${x},${y}`).toEqual([x, y]);
+            }
+        }
+        expect(roomScale(9) * 9).toBeCloseTo(7);
     });
 });

@@ -10,12 +10,13 @@ import { useCosmeticsRules } from '../cosmetics/useCosmeticsRules';
 import { formatStars } from '../../lib/formatStars';
 import { normalizeAvatar } from '../avatar/avatarParts';
 import { AvatarEditor } from '../avatar/AvatarEditor';
-import { bossRewardById, bossesBeatenFromSave, buyBlock, cosmeticById, cosmeticId, isLocked, type Cosmetic } from '../cosmetics/cosmetics';
+import { bossRewardById, bossesBeatenFromSave, buyBlock, normalizeOwned, roomSizeFromOwned, cosmeticById, cosmeticId, isLocked, type Cosmetic } from '../cosmetics/cosmetics';
 import { BossTag, PriceTag } from '../cosmetics/PriceTag';
 import { buyErrorMessage, useBuyCosmetics } from '../cosmetics/useBuyCosmetics';
 import { useOwnedCosmetics } from '../cosmetics/useOwnedCosmetics';
 import { useWordQuestSave } from '../cosmetics/useWordQuestSave';
 import { FurnitureThumb } from './roomArt';
+import { RoomSizeUpgrade } from './RoomSizeUpgrade';
 import { RoomScene, SCENE_VB_H, SCENE_VB_W, type ItemRef } from './RoomScene';
 import { useFamilyChildren, useRoomMonsters, useSaveRoom } from './useRoomData';
 import { RoomVisit, type VisitProfile } from './RoomVisit';
@@ -30,6 +31,7 @@ import {
     furnitureDef,
     isMonsterKey,
     normalizeRoom,
+    sizeOf,
     type RoomConfig,
 } from './roomModel';
 
@@ -68,7 +70,10 @@ export const RoomFullScreen: React.FC<RoomFullScreenProps> = ({ isOpen, onClose,
 };
 
 const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ profile, onClose }) => {
-    const [room, setRoom] = useState<RoomConfig>(() => normalizeRoom(profile.room_config) ?? DEFAULT_ROOM);
+    const [room, setRoom] = useState<RoomConfig>(() => {
+        const n = roomSizeFromOwned(normalizeOwned(profile.owned_cosmetics));
+        return normalizeRoom(profile.room_config, n) ?? normalizeRoom(DEFAULT_ROOM, n) ?? DEFAULT_ROOM;
+    });
     const [selected, setSelected] = useState<ItemRef | null>(null);
     const [tab, setTab] = useState<Tab>('furniture');
     const [toast, setToast] = useState<string | null>(null);
@@ -79,6 +84,9 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
     const avatar = normalizeAvatar(profile.avatar_config);
     const [owned, addOwned] = useOwnedCosmetics(profile);
     const { data: wqSave } = useWordQuestSave(profile.id);
+    // 剛買了擴建：房間馬上變大（東西都留在原位，多出來的格子在前面）
+    const ownedSize = roomSizeFromOwned(owned);
+    if (ownedSize > sizeOf(room)) setRoom({ ...room, n: ownedSize });
     const bossesBeaten = useMemo(() => bossesBeatenFromSave(wqSave), [wqSave]);
     const { rules } = useCosmeticsRules(profile.id);
     const buy = useBuyCosmetics();
@@ -378,6 +386,16 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                                     options={FLOORS.map((f) => ({ name: f.name, a: f.a, b: f.b }))}
                                     value={room.floor}
                                     onPick={(i) => update((r) => (r.floor === i ? r : { ...r, floor: i }))}
+                                />
+                                <RoomSizeUpgrade
+                                    profileId={profile.id}
+                                    owned={owned}
+                                    rules={rules}
+                                    onBought={(list) => {
+                                        addOwned(list);
+                                        const n = roomSizeFromOwned(normalizeOwned(list));
+                                        setToast(`房間擴建成 ${n}×${n} 了！`);
+                                    }}
                                 />
                             </div>
                         )}

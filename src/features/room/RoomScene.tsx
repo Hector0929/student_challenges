@@ -11,13 +11,15 @@ import { WORLD_BOSSES } from '../cosmetics/cosmetics';
 import {
     A,
     FLOORS,
-    GRID,
     ORIGIN_X,
     ORIGIN_Y,
     WALL_H,
     WALLS,
     canPlace,
     drawOrder,
+    roomScale,
+    sizeOf,
+    unscalePoint,
     isFlat,
     isMonsterKey,
     pointToTile,
@@ -146,13 +148,13 @@ function IslandForeground() {
 }
 
 /** 3D 積木踏板式地板磚（對齊遊戲棋盤格的灰色石頭底座＋內嵌亮色立體方塊） */
-function Floor({ style }: { style: (typeof FLOORS)[number] }) {
+function Floor({ style, n }: { style: (typeof FLOORS)[number]; n: number }) {
     const tiles: React.ReactNode[] = [];
     const inset = 0.82; // 內嵌亮色方塊比例
     const lift = 2.4; // 方塊微凸高度
 
-    for (let x = 0; x < GRID; x++) {
-        for (let y = 0; y < GRID; y++) {
+    for (let x = 0; x < n; x++) {
+        for (let y = 0; y < n; y++) {
             const [cx, cy] = tileCenter(x, y);
             const baseFill =
                 style.style === 'check'
@@ -198,9 +200,9 @@ function Floor({ style }: { style: (typeof FLOORS)[number] }) {
         }
     }
 
-    const L = [ORIGIN_X - GRID * A, ORIGIN_Y + (GRID * A) / 2];
-    const B = [ORIGIN_X, ORIGIN_Y + GRID * A];
-    const R = [ORIGIN_X + GRID * A, ORIGIN_Y + (GRID * A) / 2];
+    const L = [ORIGIN_X - n * A, ORIGIN_Y + (n * A) / 2];
+    const B = [ORIGIN_X, ORIGIN_Y + n * A];
+    const R = [ORIGIN_X + n * A, ORIGIN_Y + (n * A) / 2];
     const T = 16; // 地基石座厚度
     return (
         <g>
@@ -227,7 +229,7 @@ function Floor({ style }: { style: (typeof FLOORS)[number] }) {
 }
 
 /** 3D 立體厚牆體（無黑邊，含牆頂厚度蓋板、前端立體牆厚切面與斜向內牆陰影） */
-function Walls({ theme }: { theme: (typeof WALLS)[number] }) {
+function Walls({ theme, n }: { theme: (typeof WALLS)[number]; n: number }) {
     const dark = theme.pattern === 'star';
     const pattern = (id: string, angle: number) => (
         <pattern id={id} width={24} height={24} patternUnits="userSpaceOnUse" patternTransform={`skewY(${angle})`}>
@@ -241,7 +243,7 @@ function Walls({ theme }: { theme: (typeof WALLS)[number] }) {
             )}
         </pattern>
     );
-    const N = GRID;
+    const N = n;
     const W_THICK = 10; // 牆頂與側邊立體厚度
     const LEnd = [ORIGIN_X - N * A, ORIGIN_Y + (N * A) / 2];
     const REnd = [ORIGIN_X + N * A, ORIGIN_Y + (N * A) / 2];
@@ -421,6 +423,7 @@ function Monster({ mon, delay }: { mon: RoomMonster; delay: number }) {
 
 export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, avatarEmoji, editable = false, selected = null, onSelect, onMove, bossesBeaten = [] }) => {
     const svgRef = useRef<SVGSVGElement>(null);
+    const n = sizeOf(room);
     const [drag, setDrag] = useState<{ ref: ItemRef; dx: number; dy: number; sx: number; sy: number; px: number; py: number; moved: boolean; id: number } | null>(null);
 
     const toSvg = (e: React.PointerEvent): [number, number] => {
@@ -428,7 +431,8 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
         const ctm = svg?.getScreenCTM();
         if (!svg || !ctm) return [0, 0];
         const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
-        return [p.x, p.y];
+        // 房間擴建後整個房間有縮放，換回縮放前的座標再算格子
+        return unscalePoint(p.x, p.y, n);
     };
     const keyOf = (ref: ItemRef) => (ref === 'me' ? 'me' : room.items[ref]?.k ?? '');
     const posOf = (ref: ItemRef): [number, number] => (ref === 'me' ? room.me : [room.items[ref].x, room.items[ref].y]);
@@ -475,6 +479,7 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
     };
 
     const theme = WALLS[room.wall] ?? WALLS[0];
+    const scale = roomScale(n);
     const floor = FLOORS[room.floor] ?? FLOORS[0];
     const order = drawOrder(room);
 
@@ -518,7 +523,7 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
         const size = isFlat(k) ? 2 : 1;
         const [tx, ty] = drag?.moved ? dropTile(target, drag.px + drag.dx, drag.py + drag.dy) : posOf(target);
         const ok = drag?.moved ? canPlace(room, k, tx, ty, target) : true;
-        if (tx >= 0 && ty >= 0 && tx + size <= GRID && ty + size <= GRID) {
+        if (tx >= 0 && ty >= 0 && tx + size <= n && ty + size <= n) {
             hint = (
                 <polygon
                     points={tilePoly(tx, ty, size)}
@@ -547,13 +552,16 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
             onPointerCancel={() => setDrag(null)}
         >
             <IslandBackground />
-            <Walls theme={theme} />
-            {bossesBeaten.length > 0 && <BossShelf beaten={bossesBeaten} />}
-            <Floor style={floor} />
-            {flats.filter((i) => i !== draggingRef).map((i) => renderItem(i, i))}
-            {hint}
-            {order.filter((ref) => ref !== draggingRef).map((ref, i) => renderItem(ref, i))}
-            {draggingRef !== null && renderItem(draggingRef, 0)}
+            {/* 房間擴建後格子變多，整個房間縮小到和 7×7 一樣大（以牆角為中心） */}
+            <g transform={scale === 1 ? undefined : `translate(${ORIGIN_X} ${ORIGIN_Y}) scale(${scale}) translate(${-ORIGIN_X} ${-ORIGIN_Y})`}>
+                <Walls theme={theme} n={n} />
+                {bossesBeaten.length > 0 && <BossShelf beaten={bossesBeaten} />}
+                <Floor style={floor} n={n} />
+                {flats.filter((i) => i !== draggingRef).map((i) => renderItem(i, i))}
+                {hint}
+                {order.filter((ref) => ref !== draggingRef).map((ref, i) => renderItem(ref, i))}
+                {draggingRef !== null && renderItem(draggingRef, 0)}
+            </g>
             <IslandForeground />
         </svg>
     );

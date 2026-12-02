@@ -6,7 +6,11 @@
  * 家具 id 只能往後加、不要改，存好的房間才不會壞掉。
  */
 
+/** 一開始的房間大小（也是畫面上地板的大小：房間擴建後每一格會縮小，整個房間一樣大） */
 export const GRID = 7;
+/** 可以擴建成的大小；再大格子太小、手指不好拖，等想到更好的顯示方式再開放 */
+export const ROOM_SIZES = [7, 8, 9] as const;
+export const MAX_GRID = 9;
 
 export interface RoomItem {
     /** 家具 id，或怪獸 key（wq:<id> / tw:<id>，見 roomMonsters.ts） */
@@ -24,7 +28,12 @@ export interface RoomConfig {
     /** 自己站的格子 */
     me: [number, number];
     items: RoomItem[];
+    /** 房間是幾×幾（看買了哪個擴建；讀檔時由 normalizeRoom 決定，不信任存檔裡的值） */
+    n?: number;
 }
+
+/** 這個房間是幾×幾 */
+export const sizeOf = (room: Pick<RoomConfig, 'n'>) => room.n ?? GRID;
 
 export interface FurnitureDef {
     id: string;
@@ -99,17 +108,18 @@ export const DEFAULT_ROOM: RoomConfig = {
     ],
 };
 
-export const MAX_ITEMS = 60;
+export const MAX_ITEMS = 80;
 const inGrid = (n: unknown, max = GRID - 1): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= max;
 
 /** 從資料庫讀到的任意值整理成合法的房間；不是物件就回傳 null（代表還沒佈置過，用預設房間） */
-export function normalizeRoom(raw: unknown): RoomConfig | null {
+export function normalizeRoom(raw: unknown, size: number = GRID): RoomConfig | null {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const n = Math.min(MAX_GRID, Math.max(GRID, Math.floor(size) || GRID));
     const r = raw as Record<string, unknown>;
     const wall = inGrid(r.wall, WALLS.length - 1) ? r.wall : DEFAULT_ROOM.wall;
     const floor = inGrid(r.floor, FLOORS.length - 1) ? r.floor : DEFAULT_ROOM.floor;
     const meRaw = Array.isArray(r.me) ? r.me : [];
-    const me: [number, number] = inGrid(meRaw[0]) && inGrid(meRaw[1]) ? [meRaw[0], meRaw[1]] : [...DEFAULT_ROOM.me];
+    const me: [number, number] = inGrid(meRaw[0], n - 1) && inGrid(meRaw[1], n - 1) ? [meRaw[0], meRaw[1]] : [...DEFAULT_ROOM.me];
 
     const taken = new Set([`${me[0]},${me[1]}`]);
     const monsters = new Set<string>();
@@ -121,7 +131,7 @@ export function normalizeRoom(raw: unknown): RoomConfig | null {
         if (typeof k !== 'string') continue;
         const flat = isFlat(k);
         if (!flat && !furnitureDef(k) && !isMonsterKey(k)) continue;
-        if (!inGrid(x, flat ? GRID - 2 : GRID - 1) || !inGrid(y, flat ? GRID - 2 : GRID - 1)) continue;
+        if (!inGrid(x, flat ? n - 2 : n - 1) || !inGrid(y, flat ? n - 2 : n - 1)) continue;
         if (!flat) {
             if (taken.has(`${x},${y}`)) continue;
             if (isMonsterKey(k)) {
@@ -132,27 +142,29 @@ export function normalizeRoom(raw: unknown): RoomConfig | null {
         }
         items.push(f === 1 ? { k, x, y, f: 1 } : { k, x, y });
     }
-    return { v: 1, wall, floor, me, items };
+    return n === GRID ? { v: 1, wall, floor, me, items } : { v: 1, wall, floor, me, items, n };
 }
 
 /** 這一格有沒有被立著的東西（家具、怪獸、自己）佔走；ignore 是正在搬的那一個 */
 export function isTileFree(room: RoomConfig, x: number, y: number, ignore?: number | 'me') {
-    if (!inGrid(x) || !inGrid(y)) return false;
+    const n = sizeOf(room);
+    if (!inGrid(x, n - 1) || !inGrid(y, n - 1)) return false;
     if (ignore !== 'me' && room.me[0] === x && room.me[1] === y) return false;
     return !room.items.some((it, i) => i !== ignore && !isFlat(it.k) && it.x === x && it.y === y);
 }
 
 /** 東西能不能放在 (x, y)：地毯要整塊 2×2 都在房間裡，其他要那一格空著 */
 export function canPlace(room: RoomConfig, k: string, x: number, y: number, ignore?: number | 'me') {
-    if (k !== 'me' && isFlat(k)) return inGrid(x, GRID - 2) && inGrid(y, GRID - 2);
+    if (k !== 'me' && isFlat(k)) return inGrid(x, sizeOf(room) - 2) && inGrid(y, sizeOf(room) - 2);
     return isTileFree(room, x, y, ignore);
 }
 
 /** 從房間中央往外找第一個放得下的格子；房間滿了回傳 null */
 export function findFreeTile(room: RoomConfig, k: string): [number, number] | null {
-    const c = (GRID - 1) / 2;
+    const n = sizeOf(room);
+    const c = (n - 1) / 2;
     const tiles: [number, number][] = [];
-    for (let x = 0; x < GRID; x++) for (let y = 0; y < GRID; y++) tiles.push([x, y]);
+    for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) tiles.push([x, y]);
     tiles.sort((a, b) => Math.hypot(a[0] - c, a[1] - c) - Math.hypot(b[0] - c, b[1] - c) || a[0] + a[1] - (b[0] + b[1]));
     return tiles.find(([x, y]) => canPlace(room, k, x, y)) ?? null;
 }
@@ -174,6 +186,17 @@ export const VIEW_W = GRID * A * 2 + 32;
 export const ORIGIN_X = VIEW_W / 2;
 export const ORIGIN_Y = WALL_H + 18;
 export const VIEW_H = ORIGIN_Y + GRID * A + 22;
+
+/**
+ * 房間擴建後要縮小多少，整個房間才會和 7×7 的地板一樣大。
+ * 以牆角（ORIGIN）為中心縮放：地板範圍不變，牆壁跟著變矮一點。
+ */
+export const roomScale = (n: number) => GRID / n;
+/** 縮放後的畫面座標 → 縮放前（tileCenter、pointToTile 用的）座標 */
+export const unscalePoint = (px: number, py: number, n: number): [number, number] => {
+    const s = roomScale(n);
+    return [ORIGIN_X + (px - ORIGIN_X) / s, ORIGIN_Y + (py - ORIGIN_Y) / s];
+};
 
 /** 格子中心在畫面上的位置 */
 export function tileCenter(x: number, y: number): [number, number] {

@@ -8,7 +8,7 @@ import { normalizeAvatar } from '../avatar/avatarParts';
 import { ProfileAvatar } from '../avatar/ProfileAvatar';
 import { RoomScene, SCENE_VB_H, SCENE_VB_W } from './RoomScene';
 import { useRoomMonsters } from './useRoomData';
-import { bossesBeatenFromSave } from '../cosmetics/cosmetics';
+import { bossesBeatenFromSave, normalizeOwned, roomSizeFromOwned } from '../cosmetics/cosmetics';
 import { useWordQuestSave } from '../cosmetics/useWordQuestSave';
 import { DEFAULT_ROOM, normalizeRoom, roomSummary } from './roomModel';
 
@@ -18,6 +18,7 @@ export interface VisitProfile {
     avatar_url?: string | null;
     avatar_config?: unknown;
     room_config?: unknown;
+    owned_cosmetics?: unknown;
 }
 
 interface RoomVisitProps {
@@ -29,8 +30,9 @@ interface RoomVisitProps {
 }
 
 export const RoomVisit: React.FC<RoomVisitProps> = ({ host, others, onVisit, onBack }) => {
-    const saved = normalizeRoom(host.room_config);
-    const room = saved ?? DEFAULT_ROOM;
+    const size = roomSizeFromOwned(normalizeOwned(host.owned_cosmetics));
+    const saved = normalizeRoom(host.room_config, size);
+    const room = saved ?? normalizeRoom(DEFAULT_ROOM, size) ?? DEFAULT_ROOM;
     const monsters = useRoomMonsters(host.id);
     const monsterMap = useMemo(() => new Map(monsters.list.map((m) => [m.key, m])), [monsters.list]);
     const { furniture, monsters: placed } = roomSummary(room);
@@ -67,7 +69,7 @@ export const RoomVisit: React.FC<RoomVisitProps> = ({ host, others, onVisit, onB
                     </div>
                 </div>
                 <p role="status" className="absolute left-1/2 -translate-x-1/2 bottom-2 px-4 py-2 rounded-full border-2 border-line bg-white shadow-soft font-body text-xs sm:text-sm text-ink-soft text-center max-w-[calc(100%-16px)]">
-                    {saved ? `${host.name} 的房間有 ${furniture} 件家具、${placed} 隻怪獸。` : `${host.name} 還沒開始佈置房間喔！`}
+                    {saved ? `${host.name} 的房間${size > 7 ? `（${size}×${size}）` : ''}有 ${furniture} 件家具、${placed} 隻怪獸。` : `${host.name} 還沒開始佈置房間喔！`}
                     {bossLine}
                 </p>
             </div>

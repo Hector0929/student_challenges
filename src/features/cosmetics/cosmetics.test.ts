@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AVATAR, randomAvatar } from '../avatar/avatarParts';
 import { FURNITURE, TROPHY_COLORS } from '../room/roomModel';
 import { FurnitureArt } from '../room/roomArt';
-import { BOSS_REWARDS, COSMETICS, WORLD_BOSSES, bossRewardsFromSave, bossesBeatenFromSave, buyBlock, cosmeticId, isLocked, lockedRewardsInAvatar, normalizeOwned, totalPrice, unownedInAvatar, weekStartTaipei, weeklyRemaining } from './cosmetics';
+import { BOSS_REWARDS, COSMETICS, WORLD_BOSSES, bossRewardsFromSave, bossesBeatenFromSave, buyBlock, cosmeticId, nextRoomUpgrade, roomSizeFromOwned, isLocked, lockedRewardsInAvatar, normalizeOwned, totalPrice, unownedInAvatar, weekStartTaipei, weeklyRemaining } from './cosmetics';
 
 const sql = readFileSync(resolve(__dirname, '../../../supabase/add_cosmetics_shop.sql'), 'utf8');
 const sqlCatalog = new Map([...sql.matchAll(/\('([a-zA-Z]+:[a-z0-9_]+)', '[^']*', (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
@@ -144,5 +144,24 @@ describe('家長設定', () => {
         expect(buyBlock(limited, 30)?.code).toBe('stars');
         expect(buyBlock({ ...limited, balance: 500 }, 30)).toBeNull();
         expect(buyBlock({ ...limited, spentThisWeek: 120 }, 30)?.message).toContain('用完了');
+    });
+});
+
+describe('房間擴建', () => {
+    it('8×8 要 500、9×9 要 1000 星幣，和 SQL 一樣', () => {
+        expect(sqlCatalog.get('room:size8')).toBe(500);
+        expect(sqlCatalog.get('room:size9')).toBe(1000);
+        expect(sql).toContain("RAISE EXCEPTION 'room size8 first'");
+    });
+
+    it('房間大小照買過的擴建，要照順序買', () => {
+        expect(roomSizeFromOwned(new Set())).toBe(7);
+        expect(nextRoomUpgrade(new Set())?.id).toBe('room:size8');
+        expect(roomSizeFromOwned(normalizeOwned(['room:size8']))).toBe(8);
+        expect(nextRoomUpgrade(normalizeOwned(['room:size8']))?.id).toBe('room:size9');
+        // 只有 9×9（不照順序）不算，還是 7×7
+        expect(roomSizeFromOwned(normalizeOwned(['room:size9']))).toBe(7);
+        expect(roomSizeFromOwned(normalizeOwned(['room:size8', 'room:size9']))).toBe(9);
+        expect(nextRoomUpgrade(normalizeOwned(['room:size8', 'room:size9']))).toBeNull();
     });
 });
