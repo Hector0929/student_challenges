@@ -5,6 +5,9 @@
  * 價格的權威在 supabase/add_cosmetics_shop.sql 的 buy_cosmetics()，這裡的價格只是顯示用；
  * 兩邊必須一致（cosmetics.test.ts 會比對）。新增商品時兩邊都要加，id 只能往後加、不要改。
  *
+ * 季節限定商品（標了 season 的部件）：只有在那個檔期（台灣時間的月份）才買得到，買了就永遠是你的。
+ * 檔期在 SEASONS，SQL 的價目表也有一樣的月份（測試會比對）。
+ *
  * 另外有「魔王寶物」（標了 boss 的部件）：不能買，打倒單字闖關該世界的魔王就拿到。
  * 是不是打倒了直接看單字闖關的存檔，不另外存在資料庫。
  */
@@ -20,7 +23,54 @@ export interface Cosmetic {
     partId: string;
     name: string;
     price: number;
+    /** 季節限定：只在這個檔期賣 */
+    season?: SeasonId;
 }
+
+/* ---------- 季節限定 ---------- */
+export type SeasonId = 'newyear' | 'midautumn' | 'halloween' | 'xmas';
+
+export interface Season {
+    id: SeasonId;
+    name: string;
+    emoji: string;
+    /** 開賣的月份（台灣時間，1–12） */
+    months: number[];
+}
+
+/** 檔期照一年裡的先後排；月份要和 SQL 價目表的 months 一致 */
+export const SEASONS: Season[] = [
+    { id: 'newyear', name: '新春', emoji: '🧧', months: [1, 2] },
+    { id: 'midautumn', name: '中秋', emoji: '🌕', months: [9] },
+    { id: 'halloween', name: '萬聖節', emoji: '🎃', months: [10] },
+    { id: 'xmas', name: '聖誕節', emoji: '🎄', months: [12] },
+];
+const SEASON_BY_ID = new Map(SEASONS.map((s) => [s.id, s]));
+export const seasonById = (id: SeasonId) => SEASON_BY_ID.get(id)!;
+
+/** 台灣時間的月份（1–12） */
+export const taipeiMonth = (now: Date = new Date()) => new Date(now.getTime() + 8 * 3600 * 1000).getUTCMonth() + 1;
+
+/** 現在開賣中的檔期（沒有就是 null） */
+export const currentSeason = (now: Date = new Date()): Season | null => SEASONS.find((s) => s.months.includes(taipeiMonth(now))) ?? null;
+
+/** 下一個檔期（現在不算），和它還有幾個月開賣 */
+export function nextSeason(now: Date = new Date()): Season {
+    const m = taipeiMonth(now);
+    const cur = currentSeason(now);
+    const ahead = (s: Season) => Math.min(...s.months.map((x) => (x - m + 12) % 12 || 12));
+    return SEASONS.filter((s) => s.id !== cur?.id).sort((a, b) => ahead(a) - ahead(b))[0];
+}
+
+/** 「1–2 月」「12 月」 */
+export const seasonMonthsLabel = (s: Season) => (s.months.length > 1 ? `${s.months[0]}–${s.months[s.months.length - 1]} 月` : `${s.months[0]} 月`);
+
+/** 這件商品現在買得到嗎（不是季節限定就一直買得到） */
+export const isOnSale = (item: { season?: SeasonId }, now: Date = new Date()) => !item.season || seasonById(item.season).months.includes(taipeiMonth(now));
+
+/** 選單裡要不要藏起來：季節限定、還沒買、現在又沒在賣 */
+export const isHiddenNow = (slot: CosmeticSlot, part: { id: string; season?: SeasonId }, owned: Set<string>, now: Date = new Date()) =>
+    !!part.season && !owned.has(cosmeticId(slot, part.id)) && !isOnSale(part, now);
 
 const PRICES: Record<string, number> = {
     'eyes:cool': 30,
@@ -35,6 +85,15 @@ const PRICES: Record<string, number> = {
     'furniture:tent': 80,
     'room:size8': 500,
     'room:size9': 1000,
+    // 季節限定
+    'hat:tigerhat': 50,
+    'furniture:lantern': 40,
+    'hat:bunny': 40,
+    'furniture:moonlamp': 60,
+    'hat:witch': 50,
+    'furniture:pumpkin': 40,
+    'hat:santa': 50,
+    'furniture:xmastree': 80,
 };
 
 export const cosmeticId = (slot: CosmeticSlot, partId: string) => `${slot}:${partId}`;
@@ -53,7 +112,7 @@ export const COSMETICS: Cosmetic[] = AVATAR_SLOTS.flatMap(([slot, parts]) =>
         .filter((p) => p.later)
         .map((p) => {
             const id = cosmeticId(slot, p.id);
-            return { id, slot, partId: p.id, name: p.name, price: PRICES[id] ?? 0 };
+            return { id, slot, partId: p.id, name: p.name, price: PRICES[id] ?? 0, ...(p.season ? { season: p.season } : {}) };
         }),
 ).concat(
     ROOM_SIZES.filter((n) => n > GRID).map((n) => {

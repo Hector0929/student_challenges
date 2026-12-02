@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Dices, Star } from 'lucide-react';
 import { ClayDialog } from '../../components/ClayDialog';
 import { formatStars } from '../../lib/formatStars';
-import { bossRewardById, buyBlock, cosmeticById, cosmeticId, isLocked, lockedRewardsInAvatar, totalPrice, unownedInAvatar, type CosmeticSlot } from '../cosmetics/cosmetics';
+import { bossRewardById, buyBlock, cosmeticById, cosmeticId, isHiddenNow, isLocked, lockedRewardsInAvatar, totalPrice, unownedInAvatar, type CosmeticSlot } from '../cosmetics/cosmetics';
 import { BossTag, PriceTag } from '../cosmetics/PriceTag';
 import { buyErrorMessage, useBuyCosmetics } from '../cosmetics/useBuyCosmetics';
 import { useCosmeticsRules } from '../cosmetics/useCosmeticsRules';
@@ -160,7 +160,7 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ isOpen, onClose, pro
                     )}
 
                     <div role="tabpanel" aria-label={cat.label} className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                        {cat.parts.map((part) => {
+                        {cat.parts.filter((part) => isSelected(config, cat.key, part.id) || !isHiddenNow(cat.key as CosmeticSlot, part, owned)).map((part) => {
                             const on = isSelected(config, cat.key, part.id);
                             const locked = isLocked(cat.key as CosmeticSlot, part, owned);
                             const price = locked ? cosmeticById(cosmeticId(cat.key as CosmeticSlot, part.id))?.price : undefined;

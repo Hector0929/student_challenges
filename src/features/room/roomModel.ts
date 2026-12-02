@@ -6,6 +6,8 @@
  * 家具 id 只能往後加、不要改，存好的房間才不會壞掉。
  */
 
+import type { SeasonId } from '../cosmetics/cosmetics';
+
 /** 一開始的房間大小（也是畫面上地板的大小：房間擴建後每一格會縮小，整個房間一樣大） */
 export const GRID = 7;
 /** 可以擴建成的大小；再大格子太小、手指不好拖，等想到更好的顯示方式再開放 */
@@ -44,6 +46,8 @@ export interface FurnitureDef {
     later?: boolean;
     /** 魔王寶物：打倒單字闖關這個世界的魔王才拿得到 */
     boss?: string;
+    /** 季節限定：只在這個檔期才買得到（也要標 later） */
+    season?: SeasonId;
 }
 
 export const FURNITURE: FurnitureDef[] = [
@@ -68,6 +72,11 @@ export const FURNITURE: FurnitureDef[] = [
     // 魔王寶物
     { id: 'fireplace', name: '火焰暖爐', boss: 'lava' },
     { id: 'rocket', name: '火箭模型', boss: 'star' },
+    // 季節限定（features/cosmetics 的 SEASONS）
+    { id: 'lantern', name: '紅燈籠', later: true, season: 'newyear' },
+    { id: 'moonlamp', name: '月亮燈', later: true, season: 'midautumn' },
+    { id: 'pumpkin', name: '南瓜燈', later: true, season: 'halloween' },
+    { id: 'xmastree', name: '聖誕樹', later: true, season: 'xmas' },
 ];
 const FURN_BY_ID = new Map(FURNITURE.map((f) => [f.id, f]));
 export const furnitureDef = (k: string) => FURN_BY_ID.get(k);

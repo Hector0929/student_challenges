@@ -6,6 +6,8 @@
  * 標了 later 的部件要在裝扮小舖用星幣買（features/cosmetics），隨機捏臉不會抽到。
  */
 
+import type { SeasonId } from '../cosmetics/cosmetics';
+
 export interface AvatarConfig {
     v: 1;
     face: string;
@@ -30,6 +32,8 @@ export interface AvatarPart {
     later?: boolean;
     /** 魔王寶物：打倒單字闖關這個世界（world id）的魔王才拿得到，不能買 */
     boss?: string;
+    /** 季節限定：只在這個檔期才買得到（也要標 later） */
+    season?: SeasonId;
 }
 
 const EYE_INK = '#3A2820'; // 五官深色（無外框，僅用於眼睛、嘴巴與眼鏡框）
@@ -223,6 +227,11 @@ export const HATS: AvatarPart[] = [
     { id: 'horn', name: '小惡魔角', later: true },
     { id: 'leafcrown', name: '翡翠葉冠', boss: 'meadow' },
     { id: 'thunder', name: '雷雲髮箍', boss: 'storm' },
+    // 季節限定（features/cosmetics 的 SEASONS）
+    { id: 'tigerhat', name: '虎頭帽', later: true, season: 'newyear' },
+    { id: 'bunny', name: '玉兔耳朵', later: true, season: 'midautumn' },
+    { id: 'witch', name: '巫師帽', later: true, season: 'halloween' },
+    { id: 'santa', name: '聖誕帽', later: true, season: 'xmas' },
 ];
 export const FACE_ACCS: AvatarPart[] = [
     { id: 'none', name: '沒有' },
@@ -448,6 +457,18 @@ function hatSvg(id: string, c: string) {
             return `<path d="M72 34 C72 18 128 18 128 34" fill="none" stroke="#46557A" stroke-width="3.5" stroke-linecap="round"/><polygon points="108,21 116,13 129,13 136,20 133,27 110,27" fill="#E8EEF7"/><polygon points="122,25 116,35 122,35 118,45 129,32 123,32 128,25" fill="#FFD23F"/>`;
         case 'horn':
             return `<polygon points="75,26 67,13 73,4 79,16 86,22" fill="#E2504A"/><polygon points="125,26 133,13 127,4 121,16 114,22" fill="#C23B36"/>`;
+        case 'tigerhat':
+            // 虎頭帽：橘色圓帽、兩個小耳朵、額頭的「王」字和黑條紋
+            return `<polygon points="70,24 72,9 84,14" fill="#F08A24"/><polygon points="130,24 128,9 116,14" fill="#D9731A"/><polygon points="74,19 75,12 81,15" fill="#FFE3B8"/><polygon points="126,19 125,12 119,15" fill="#F5CF9A"/><path d="M66 36 C66 14 134 14 134 36 Z" fill="#F7962F"/><path d="M100 15 C120 15 134 22 134 36 L100 36 Z" fill="#E07F1E"/><path d="M64 34 L136 34 L136 39 L64 39 Z" fill="#FFF4DC"/><path d="M93 20 L107 20 M94 25 L106 25 M92 30 L108 30 M100 20 L100 30" stroke="#3A2820" stroke-width="2.2" stroke-linecap="round"/><path d="M73 24 L81 27 M72 30 L80 31 M127 24 L119 27 M128 30 L120 31" stroke="#3A2820" stroke-width="2" stroke-linecap="round"/>`;
+        case 'bunny':
+            // 玉兔耳朵：白色長耳朵（右耳折下來）＋粉紅內耳
+            return `<g transform="translate(0 6)"><path d="M76 30 C70 18 70 2 77 -2 C84 2 86 18 84 28 Z" fill="#FFFFFF"/><path d="M77 26 C74 16 74 6 77 3 C80 6 81 16 80 25 Z" fill="#FFC2D1"/><path d="M116 28 C114 18 118 8 126 6 C136 6 142 12 136 16 C128 18 124 22 124 30 Z" fill="#F1ECF7"/><path d="M119 25 C119 17 122 11 127 10 C133 10 135 13 131 15 C126 16 123 20 123 26 Z" fill="#F7AFC2"/></g>`;
+        case 'witch':
+            // 巫師帽：大帽簷＋歪一邊的尖帽＋帽帶和星星
+            return `<polygon points="60,32 140,32 128,38 72,38" fill="#4A3B7A"/><polygon points="76,32 124,32 112,10 96,-4 92,4 98,8" fill="#5D4A96"/><polygon points="100,32 124,32 112,10 104,4" fill="#4A3B7A"/><polygon points="78,26 122,26 124,32 76,32" fill="#FFB547"/><path d="${star(100, 29, 4, 1.8)}" fill="#FFF3B0"/>`;
+        case 'santa':
+            // 聖誕帽：紅色帽身往右垂、白色毛邊和毛球
+            return `<path d="M70 32 C72 14 92 6 108 8 C124 10 136 18 140 32 Z" fill="#E2504A"/><path d="M104 8 C122 10 136 18 140 32 L104 32 Z" fill="#C23B36"/><path d="M108 9 C126 8 140 14 146 26" fill="none" stroke="#E2504A" stroke-width="7" stroke-linecap="round"/><circle cx="147" cy="30" r="6" fill="#FFFFFF"/><path d="M66 30 L134 30 L136 38 L64 38 Z" fill="#FFFFFF"/><path d="M100 30 L134 30 L136 38 L100 38 Z" fill="#ECE8F2"/>`;
         default:
             return '';
     }

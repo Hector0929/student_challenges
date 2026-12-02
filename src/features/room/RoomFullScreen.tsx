@@ -10,7 +10,7 @@ import { useCosmeticsRules } from '../cosmetics/useCosmeticsRules';
 import { formatStars } from '../../lib/formatStars';
 import { normalizeAvatar } from '../avatar/avatarParts';
 import { AvatarEditor } from '../avatar/AvatarEditor';
-import { bossRewardById, bossesBeatenFromSave, buyBlock, normalizeOwned, roomSizeFromOwned, cosmeticById, cosmeticId, isLocked, type Cosmetic } from '../cosmetics/cosmetics';
+import { bossRewardById, bossesBeatenFromSave, buyBlock, normalizeOwned, roomSizeFromOwned, cosmeticById, cosmeticId, isHiddenNow, isLocked, type Cosmetic } from '../cosmetics/cosmetics';
 import { BossTag, PriceTag } from '../cosmetics/PriceTag';
 import { buyErrorMessage, useBuyCosmetics } from '../cosmetics/useBuyCosmetics';
 import { useOwnedCosmetics } from '../cosmetics/useOwnedCosmetics';
@@ -325,7 +325,7 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                     <div role="tabpanel" className="overflow-y-auto p-2">
                         {tab === 'furniture' && (
                             <div className="grid grid-cols-5 sm:grid-cols-7 lg:grid-cols-3 gap-1.5 sm:gap-2">
-                                {FURNITURE.map((f) => {
+                                {FURNITURE.filter((f) => !isHiddenNow('furniture', f, owned)).map((f) => {
                                     const locked = isLocked('furniture', f, owned);
                                     const price = locked ? cosmeticById(cosmeticId('furniture', f.id))?.price : undefined;
                                     const reward = locked ? bossRewardById(cosmeticId('furniture', f.id)) : undefined;

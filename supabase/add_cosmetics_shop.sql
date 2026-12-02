@@ -24,6 +24,8 @@ DECLARE
   v_open BOOLEAN;
   v_limit INTEGER;
   v_week_spent INTEGER;
+  v_off_season TEXT;
+  v_month INTEGER := extract(month FROM now() AT TIME ZONE 'Asia/Taipei')::INT;
 BEGIN
   IF p_item_ids IS NULL OR cardinality(p_item_ids) = 0 OR cardinality(p_item_ids) > 20 THEN
     RAISE EXCEPTION 'invalid items';
@@ -45,20 +47,29 @@ BEGIN
   -- 鎖住這一列，連點兩下也不會扣兩次錢
   SELECT COALESCE(owned_cosmetics, '{}') INTO v_owned FROM profiles WHERE id = p_profile_id FOR UPDATE;
 
-  WITH catalog(id, name, price) AS (
+  -- months：季節限定商品只在這些月份（台灣時間）賣；NULL＝一直都有賣（和前端 SEASONS 一致）
+  WITH catalog(id, name, price, months) AS (
     VALUES
-      ('eyes:cool', '酷酷眼', 30),
-      ('faceAcc:shades', '墨鏡', 30),
-      ('hat:horn', '小惡魔角', 40),
-      ('hair:twin', '雙馬尾', 40),
-      ('hat:crown', '皇冠', 60),
-      ('outfit:cape', '魔法師斗篷', 60),
-      ('furniture:trophy', '獎盃', 30),
-      ('furniture:aquarium', '魚缸', 50),
-      ('furniture:piano', '鋼琴', 70),
-      ('furniture:tent', '小帳篷', 80),
-      ('room:size8', '房間擴建 8×8', 500),
-      ('room:size9', '房間擴建 9×9', 1000)
+      ('eyes:cool', '酷酷眼', 30, NULL::INT[]),
+      ('faceAcc:shades', '墨鏡', 30, NULL),
+      ('hat:horn', '小惡魔角', 40, NULL),
+      ('hair:twin', '雙馬尾', 40, NULL),
+      ('hat:crown', '皇冠', 60, NULL),
+      ('outfit:cape', '魔法師斗篷', 60, NULL),
+      ('furniture:trophy', '獎盃', 30, NULL),
+      ('furniture:aquarium', '魚缸', 50, NULL),
+      ('furniture:piano', '鋼琴', 70, NULL),
+      ('furniture:tent', '小帳篷', 80, NULL),
+      ('room:size8', '房間擴建 8×8', 500, NULL),
+      ('room:size9', '房間擴建 9×9', 1000, NULL),
+      ('hat:tigerhat', '虎頭帽', 50, ARRAY[1, 2]),
+      ('furniture:lantern', '紅燈籠', 40, ARRAY[1, 2]),
+      ('hat:bunny', '玉兔耳朵', 40, ARRAY[9]),
+      ('furniture:moonlamp', '月亮燈', 60, ARRAY[9]),
+      ('hat:witch', '巫師帽', 50, ARRAY[10]),
+      ('furniture:pumpkin', '南瓜燈', 40, ARRAY[10]),
+      ('hat:santa', '聖誕帽', 50, ARRAY[12]),
+      ('furniture:xmastree', '聖誕樹', 80, ARRAY[12])
   ),
   wanted AS (
     SELECT DISTINCT unnest(p_item_ids) AS id
@@ -67,13 +78,19 @@ BEGIN
     (SELECT w.id FROM wanted w LEFT JOIN catalog c ON c.id = w.id WHERE c.id IS NULL LIMIT 1),
     COALESCE(array_agg(c.id ORDER BY c.id) FILTER (WHERE NOT c.id = ANY(v_owned)), '{}'),
     COALESCE(SUM(c.price) FILTER (WHERE NOT c.id = ANY(v_owned)), 0),
-    string_agg(c.name, '、' ORDER BY c.id) FILTER (WHERE NOT c.id = ANY(v_owned))
-  INTO v_unknown, v_new, v_total, v_names
+    string_agg(c.name, '、' ORDER BY c.id) FILTER (WHERE NOT c.id = ANY(v_owned)),
+    (array_agg(c.id ORDER BY c.id) FILTER (WHERE NOT c.id = ANY(v_owned) AND c.months IS NOT NULL AND NOT v_month = ANY(c.months)))[1]
+  INTO v_unknown, v_new, v_total, v_names, v_off_season
   FROM wanted w
   JOIN catalog c ON c.id = w.id;
 
   IF v_unknown IS NOT NULL THEN
     RAISE EXCEPTION 'unknown item: %', v_unknown;
+  END IF;
+
+  -- 季節限定商品過了檔期就不賣（已經買過的不受影響）
+  IF v_off_season IS NOT NULL THEN
+    RAISE EXCEPTION 'out of season: %', v_off_season;
   END IF;
 
   -- 房間擴建要照順序：9×9 要先有（或同時買）8×8

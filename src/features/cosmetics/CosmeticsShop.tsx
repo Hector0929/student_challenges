@@ -3,12 +3,12 @@
  * 頭像部件直接畫在孩子自己的頭像上當預覽；買完要去「換造型」或「我的房間」使用。
  */
 import React, { useMemo, useState } from 'react';
-import { Check, Crown, Home, Lock, Shirt, Sofa, Star } from 'lucide-react';
+import { CalendarHeart, Check, Crown, Home, Lock, Shirt, Sofa, Star } from 'lucide-react';
 import { formatStars } from '../../lib/formatStars';
 import { DEFAULT_AVATAR, normalizeAvatar, renderAvatarSvg, type AvatarConfig } from '../avatar/avatarParts';
 import { FurnitureThumb, RoomSizeIcon } from '../room/roomArt';
 import { GRID } from '../room/roomModel';
-import { BOSS_REWARDS, COSMETICS, buyBlock, roomSizeFromOwned, weeklyRemaining, type BossReward, type Cosmetic } from './cosmetics';
+import { BOSS_REWARDS, COSMETICS, SEASONS, buyBlock, currentSeason, isOnSale, nextSeason, roomSizeFromOwned, seasonById, seasonMonthsLabel, weeklyRemaining, type BossReward, type Cosmetic } from './cosmetics';
 import { useCosmeticsRules } from './useCosmeticsRules';
 import { buyErrorMessage, useBuyCosmetics } from './useBuyCosmetics';
 import { useOwnedCosmetics } from './useOwnedCosmetics';
@@ -53,10 +53,31 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
         );
     };
 
-    const sections: { title: string; icon: React.ReactNode; items: Cosmetic[] }[] = [
-        { title: '頭像裝扮', icon: <Shirt size={18} />, items: COSMETICS.filter((c) => c.slot !== 'furniture' && c.slot !== 'room') },
-        { title: '房間家具', icon: <Sofa size={18} />, items: COSMETICS.filter((c) => c.slot === 'furniture') },
-        { title: '房間擴建', icon: <Home size={18} />, items: COSMETICS.filter((c) => c.slot === 'room') },
+    const now = new Date();
+    const season = currentSeason(now);
+    const upcoming = nextSeason(now);
+    // 季節商品：開賣中的檔期排最前面，其他照一年裡的順序
+    const seasonOrder = (c: Cosmetic) => (c.season === season?.id ? -1 : SEASONS.findIndex((x) => x.id === c.season));
+    const seasonal = COSMETICS.filter((c) => c.season).sort((a, b) => seasonOrder(a) - seasonOrder(b) || (a.slot === 'furniture' ? 1 : 0) - (b.slot === 'furniture' ? 1 : 0));
+    const regular = COSMETICS.filter((c) => !c.season);
+    const sections: { title: string; icon: React.ReactNode; items: Cosmetic[]; note?: React.ReactNode }[] = [
+        {
+            title: '季節限定',
+            icon: <CalendarHeart size={18} />,
+            items: seasonal,
+            note: season ? (
+                <>
+                    {season.emoji} <b>{season.name}限定</b>開賣中！只賣到 {season.months[season.months.length - 1]} 月底，買了就永遠是你的。
+                </>
+            ) : (
+                <>
+                    現在沒有季節商品在賣。下一檔是 {upcoming.emoji} <b>{upcoming.name}</b>（{seasonMonthsLabel(upcoming)}）。
+                </>
+            ),
+        },
+        { title: '頭像裝扮', icon: <Shirt size={18} />, items: regular.filter((c) => c.slot !== 'furniture' && c.slot !== 'room') },
+        { title: '房間家具', icon: <Sofa size={18} />, items: regular.filter((c) => c.slot === 'furniture') },
+        { title: '房間擴建', icon: <Home size={18} />, items: regular.filter((c) => c.slot === 'room') },
     ];
 
     return (
@@ -77,10 +98,11 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
             )}
             {sections.map((sec) => (
                 <section key={sec.title} className="clay-card p-4 sm:p-5" style={{ borderRadius: '20px' }} aria-label={sec.title}>
-                    <h3 className="flex items-center gap-2 font-heading text-lg font-bold text-ink mb-3">
+                    <h3 className={`flex items-center gap-2 font-heading text-lg font-bold text-ink ${sec.note ? 'mb-1' : 'mb-3'}`}>
                         {sec.icon}
                         {sec.title}
                     </h3>
+                    {sec.note && <p className="font-body text-sm text-ink-soft mb-3">{sec.note}</p>}
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                         {sec.items.map((item) => {
                             const have = owned.has(item.id);
@@ -88,10 +110,17 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
                             const roomNeeds = item.slot === 'room' ? Number(item.partId.replace('size', '')) - 1 : 0;
                             const needsPrev = roomNeeds > roomSizeFromOwned(owned);
                             const block = buyBlock(shopRules, item.price);
-                            const affordable = !block && !needsPrev;
+                            const itemSeason = item.season ? seasonById(item.season) : null;
+                            const offSeason = !isOnSale(item, now);
+                            const affordable = !block && !needsPrev && !offSeason;
                             return (
-                                <div key={item.id} className={`relative flex flex-col p-2.5 rounded-2xl border-2 bg-white ${have ? 'border-emerald-300' : 'border-amber-200'}`}>
-                                    <div className="w-full aspect-square mb-2 rounded-xl bg-amber-50/60 border-2 border-amber-100 flex items-center justify-center overflow-hidden">
+                                <div key={item.id} className={`relative flex flex-col p-2.5 rounded-2xl border-2 bg-white ${have ? 'border-emerald-300' : offSeason ? 'border-gray-200' : 'border-amber-200'}`}>
+                                    {itemSeason && (
+                                        <span className={`absolute top-1.5 left-1.5 z-10 px-1.5 py-0.5 rounded-full text-[11px] font-heading font-bold border ${offSeason ? 'bg-gray-50 text-gray-500 border-gray-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>
+                                            {itemSeason.emoji} {itemSeason.name}
+                                        </span>
+                                    )}
+                                    <div className={`w-full aspect-square mb-2 rounded-xl bg-amber-50/60 border-2 border-amber-100 flex items-center justify-center overflow-hidden ${offSeason && !have ? 'opacity-60' : ''}`}>
                                         {item.slot === 'furniture' ? (
                                             <span className="block w-4/5 h-4/5">
                                                 <FurnitureThumb id={item.partId} />
@@ -108,6 +137,10 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
                                     {have ? (
                                         <span className="mt-auto flex items-center justify-center gap-1 w-full py-2 rounded-xl text-xs font-heading font-bold bg-emerald-50 text-emerald-700 border-2 border-emerald-200">
                                             <Check size={14} /> 已擁有
+                                        </span>
+                                    ) : offSeason && itemSeason ? (
+                                        <span className="mt-auto flex items-center justify-center gap-1 w-full py-2 px-1 rounded-xl text-xs font-heading font-bold text-center bg-gray-100 text-gray-500 border-2 border-gray-200">
+                                            <Lock size={12} className="shrink-0" aria-hidden="true" /> {seasonMonthsLabel(itemSeason)}開賣
                                         </span>
                                     ) : (
                                         <button

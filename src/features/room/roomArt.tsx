@@ -369,6 +369,105 @@ function RugStripe() {
     );
 }
 
+/* ---------- 季節限定 ---------- */
+function Lantern() {
+    // 紅燈籠：木頭架子上掛一顆大燈籠，底下有金色流蘇
+    return (
+        <g>
+            <polygon points="-12,0 0,-6 12,0 0,6" fill="#9C6B43" />
+            <polygon points="-12,0 0,6 0,9 -12,3" fill="#8C5A3C" />
+            <polygon points="12,0 0,6 0,9 12,3" fill="#6E452D" />
+            <rect x={-2} y={-78} width={4} height={78} fill="#8C5A3C" />
+            <rect x={-2} y={-80} width={16} height={3.5} fill="#6E452D" />
+            <line x1={12} y1={-77} x2={12} y2={-70} stroke="#3A2820" strokeWidth={1.4} />
+            <rect x={6} y={-71} width={12} height={4} fill="#FFD23F" />
+            <ellipse cx={12} cy={-54} rx={15} ry={15} fill="#E2504A" />
+            <path d="M12 -69 A15 15 0 0 1 12 -39 Z" fill="#C23B36" />
+            <path d="M12 -69 C4 -64 4 -44 12 -39 M12 -69 C20 -64 20 -44 12 -39" fill="none" stroke="#FFB547" strokeWidth={1.2} opacity={0.8} />
+            <text x={12} y={-49.5} textAnchor="middle" fontSize={12} fontWeight={700} fill="#FFD23F" fontFamily="sans-serif">福</text>
+            <rect x={6} y={-41} width={12} height={4} fill="#FFD23F" />
+            <path d="M8 -37 L7 -26 M12 -37 L12 -24 M16 -37 L17 -26" stroke="#FFB547" strokeWidth={2} strokeLinecap="round" />
+        </g>
+    );
+}
+function MoonLamp() {
+    // 月亮燈：小木座上一顆發光的月亮球，旁邊有隻小兔子
+    return (
+        <g>
+            <Box su={0.2} sv={0.2} h={8} color="#B87E4A" />
+            <circle cx={0} cy={-34} r={26} fill="#FFF3B0" opacity={0.35} />
+            <circle cx={0} cy={-32} r={20} fill="#FFE58A" />
+            <path d="M0 -52 A20 20 0 0 1 0 -12 A26 20 0 0 0 0 -52 Z" fill="#F2CC5A" />
+            <circle cx={-7} cy={-38} r={3.5} fill="#F2CC5A" />
+            <circle cx={5} cy={-26} r={2.5} fill="#F2CC5A" />
+            <circle cx={-4} cy={-22} r={1.8} fill="#F2CC5A" />
+            {/* 小兔子 */}
+            <g transform="translate(14 -6)">
+                <ellipse cx={0} cy={0} rx={6} ry={5} fill="#FFFFFF" />
+                <circle cx={-3} cy={-6} r={4} fill="#FFFFFF" />
+                <ellipse cx={-4.5} cy={-13} rx={1.6} ry={4.5} fill="#FFFFFF" />
+                <ellipse cx={-1.5} cy={-13} rx={1.6} ry={4.5} fill="#F1ECF7" />
+                <circle cx={-4.5} cy={-6.5} r={0.9} fill="#3A2820" />
+            </g>
+        </g>
+    );
+}
+function Pumpkin() {
+    // 南瓜燈：一瓣一瓣的大南瓜，刻了會發光的笑臉
+    return (
+        <g>
+            <ellipse cx={-13} cy={-18} rx={11} ry={17} fill="#E0761F" />
+            <ellipse cx={13} cy={-18} rx={11} ry={17} fill="#C9621A" />
+            <ellipse cx={-5} cy={-19} rx={11} ry={19} fill="#F58A2A" />
+            <ellipse cx={6} cy={-19} rx={11} ry={19} fill="#E87A22" />
+            <polygon points="-2,-37 2,-37 5,-46 0,-47" fill="#5B8C3A" />
+            <polygon points="-12,-24 -6,-24 -9,-30" fill="#FFD23F" />
+            <polygon points="6,-24 12,-24 9,-30" fill="#FFD23F" />
+            <polygon points="-13,-14 -8,-10 -3,-13 2,-10 7,-13 12,-10 14,-15 7,-6 -7,-6" fill="#FFD23F" />
+        </g>
+    );
+}
+function XmasTree() {
+    // 聖誕樹：三層綠色樹葉、頂端星星、彩球和底下的禮物
+    const tier = (y: number, w: number, h: number) => (
+        <g>
+            <polygon points={`0,${y - h} ${-w},${y} 0,${y + 4}`} fill="#4CA34F" />
+            <polygon points={`0,${y - h} ${w},${y} 0,${y + 4}`} fill="#3B8A3F" />
+        </g>
+    );
+    return (
+        <g>
+            <Box su={0.12} sv={0.12} h={12} color="#B35834" />
+            {tier(-12, 30, 30)}
+            {tier(-34, 24, 28)}
+            {tier(-56, 17, 26)}
+            <path d={star(0, -84, 8, 3.5)} fill="#FFD23F" />
+            {[
+                [-14, -20, '#E2504A'],
+                [12, -16, '#4FA3E0'],
+                [-6, -42, '#FFD23F'],
+                [9, -40, '#E2504A'],
+                [-3, -62, '#4FA3E0'],
+            ].map(([x, y, c]) => (
+                <circle key={`${x},${y}`} cx={x as number} cy={y as number} r={3} fill={c as string} />
+            ))}
+            <Box cu={0.32} cv={0.1} su={0.1} sv={0.1} h={10} color="#E2504A" />
+            <Box cu={-0.1} cv={0.34} su={0.09} sv={0.09} h={8} color="#4FA3E0" />
+        </g>
+    );
+}
+
+/** 星星的路徑（五角） */
+function star(cx: number, cy: number, R: number, r: number) {
+    let d = '';
+    for (let k = 0; k < 10; k++) {
+        const a = -Math.PI / 2 + (k * Math.PI) / 5;
+        const rr = k % 2 ? r : R;
+        d += `${k ? 'L' : 'M'}${(cx + Math.cos(a) * rr).toFixed(1)} ${(cy + Math.sin(a) * rr).toFixed(1)} `;
+    }
+    return d + 'Z';
+}
+
 const ART: Record<string, React.FC> = {
     bed: Bed,
     desk: Desk,
@@ -389,6 +488,10 @@ const ART: Record<string, React.FC> = {
     tent: Tent,
     fireplace: Fireplace,
     rocket: Rocket,
+    lantern: Lantern,
+    moonlamp: MoonLamp,
+    pumpkin: Pumpkin,
+    xmastree: XmasTree,
 };
 
 export const FurnitureArt: React.FC<{ id: string }> = ({ id }) => {

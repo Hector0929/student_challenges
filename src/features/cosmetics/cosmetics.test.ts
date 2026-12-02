@@ -6,10 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AVATAR, randomAvatar } from '../avatar/avatarParts';
 import { FURNITURE, TROPHY_COLORS } from '../room/roomModel';
 import { FurnitureArt } from '../room/roomArt';
-import { BOSS_REWARDS, COSMETICS, WORLD_BOSSES, bossRewardsFromSave, bossesBeatenFromSave, buyBlock, cosmeticId, nextRoomUpgrade, roomSizeFromOwned, isLocked, lockedRewardsInAvatar, normalizeOwned, totalPrice, unownedInAvatar, weekStartTaipei, weeklyRemaining } from './cosmetics';
+import { BOSS_REWARDS, COSMETICS, SEASONS, WORLD_BOSSES, currentSeason, isHiddenNow, isOnSale, nextSeason, seasonById, taipeiMonth, bossRewardsFromSave, bossesBeatenFromSave, buyBlock, cosmeticId, nextRoomUpgrade, roomSizeFromOwned, isLocked, lockedRewardsInAvatar, normalizeOwned, totalPrice, unownedInAvatar, weekStartTaipei, weeklyRemaining } from './cosmetics';
 
 const sql = readFileSync(resolve(__dirname, '../../../supabase/add_cosmetics_shop.sql'), 'utf8');
-const sqlCatalog = new Map([...sql.matchAll(/\('([a-zA-Z]+:[a-z0-9_]+)', '[^']*', (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
+const sqlRows = [...sql.matchAll(/\('([a-zA-Z]+:[a-z0-9_]+)', '[^']*', (\d+), (NULL(?:::INT\[\])?|ARRAY\[([\d, ]+)\])\)/g)];
+const sqlCatalog = new Map(sqlRows.map((m) => [m[1], Number(m[2])]));
+const sqlMonths = new Map(sqlRows.map((m) => [m[1], m[4] ? m[4].split(',').map(Number) : null]));
 
 describe('裝扮小舖商品', () => {
     it('每一件 later 部件都有價格，而且和 SQL 的價目表一模一樣', () => {
@@ -163,5 +165,48 @@ describe('房間擴建', () => {
         expect(roomSizeFromOwned(normalizeOwned(['room:size9']))).toBe(7);
         expect(roomSizeFromOwned(normalizeOwned(['room:size8', 'room:size9']))).toBe(9);
         expect(nextRoomUpgrade(normalizeOwned(['room:size8', 'room:size9']))).toBeNull();
+    });
+});
+
+describe('季節限定', () => {
+    const at = (iso: string) => new Date(iso);
+
+    it('每個季節都有商品，月份和 SQL 價目表一致', () => {
+        for (const s of SEASONS) expect(COSMETICS.filter((c) => c.season === s.id).length, s.id).toBeGreaterThan(0);
+        expect(new Map(COSMETICS.map((c) => [c.id, c.season ? seasonById(c.season).months : null]))).toEqual(sqlMonths);
+    });
+
+    it('季節商品都是要買的（later），不會被隨機捏臉抽到', () => {
+        for (const f of FURNITURE.filter((x) => x.season)) expect(f.later, f.id).toBe(true);
+        for (const c of COSMETICS.filter((x) => x.season)) expect(c.price).toBeGreaterThan(0);
+    });
+
+    it('月份照台灣時間算', () => {
+        // 台灣 12/1 00:30 ＝ UTC 11/30 16:30
+        expect(taipeiMonth(at('2026-11-30T16:30:00Z'))).toBe(12);
+        expect(taipeiMonth(at('2026-11-30T15:30:00Z'))).toBe(11);
+        expect(currentSeason(at('2026-12-03T04:00:00Z'))?.id).toBe('xmas');
+        expect(currentSeason(at('2027-02-28T10:00:00Z'))?.id).toBe('newyear');
+        expect(currentSeason(at('2026-06-10T04:00:00Z'))).toBeNull();
+    });
+
+    it('下一個檔期', () => {
+        expect(nextSeason(at('2026-06-10T04:00:00Z')).id).toBe('midautumn');
+        expect(nextSeason(at('2026-12-10T04:00:00Z')).id).toBe('newyear');
+        expect(nextSeason(at('2027-01-10T04:00:00Z')).id).toBe('midautumn');
+        expect(nextSeason(at('2026-09-10T04:00:00Z')).id).toBe('halloween');
+    });
+
+    it('過了檔期：買不到、沒買過的會從選單藏起來，買過的照樣能用', () => {
+        const santa = COSMETICS.find((c) => c.id === 'hat:santa')!;
+        const dec = at('2026-12-15T04:00:00Z');
+        const jan = at('2027-01-15T04:00:00Z');
+        expect(isOnSale(santa, dec)).toBe(true);
+        expect(isOnSale(santa, jan)).toBe(false);
+        expect(isOnSale(COSMETICS.find((c) => c.id === 'hat:crown')!, jan)).toBe(true);
+        expect(isHiddenNow('hat', { id: 'santa', season: 'xmas' }, new Set(), dec)).toBe(false);
+        expect(isHiddenNow('hat', { id: 'santa', season: 'xmas' }, new Set(), jan)).toBe(true);
+        expect(isHiddenNow('hat', { id: 'santa', season: 'xmas' }, new Set(['hat:santa']), jan)).toBe(false);
+        expect(isHiddenNow('hat', { id: 'crown' }, new Set(), jan)).toBe(false);
     });
 });

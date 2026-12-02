@@ -13,6 +13,7 @@ export function buyErrorMessage(error: unknown): string {
     const msg = error instanceof Error ? error.message : typeof error === 'object' && error && 'message' in error ? String((error as { message: unknown }).message) : '';
     if (msg.includes('not enough stars')) return '星幣不夠喔，再去完成一些任務吧！';
     if (msg.includes('shop closed')) return '爸媽把裝扮小舖關起來了，想買東西可以先問問爸媽喔。';
+    if (msg.includes('out of season')) return '這個季節限定商品現在沒有在賣喔，等下次節日再來吧！';
     if (msg.includes('room size8 first')) return '要先擴建成 8×8，才能再擴建成 9×9 喔！';
     if (msg.includes('weekly limit')) return '這週買裝扮的星幣已經到上限了，下星期一再來吧！';
     if (msg.includes('buy_cosmetics') || msg.includes('owned_cosmetics')) return '商店還沒開張。請家長先在 Supabase SQL Editor 執行 supabase/add_cosmetics_shop.sql。';
