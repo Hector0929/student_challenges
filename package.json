@@ -8,7 +8,10 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "vitest"
+    "test": "vitest",
+    "e2e:db:start": "npx --yes supabase@latest start --workdir tests/e2e-db -x studio,imgproxy,mailpit,inbucket,edge-runtime,logflare,vector,realtime,storage-api,postgres-meta,supavisor",
+    "e2e:db:stop": "npx --yes supabase@latest stop --workdir tests/e2e-db",
+    "test:e2e": "playwright test -c playwright.e2e.config.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.90.1",
