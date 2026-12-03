@@ -1,11 +1,28 @@
 /// <reference types="vitest" />
 import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import type { Plugin } from 'vite'
+
+/**
+ * 每次打包的版本號：Vercel 上用 commit，其他地方用打包時間。
+ * 網頁會定時抓 /version.json 比對，不一樣就提示「有新版本」（src/hooks/useAppUpdate.ts）。
+ */
+const APP_VERSION = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || String(Date.now())
+
+const emitVersionFile = (): Plugin => ({
+  name: 'emit-version-file',
+  apply: 'build',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: APP_VERSION }) })
+  },
+})
 
 // https://vite.dev/config/
-// https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), emitVersionFile()],
+  define: {
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(APP_VERSION),
+  },
   build: {
     rollupOptions: {
       output: {

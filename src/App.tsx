@@ -1,12 +1,13 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { confirmLeaveUnsaved } from './lib/unsavedChanges';
+import { UpdateBanner } from './components/UpdateBanner';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { UserProvider, useUser } from './contexts/UserContext';
 import { FamilyOnboarding } from './pages/FamilyOnboarding';
 import { RoleSelection } from './pages/RoleSelection';
 import { HomeButton } from './components/HomeButton';
 import { useRealtimeSubscription } from './hooks/useRealtime';
-import { LogOut, ArrowLeft, Lock, LayoutDashboard, Briefcase, Users, Settings, Bug, BookOpen } from 'lucide-react';
+import { LogOut, ArrowLeft, Lock, LayoutDashboard, Briefcase, Users, Settings, BookOpen } from 'lucide-react';
 import type { Profile } from './types/database';
 import { ForcePinSetup } from './components/ForcePinSetup';
 import { needsPinSetup } from './lib/pin';
@@ -22,7 +23,6 @@ const ParentApproval = lazy(() => import('./pages/ParentApproval').then((m) => (
 const ChildManagement = lazy(() => import('./pages/ChildManagement').then((m) => ({ default: m.ChildManagement })));
 const ParentSettings = lazy(() => import('./pages/ParentSettings').then((m) => ({ default: m.ParentSettings })));
 const ConceptPreview = lazy(() => import('./features/concepts/ConceptPreview').then((m) => ({ default: m.ConceptPreview })));
-const DebugPage = lazy(() => import('./pages/DebugPage').then((m) => ({ default: m.DebugPage })));
 
 const PageLoading = () => (
   <div className="min-h-[40vh] flex items-center justify-center">
@@ -68,7 +68,7 @@ function AppContent() {
     }
   };
 
-  const [view, setView] = useState<'dashboard' | 'control' | 'children' | 'concepts' | 'settings' | 'debug'>('dashboard');
+  const [view, setView] = useState<'dashboard' | 'control' | 'children' | 'concepts' | 'settings'>('dashboard');
   const goView = (next: typeof view) => {
     if (next !== view && !confirmLeaveUnsaved()) return;
     setView(next);
@@ -96,10 +96,8 @@ function AppContent() {
 
       const msUntilMidnight = nextMidnight.getTime() - nowInTaiwan.getTime();
 
-      console.log(`⏰ Scheduling midnight refresh in ${Math.round(msUntilMidnight / 1000 / 60)} minutes`);
 
       const timer = setTimeout(() => {
-        console.log('🔄 Midnight refresh triggered - invalidating queries');
         queryClient.invalidateQueries({ queryKey: ['daily_logs'] });
         queryClient.invalidateQueries({ queryKey: ['quests'] });
         queryClient.invalidateQueries({ queryKey: ['total_points'] });
@@ -113,7 +111,6 @@ function AppContent() {
 
     const timer = scheduleMiddnightRefresh();
     return () => {
-      console.log('⏹️ Clearing midnight refresh timer');
       clearTimeout(timer);
     };
   }, []); // Remove queryClient dependency as it's stable
@@ -250,13 +247,6 @@ function AppContent() {
                 <Settings size={16} />
                 設定
               </button>
-              <button
-                onClick={() => goView('debug')}
-                className={view === 'debug' ? 'active' : ''}
-              >
-                <Bug size={16} />
-                Debug
-              </button>
             </div>
           </div>
 
@@ -271,10 +261,8 @@ function AppContent() {
             <ChildManagement />
           ) : view === 'concepts' ? (
             <ConceptPreview />
-          ) : view === 'settings' ? (
-            <ParentSettings />
           ) : (
-            <DebugPage />
+            <ParentSettings />
           )}
           </Suspense>
         </>
@@ -306,6 +294,7 @@ function App() {
       <UserProvider>
         <AppContent />
       </UserProvider>
+      <UpdateBanner />
     </QueryClientProvider>
   );
 }
