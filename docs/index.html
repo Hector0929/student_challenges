@@ -1,0 +1,1029 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily QuestMon 每日怪獸挑戰 — 專案介紹</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    /* =========================================================
+       Daily QuestMon 專案介紹頁 — 黏土擬態（Claymorphism）冒險風格
+       色彩與質感呼應專案主體：晴空藍漸層、暖奶油卡片、琥珀星幣金
+       ========================================================= */
+    :root {
+      --sky-top: #B8E0F6;
+      --sky-bottom: #E8F4FC;
+      --cream: #FFFBF2;
+      --cream-soft: #FFF6E5;
+      --ink: #3D2E22;
+      --ink-soft: #6E5D4F;
+      --ink-muted: #9A8879;
+      --amber: #F59E0B;
+      --amber-dark: #D97706;
+      --emerald: #10B981;
+      --emerald-dark: #059669;
+      --blue: #3B82F6;
+      --purple: #8B5CF6;
+      --rose: #F43F5E;
+      --line: #E6D8C5;
+      --shadow-clay: 0 10px 25px -5px rgba(61, 46, 34, 0.10), 0 4px 10px -2px rgba(61, 46, 34, 0.05), inset 0 -3px 0 rgba(61, 46, 34, 0.06);
+      --shadow-card: 0 18px 36px -12px rgba(61, 46, 34, 0.14), 0 2px 6px rgba(61, 46, 34, 0.05);
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --radius-pill: 999px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      color: var(--ink);
+      background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bottom) 42%, #F6FAFD 100%);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+      letter-spacing: -0.01em;
+    }
+
+    code, pre, .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* 飄浮雲朵裝飾 */
+    .sky-decor {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+    .cloud {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.65);
+      border-radius: 999px;
+      filter: blur(1px);
+    }
+    .cloud-1 { width: 180px; height: 54px; top: 8%; left: 6%; }
+    .cloud-2 { width: 240px; height: 68px; top: 14%; right: 8%; }
+    .cloud-3 { width: 150px; height: 46px; top: 48%; left: 3%; opacity: 0.45; }
+
+    main, header, footer { position: relative; z-index: 1; }
+
+    /* 頂部導覽列 */
+    .navbar {
+      position: sticky;
+      top: 14px;
+      z-index: 40;
+      margin: 14px auto 0;
+      max-width: 1160px;
+      padding: 0 24px;
+    }
+    .navbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background: rgba(255, 251, 242, 0.92);
+      backdrop-filter: blur(12px);
+      border: 2px solid var(--line);
+      border-radius: var(--radius-pill);
+      padding: 10px 20px;
+      box-shadow: var(--shadow-clay);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.05rem;
+    }
+    .brand img {
+      width: 34px;
+      height: 34px;
+      object-fit: contain;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .nav-links a {
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--ink-soft);
+      transition: background 0.2s, color 0.2s;
+    }
+    .nav-links a:hover {
+      background: var(--cream-soft);
+      color: var(--ink);
+    }
+    .nav-badge {
+      background: var(--amber);
+      color: #fff;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      box-shadow: inset 0 -2px 0 var(--amber-dark);
+      white-space: nowrap;
+    }
+
+    /* 通用黏土卡片 */
+    .clay-card {
+      background: var(--cream);
+      border: 2px solid var(--line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-clay);
+    }
+
+    /* Hero 區塊 */
+    .hero {
+      padding: 48px 0 36px;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1.15fr;
+      gap: 36px;
+      align-items: center;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 2px solid var(--line);
+      border-radius: var(--radius-pill);
+      padding: 6px 14px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--amber-dark);
+      margin-bottom: 16px;
+    }
+    .hero h1 {
+      font-size: clamp(2.1rem, 4vw, 3.2rem);
+      line-height: 1.15;
+      margin: 0 0 16px;
+      color: var(--ink);
+    }
+    .hero h1 span {
+      color: var(--amber-dark);
+    }
+    .hero-desc {
+      font-size: 1.08rem;
+      color: var(--ink-soft);
+      margin: 0 0 24px;
+      max-width: 540px;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--amber);
+      color: #fff;
+      font-weight: 700;
+      padding: 12px 24px;
+      border-radius: var(--radius-md);
+      border: 2px solid var(--amber-dark);
+      box-shadow: 0 6px 0 var(--amber-dark), 0 12px 20px -6px rgba(245, 158, 11, 0.4);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+    }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--cream);
+      color: var(--ink);
+      font-weight: 700;
+      padding: 12px 22px;
+      border-radius: var(--radius-md);
+      border: 2px solid var(--line);
+      box-shadow: 0 4px 0 var(--line);
+      transition: transform 0.15s;
+    }
+    .btn-secondary:hover {
+      transform: translateY(-2px);
+    }
+
+    /* 關鍵數據列 */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+    .stat-pill {
+      background: rgba(255, 251, 242, 0.9);
+      border: 2px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      text-align: center;
+    }
+    .stat-num {
+      font-family: 'Fredoka', sans-serif;
+      font-size: 1.45rem;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.1;
+    }
+    .stat-label {
+      font-size: 0.78rem;
+      color: var(--ink-soft);
+      margin-top: 4px;
+    }
+
+    /* Hero 截圖展示框 */
+    .hero-visual {
+      position: relative;
+    }
+    .browser-frame {
+      background: var(--cream);
+      border: 2px solid var(--line);
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+    }
+    .browser-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      background: #F4EBDC;
+      border-bottom: 2px solid var(--line);
+    }
+    .dot { width: 10px; height: 10px; border-radius: 50%; }
+    .dot-r { background: #F87171; }
+    .dot-y { background: #FBBF24; }
+    .dot-g { background: #34D399; }
+    .browser-url {
+      margin-left: 8px;
+      font-size: 0.78rem;
+      color: var(--ink-soft);
+      background: rgba(255, 255, 255, 0.7);
+      padding: 3px 12px;
+      border-radius: 999px;
+    }
+    .browser-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      cursor: zoom-in;
+    }
+    .floating-inset {
+      position: absolute;
+      right: -14px;
+      bottom: -22px;
+      width: 46%;
+      border-radius: 16px;
+      border: 3px solid #fff;
+      box-shadow: 0 20px 40px -10px rgba(61, 46, 34, 0.28);
+      overflow: hidden;
+      background: #fff;
+      cursor: zoom-in;
+      transition: transform 0.25s;
+    }
+    .floating-inset:hover {
+      transform: translateY(-4px) scale(1.02);
+    }
+    .floating-inset img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* Section 共用標題 */
+    section {
+      padding: 54px 0;
+    }
+    .section-head {
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto 36px;
+    }
+    .section-tag {
+      display: inline-block;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--emerald-dark);
+      background: rgba(16, 185, 129, 0.12);
+      padding: 4px 12px;
+      border-radius: var(--radius-pill);
+      margin-bottom: 10px;
+    }
+    .section-head h2 {
+      font-size: clamp(1.65rem, 3vw, 2.25rem);
+      margin: 0 0 10px;
+    }
+    .section-head p {
+      margin: 0;
+      color: var(--ink-soft);
+    }
+
+    /* 核心循環 4 步驟 */
+    .loop-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+    }
+    .loop-card {
+      padding: 24px 20px;
+      position: relative;
+    }
+    .loop-step {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 1.1rem;
+      margin-bottom: 14px;
+    }
+    .loop-card h3 {
+      margin: 0 0 8px;
+      font-size: 1.15rem;
+    }
+    .loop-card p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--ink-soft);
+    }
+
+    /* 截圖展示分頁切換 */
+    .tabs {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 28px;
+    }
+    .tab-btn {
+      padding: 10px 20px;
+      border-radius: var(--radius-pill);
+      border: 2px solid var(--line);
+      background: var(--cream);
+      color: var(--ink-soft);
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tab-btn.active {
+      background: var(--ink);
+      color: #fff;
+      border-color: var(--ink);
+      box-shadow: 0 6px 14px -4px rgba(61, 46, 34, 0.3);
+    }
+
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 24px;
+    }
+    .shot-card {
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.2s;
+    }
+    .shot-card:hover {
+      transform: translateY(-4px);
+    }
+    .shot-thumb {
+      position: relative;
+      background: #E8F1F8;
+      border-bottom: 2px solid var(--line);
+      aspect-ratio: 16 / 10;
+      overflow: hidden;
+      cursor: zoom-in;
+    }
+    .shot-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+      transition: transform 0.35s ease;
+    }
+    .shot-card:hover .shot-thumb img {
+      transform: scale(1.03);
+    }
+    .shot-badge {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(61, 46, 34, 0.85);
+      color: #fff;
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      backdrop-filter: blur(6px);
+    }
+    .shot-body {
+      padding: 20px 22px;
+    }
+    .shot-body h3 {
+      margin: 0 0 6px;
+      font-size: 1.15rem;
+    }
+    .shot-body p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--ink-soft);
+    }
+
+    /* 功能模組雙欄 */
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+    .feature-card {
+      padding: 24px;
+    }
+    .feature-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      margin-bottom: 14px;
+      border: 2px solid var(--line);
+      background: #fff;
+    }
+    .feature-card h3 {
+      margin: 0 0 8px;
+      font-size: 1.12rem;
+    }
+    .feature-card p {
+      margin: 0 0 12px;
+      font-size: 0.9rem;
+      color: var(--ink-soft);
+    }
+    .tag-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .mini-tag {
+      font-size: 0.76rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--cream-soft);
+      border: 1px solid var(--line);
+      color: var(--ink-soft);
+    }
+
+    /* 技術架構與快速啟動 */
+    .tech-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+    .tech-card {
+      padding: 28px;
+    }
+    .tech-card h3 {
+      margin: 0 0 14px;
+      font-size: 1.2rem;
+    }
+    .stack-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .stack-item {
+      background: #fff;
+      border: 1.5px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+    }
+    .stack-item strong {
+      display: block;
+      color: var(--ink);
+      font-size: 0.92rem;
+    }
+    .stack-item span {
+      color: var(--ink-soft);
+      font-size: 0.8rem;
+    }
+    pre.code-box {
+      background: #2C221B;
+      color: #FDE68A;
+      padding: 16px 18px;
+      border-radius: 14px;
+      overflow-x: auto;
+      font-size: 0.84rem;
+      line-height: 1.6;
+      margin: 0;
+    }
+
+    /* 燈箱放大預覽 */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(25, 19, 14, 0.82);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 100;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox-inner {
+      max-width: 1040px;
+      width: 100%;
+      background: var(--cream);
+      border-radius: 20px;
+      border: 2px solid var(--line);
+      overflow: hidden;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.45);
+    }
+    .lightbox-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 18px;
+      border-bottom: 2px solid var(--line);
+      font-weight: 700;
+    }
+    .lightbox-close {
+      background: #fff;
+      border: 2px solid var(--line);
+      border-radius: 999px;
+      width: 34px;
+      height: 34px;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    .lightbox-inner img {
+      width: 100%;
+      max-height: 78vh;
+      object-fit: contain;
+      display: block;
+      background: #1E1915;
+    }
+
+    footer {
+      padding: 36px 0 56px;
+      text-align: center;
+      color: var(--ink-soft);
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 960px) {
+      .hero-grid, .tech-grid { grid-template-columns: 1fr; }
+      .loop-grid { grid-template-columns: repeat(2, 1fr); }
+      .feature-grid { grid-template-columns: repeat(2, 1fr); }
+      .floating-inset { position: static; width: 100%; margin-top: 14px; }
+    }
+    @media (max-width: 640px) {
+      .stats-row, .loop-grid, .gallery-grid, .feature-grid, .stack-list {
+        grid-template-columns: 1fr;
+      }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sky-decor" aria-hidden="true">
+    <div class="cloud cloud-1"></div>
+    <div class="cloud cloud-2"></div>
+    <div class="cloud cloud-3"></div>
+  </div>
+
+  <!-- 頂部導覽列 -->
+  <header class="navbar">
+    <div class="navbar-inner">
+      <a href="#top" class="brand">
+        <img src="../public/mascot.webp" alt="Daily QuestMon 吉祥物" />
+        <span>Daily QuestMon 每日怪獸挑戰</span>
+      </a>
+      <nav class="nav-links" aria-label="頁面導覽">
+        <a href="#loop">核心循環</a>
+        <a href="#screenshots">實機截圖</a>
+        <a href="#features">五大系統</a>
+        <a href="#tech">技術架構</a>
+      </nav>
+      <span class="nav-badge">React 19 + Three.js + Supabase</span>
+    </div>
+  </header>
+
+  <main id="top" class="container">
+    <!-- Hero 區 -->
+    <section class="hero">
+      <div class="hero-grid">
+        <div>
+          <div class="eyebrow">🎮 親子共學 × 遊戲化日常任務平台</div>
+          <h1>把每日作業與家務，變成<span>收集怪獸與星幣</span>的家庭冒險</h1>
+          <p class="hero-desc">
+            <strong>Daily QuestMon（每日怪獸挑戰）</strong>是一套專為親子家庭設計的全端學習與任務激勵系統。家長出任務與審核、孩子在 3D 群島與怪獸塔闖關、透過五科互動題庫與 28 款小遊戲培養自主習慣，還能用星幣佈置專屬房間或兌換零用錢。
+          </p>
+          <div class="hero-actions">
+            <a href="#screenshots" class="btn-primary">瀏覽實機畫面截圖 ↓</a>
+            <a href="#tech" class="btn-secondary">查看技術與啟動方式</a>
+          </div>
+          <div class="stats-row">
+            <div class="stat-pill">
+              <div class="stat-num">5 大學科</div>
+              <div class="stat-label">國・英・數・自・社</div>
+            </div>
+            <div class="stat-pill">
+              <div class="stat-num">28 款</div>
+              <div class="stat-label">內建獎勵小遊戲</div>
+            </div>
+            <div class="stat-pill">
+              <div class="stat-num">100 層</div>
+              <div class="stat-label">3D 怪獸塔冒險</div>
+            </div>
+            <div class="stat-pill">
+              <div class="stat-num">雙視角</div>
+              <div class="stat-label">孩子端與家長 PIN</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="browser-frame">
+            <div class="browser-bar">
+              <span class="dot dot-r"></span>
+              <span class="dot dot-y"></span>
+              <span class="dot dot-g"></span>
+              <span class="browser-url">localhost:5173 — 孩子冒險首頁</span>
+            </div>
+            <img
+              src="screenshots/child-dashboard.png"
+              alt="Daily QuestMon 孩子冒險首頁實機截圖"
+              data-title="孩子冒險首頁（ChildDashboard）"
+              onclick="openLightbox(this)"
+            />
+          </div>
+          <div class="floating-inset" title="點擊放大檢視 3D 學習挑戰群島">
+            <img
+              src="screenshots/challenge-island.png"
+              alt="3D 學習挑戰群島實機截圖"
+              data-title="3D 學習挑戰群島（Challenge Island）"
+              onclick="openLightbox(this)"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 核心循環 -->
+    <section id="loop">
+      <div class="section-head">
+        <span class="section-tag">Core Loop</span>
+        <h2>讓孩子主動完成任務的正向循環</h2>
+        <p>從任務指派、自主學習、家長審核到虛擬與現實獎勵，形成完整的家庭激勵閉環。</p>
+      </div>
+      <div class="loop-grid">
+        <article class="clay-card loop-card">
+          <div class="loop-step" style="background:#FEF3C7; color:#B45309;">1</div>
+          <h3>家長派發任務</h3>
+          <p>家長可為每位孩子設定每日任務、自訂圖示與星幣獎勵，孩子也能透過「許願任務」主動提案。</p>
+        </article>
+        <article class="clay-card loop-card">
+          <div class="loop-step" style="background:#DBEAFE; color:#1D4ED8;">2</div>
+          <h3>自主學習與闖關</h3>
+          <p>系統自動推薦本週較少練習的科目；練滿 3 分鐘即可領取星幣，不必等任務全部做完。</p>
+        </article>
+        <article class="clay-card loop-card">
+          <div class="loop-step" style="background:#D1FAE5; color:#047857;">3</div>
+          <h3>審核與即時入帳</h3>
+          <p>孩子回報完成後進入家長「審核中心」，支援單筆與批次核准，通過後星幣即時同步。</p>
+        </article>
+        <article class="clay-card loop-card">
+          <div class="loop-step" style="background:#FCE7F3; color:#BE185D;">4</div>
+          <h3>解鎖世界與兌換</h3>
+          <p>達標即解鎖每日遊戲時間，星幣可用於攀登 3D 怪獸塔、佈置房間、存進銀行生息或兌換零用錢。</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 實機截圖展示 -->
+    <section id="screenshots">
+      <div class="section-head">
+        <span class="section-tag">Live Screenshots</span>
+        <h2>實機畫面總覽（點擊圖片可放大）</h2>
+        <p>以下皆為本專案本機執行實機擷取畫面，涵蓋孩子端 3D 世界、學習遊戲與家長後台。</p>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="截圖分類篩選">
+        <button class="tab-btn active" type="button" onclick="filterShots('all', this)">全部畫面 (8)</button>
+        <button class="tab-btn" type="button" onclick="filterShots('child', this)">孩子冒險與 3D 世界 (5)</button>
+        <button class="tab-btn" type="button" onclick="filterShots('parent', this)">家長管理與登入 (3)</button>
+      </div>
+
+      <div class="gallery-grid" id="shotGrid">
+        <article class="clay-card shot-card" data-group="child">
+          <div class="shot-thumb">
+            <span class="shot-badge">孩子端・主首頁</span>
+            <img src="screenshots/child-dashboard.png" alt="孩子冒險首頁" data-title="孩子冒險首頁 — 進度條、今日任務、推薦學習與五大入口" onclick="openLightbox(this)" />
+          </div>
+          <div class="shot-body">
+            <h3>孩子冒險首頁（ChildDashboard）</h3>
+            <p>整合個人化問候與父母叮嚀、今日解鎖進度條、待辦任務清單、今日推薦學習卡片，以及群島／怪獸塔／銀行／商店街／遊戲五大入口。</p>
+          </div>
+        </article>
+
+        <article class="clay-card shot-card" data-group="child">
+          <div class="shot-thumb">
+            <span class="shot-badge">Three.js・3D 群島</span>
+            <img src="screenshots/challenge-island.png" alt="3D 學習挑戰群島" data-title="3D 學習挑戰群島 — 每日任務廣場、各科主題島與即時日誌" onclick="openLightbox(this)" />
+          </div>
+          <div class="shot-body">
+            <h3>3D 學習挑戰群島（Challenge Island）</h3>
+            <p>以 Three.js 打造的六角群島地圖，包含每日任務廣場、英文書港、成語古城、四則運算鎮、分數甜點島、幾何積木島與霓虹遊樂場，並支援時間軸回顧與日夜光影切換。</p>
+          </div>
+        </article>
+
+        <article class="clay-card shot-card" data-group="child">
+          <div class="shot-thumb">
+            <span class="shot-badge">Three.js・100 層攀登</span>
+            <img src="screenshots/monster-tower.png" alt="3D 怪獸塔 V4" data-title="3D 怪獸塔 V4 — 100 層螺旋攀登與夥伴系統" onclick="openLightbox(this)" />
+          </div>
+          <div class="shot-body">
+            <h3>3D 怪獸塔 V4（MonsterTowerV4）</h3>
+            <p>100 層 3D 螺旋爬塔大富翁！支援安全路與冒險路分支、隨機事件與滑梯捷徑，收集怪獸蛋與夥伴一起通關，並與家長設定的每日遊戲時限連動。</p>
+          </div>
+        </article>
+
+        <article class="clay-card shot-card" data-group="child">
+          <div class="shot-thumb">
+            <span class="shot-badge">房間佈置・造型</span>
+            <img src="screenshots/my-room.png" alt="我的房間" data-title="我的房間 — 等角視角家具擺設、怪獸展示與造型編輯" onclick="openLightbox(this)" />
+          </div>
+          <div class="shot-body">
+            <h3>我的房間與角色造型（My Room &amp; Avatar）</h3>
+            <p>等角視角個人房間，可自由擺放家具、展示收服的怪獸、更換牆壁與地板主題、擴建房間坪數，還能互相拜訪家庭成員的房間。</p>
+          </div>
+        </article>
+
+        <article class="clay-card shot-card" data-group="child">
+          <div class="shot-thumb">
+            <span class="shot-badge">英語學習・RPG</span>
+            <img src="screenshots/word-quest.png" alt="怪獸單字闖關" data-title="怪獸單字闖關（Word Quest）— 選擇夥伴對戰與收服怪獸" onclick="openLightbox(this)" />
+          </div>
+          <div class="shot-body">
+            <h3>怪獸單字闖關（Word Quest）</h3>
+            <p>結合英文單字與句子挑戰的回合制 RPG！挑選企鵝騎士、火鳳雛或月光兔作為夥伴，答題打倒關卡 Boss 掉落碎片並收服新怪獸。</p>
+          </div>
+        </article>
+
+        <article class="clay-card shot-card" data-group="parent">
+          <div class="shot-thumb">
+            <span class="shot-badge">家長端・審核中心</span>
+            <img src="screenshots/parent-control.png" alt="家長審核中心" data-title="家長審核中心 — 任務審核、兌換審核與批次操作" onclick="openLightbox(this)" />
+          </div>
+          <div class="shot-body">
+            <h3>家長審核中心（ParentApproval）</h3>
+            <p>集中處理孩子送出的任務回報與星幣兌換零用錢申請，支援全選與批次通過／拒絕，上方導覽可快速切換任務管理、管理孩子、題庫預覽與系統設定。</p>
+          </div>
+        </article>
+
+        <article class="clay-card shot-card" data-group="parent">
+          <div class="shot-thumb">
+            <span class="shot-badge">家庭切換・PIN 保護</span>
+            <img src="screenshots/role-selection.png" alt="家庭角色選擇" data-title="家庭角色選擇 — 支援多位孩子切換與家長 PIN 碼驗證" onclick="openLightbox(this)" />
+          </div>
+          <div class="shot-body">
+            <h3>家庭角色選擇（RoleSelection）</h3>
+            <p>同一家庭帳號下可建立多位孩子檔案，卡片即時顯示每位孩子今日剩餘任務環與星幣餘額；進入家長模式需通過 PIN 碼驗證，防止誤觸。</p>
+          </div>
+        </article>
+
+        <article class="clay-card shot-card" data-group="parent">
+          <div class="shot-thumb">
+            <span class="shot-badge">登入・建立家庭</span>
+            <img src="screenshots/onboarding.png" alt="家庭帳號登入與註冊" data-title="家庭帳號登入與建立（FamilyOnboarding）" onclick="openLightbox(this)" />
+          </div>
+          <div class="shot-body">
+            <h3>家庭登入與建團（FamilyOnboarding）</h3>
+            <p>簡潔直覺的雙欄登入／註冊引導頁，註冊時透過 Supabase Auth Trigger 自動初始化家長 Profile 與專屬家庭空間。</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 五大核心系統 -->
+    <section id="features">
+      <div class="section-head">
+        <span class="section-tag">Architecture Modules</span>
+        <h2>五大核心系統與教育設計</h2>
+        <p>不只是待辦清單，而是結合間隔重複記憶（SRS）、兒童理財觀念與防沉迷機制的完整成長平台。</p>
+      </div>
+
+      <div class="feature-grid">
+        <article class="clay-card feature-card">
+          <div class="feature-icon">📚</div>
+          <h3>五科題庫與英文書港</h3>
+          <p>涵蓋國語、英語、數學、自然、社會五大領域；內建概念站（ConceptStation）與英文書港（EnglishHarbour），支援 SRS 間隔重複記憶與語音發音練習。</p>
+          <div class="tag-list">
+            <span class="mini-tag">SRS 記憶曲線</span>
+            <span class="mini-tag">年級分齡</span>
+            <span class="mini-tag">語音朗讀</span>
+          </div>
+        </article>
+
+        <article class="clay-card feature-card">
+          <div class="feature-icon">🕹️</div>
+          <h3>28 款精選獎勵小遊戲</h3>
+          <p>完成每日任務達標後解鎖遊戲區，分為「冒險闖關」、「反應動作」、「動腦益智」三大類，包含怪獸生存戰、小朋友下樓梯、俄羅斯方塊、2048 與記憶矩陣等。</p>
+          <div class="tag-list">
+            <span class="mini-tag">每次消耗星幣</span>
+            <span class="mini-tag">單局 3 分鐘</span>
+            <span class="mini-tag">家長可停用特定遊戲</span>
+          </div>
+        </article>
+
+        <article class="clay-card feature-card">
+          <div class="feature-icon">🏦</div>
+          <h3>世界銀行與理財系統</h3>
+          <p>孩子可將賺到的星幣存入「活期存款」或「定期存款」賺取利息，也能依家長設定的匯率（如 1⭐ = 1 元）發起零用錢兌換申請。</p>
+          <div class="tag-list">
+            <span class="mini-tag">活存 / 定存利息</span>
+            <span class="mini-tag">星幣轉零用錢</span>
+            <span class="mini-tag">交易明細追蹤</span>
+          </div>
+        </article>
+
+        <article class="clay-card feature-card">
+          <div class="feature-icon">🏰</div>
+          <h3>3D 怪獸塔與世界商店</h3>
+          <p>採用 Three.js 呈現 100 層怪獸塔、幸運轉盤抽獎與季節限定裝扮商店，讓孩子在收集怪獸圖鑑與裝飾房間的過程中獲得長期成就感。</p>
+          <div class="tag-list">
+            <span class="mini-tag">Three.js 3D</span>
+            <span class="mini-tag">怪獸圖鑑</span>
+            <span class="mini-tag">房間擴建與拜訪</span>
+          </div>
+        </article>
+
+        <article class="clay-card feature-card">
+          <div class="feature-icon">🛡️</div>
+          <h3>家長管控與防沉迷</h3>
+          <p>家長後台提供 PIN 碼鎖定、每日任務解鎖門檻、每日總遊戲時間上限（怪獸塔與獎勵遊戲共用計時）、自訂父母叮嚀訊息與多孩任務指派。</p>
+          <div class="tag-list">
+            <span class="mini-tag">PIN 碼保護</span>
+            <span class="mini-tag">每日遊玩上限</span>
+            <span class="mini-tag">台灣時區午夜重置</span>
+          </div>
+        </article>
+
+        <article class="clay-card feature-card">
+          <div class="feature-icon">⚡</div>
+          <h3>即時同步與離線韌性</h3>
+          <p>透過 Supabase Realtime 訂閱家庭內所有任務與星幣變動，家長核准的瞬間孩子端立即跳出更新；各頁面與 3D 模組皆採 Lazy Loading 分包載入。</p>
+          <div class="tag-list">
+            <span class="mini-tag">Supabase Realtime</span>
+            <span class="mini-tag">RLS 資料隔離</span>
+            <span class="mini-tag">Code Splitting</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 技術架構與啟動 -->
+    <section id="tech">
+      <div class="section-head">
+        <span class="section-tag">Tech Stack &amp; Setup</span>
+        <h2>技術架構與本機啟動</h2>
+        <p>現代化前端工程與完整自動化測試配置，兼顧開發體驗與家庭資料安全。</p>
+      </div>
+
+      <div class="tech-grid">
+        <div class="clay-card tech-card">
+          <h3>核心技術棧</h3>
+          <ul class="stack-list">
+            <li class="stack-item">
+              <strong>React 19 + TypeScript</strong>
+              <span>嚴格型別與元件分包懶載入</span>
+            </li>
+            <li class="stack-item">
+              <strong>Vite 7 + Tailwind CSS</strong>
+              <span>快速熱重載與客製黏土主題</span>
+            </li>
+            <li class="stack-item">
+              <strong>Three.js</strong>
+              <span>3D 群島與 100 層怪獸塔場景</span>
+            </li>
+            <li class="stack-item">
+              <strong>TanStack Query v5</strong>
+              <span>快取管理與樂觀更新</span>
+            </li>
+            <li class="stack-item">
+              <strong>Supabase</strong>
+              <span>PostgreSQL、Auth、RLS 與 Realtime</span>
+            </li>
+            <li class="stack-item">
+              <strong>Vitest + Playwright</strong>
+              <span>單元測試與本地 E2E 資料庫測試</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="clay-card tech-card">
+          <h3>本機開發快速啟動</h3>
+          <pre class="code-box"><code># 1. 安裝相依套件
+npm install
+
+# 2. 設定環境變數（填入 Supabase URL 與 Anon Key）
+cp .env.example .env
+
+# 3. 啟動開發伺服器
+npm run dev
+
+# 4. 執行單元測試與 E2E 測試
+npm run test
+npm run test:e2e</code></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      Daily QuestMon（每日怪獸挑戰）專案介紹頁 ・ 依專案原始碼與本機實機截圖製作
+    </div>
+  </footer>
+
+  <!-- 圖片放大燈箱 -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightboxTitle" onclick="if(event.target===this) closeLightbox()">
+    <div class="lightbox-inner">
+      <div class="lightbox-head">
+        <span id="lightboxTitle">畫面預覽</span>
+        <button class="lightbox-close" type="button" onclick="closeLightbox()" aria-label="關閉預覽">✕</button>
+      </div>
+      <img id="lightboxImg" src="" alt="" />
+    </div>
+  </div>
+
+  <script>
+    // 截圖分類篩選
+    function filterShots(group, btn) {
+      document.querySelectorAll('.tab-btn').forEach(function (el) {
+        el.classList.remove('active');
+      });
+      btn.classList.add('active');
+
+      document.querySelectorAll('#shotGrid .shot-card').forEach(function (card) {
+        var match = group === 'all' || card.getAttribute('data-group') === group;
+        card.style.display = match ? 'flex' : 'none';
+      });
+    }
+
+    // 燈箱開關邏輯
+    function openLightbox(imgEl) {
+      var box = document.getElementById('lightbox');
+      document.getElementById('lightboxImg').src = imgEl.src;
+      document.getElementById('lightboxImg').alt = imgEl.alt;
+      document.getElementById('lightboxTitle').textContent = imgEl.getAttribute('data-title') || imgEl.alt;
+      box.classList.add('open');
+    }
+
+    function closeLightbox() {
+      document.getElementById('lightbox').classList.remove('open');
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeLightbox();
+    });
+  </script>
+</body>
+</html>
