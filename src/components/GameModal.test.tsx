@@ -75,3 +75,46 @@ describe('GameModal', () => {
         });
     });
 });
+
+describe('GameModal 每天的遊戲時間上限', () => {
+    const budget = (remainingSeconds: number) => ({
+        limited: true,
+        limitMinutes: 20,
+        usedSeconds: 1200 - remainingSeconds,
+        remainingSeconds,
+        exhausted: remainingSeconds <= 0,
+        track: vi.fn(),
+    });
+    const playProps = { ...baseProps, mode: 'play' as const, gameId: 'limit-test-game' };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        localStorage.clear();
+    });
+
+    it('時間用完了：直接顯示休息畫面，不會扣星幣', async () => {
+        render(<GameModal {...playProps} gameTime={budget(0)} />);
+        expect(await screen.findByText('今天的遊戲時間用完了')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /開始遊戲/ })).not.toBeInTheDocument();
+        expect(playProps.onSpendStars).not.toHaveBeenCalled();
+    });
+
+    it('剩不到 3 分鐘：開始前先提醒', () => {
+        render(<GameModal {...playProps} gameTime={budget(80)} />);
+        expect(screen.getByRole('note')).toHaveTextContent('今天的遊戲時間還剩 1 分 20 秒，時間到會直接結束');
+    });
+
+    it('玩到時間用完：記下玩的時間並停下來', async () => {
+        const b = budget(0.4);
+        render(<GameModal {...playProps} gameTime={b} />);
+        fireEvent.click(screen.getByRole('button', { name: /開始遊戲/ }));
+        await waitFor(() => expect(playProps.onSpendStars).toHaveBeenCalledTimes(1));
+        expect(await screen.findByText('今天的遊戲時間用完了', {}, { timeout: 3000 })).toBeInTheDocument();
+        expect(b.track).toHaveBeenCalled();
+    });
+
+    it('學習模式不受影響', () => {
+        render(<GameModal {...baseProps} gameTime={budget(0)} />);
+        expect(screen.getByRole('button', { name: /開始練習/ })).toBeInTheDocument();
+    });
+});

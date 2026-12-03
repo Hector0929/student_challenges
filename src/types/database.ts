@@ -22,6 +22,7 @@ export interface FamilySettings {
     // 裝扮小舖（supabase/add_cosmetics_shop.sql；還沒跑 SQL 時欄位不存在）
     cosmetics_shop_enabled?: boolean;
     cosmetics_weekly_limit?: number | null;  // null = 不限制
+    daily_game_minutes?: number | null;  // 獎勵遊戲＋怪獸塔每天最多幾分鐘；null = 不限制
     updated_at: string;
     updated_by?: string;
 }

@@ -187,5 +187,33 @@ describe('ParentSettings', () => {
             await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(2));
             expect(mutateAsync.mock.calls[1][0]).toMatchObject({ cosmetics_shop_enabled: false });
         });
+
+        it('每天遊戲時間上限：讀得出來、打開會存分鐘數、關掉存 null', async () => {
+            useFamilySettingsMock.mockReturnValue({ data: { daily_game_minutes: 30 } });
+            allowSave();
+            const mutateAsync = vi.fn();
+            useUpdateFamilySettingsMock.mockReturnValue({ mutateAsync });
+            render(<ParentSettings />);
+            await waitFor(() => expect(screen.getByLabelText('每天遊戲時間上限（分鐘）')).toHaveValue(30));
+            fireEvent.change(screen.getByLabelText('每天遊戲時間上限（分鐘）'), { target: { value: '20' } });
+            await save();
+            await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+            expect(mutateAsync.mock.calls[0][0]).toMatchObject({ daily_game_minutes: 20 });
+
+            fireEvent.click(switchNamed('每天遊戲時間上限'));
+            await save();
+            await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(2));
+            expect(mutateAsync.mock.calls[1][0]).toMatchObject({ daily_game_minutes: null });
+        });
+
+        it('還沒跑遊戲時間的 SQL、也沒打開：不送 daily_game_minutes', async () => {
+            allowSave();
+            const mutateAsync = vi.fn();
+            useUpdateFamilySettingsMock.mockReturnValue({ mutateAsync });
+            render(<ParentSettings />);
+            await save();
+            await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+            expect(mutateAsync.mock.calls[0][0]).not.toHaveProperty('daily_game_minutes');
+        });
     });
 });

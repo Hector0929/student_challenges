@@ -6,6 +6,7 @@ import { GAME_COST, GAME_DURATION_SECONDS } from '../lib/constants';
 import { useGameWindowController } from '../hooks/useGameWindowController';
 import { useGameSaveBridge } from '../hooks/useGameSaveBridge';
 import { formatStars } from '../lib/formatStars';
+import { formatGameTime, type GameTimeBudget } from '../hooks/useDailyGameTime';
 
 // Session persistence: preserve remaining paid game time across modal open/close
 const getSessionKey = (gameId: string) => `gameSession_${gameId}`;
@@ -54,9 +55,12 @@ interface GameModalProps {
     onEarnStars?: (amount: number, description?: string, gameId?: string) => Promise<void> | void;
     onGoHome?: () => void;
     embeddedContent?: React.ReactNode;
+    /** 每天的遊戲時間上限（只用在 play；學習的 practice 不算） */
+    gameTime?: GameTimeBudget;
 }
 
-type GamePhase = 'confirm' | 'playing' | 'paused' | 'timeup' | 'insufficient';
+/** limit：今天的遊戲時間用完了 */
+type GamePhase = 'confirm' | 'playing' | 'paused' | 'timeup' | 'insufficient' | 'limit';
 
 // Helper Components (Extracted to prevent re-mounting)
 const btnBase = "px-6 py-3 font-heading text-sm rounded-2xl transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed active:translate-y-1";
@@ -180,11 +184,14 @@ const PausedOverlay = ({
 };
 
 const TimeUpOverlay = ({
+    timeLeft,
     starBalance,
     onEndGame,
     onStartGame,
     isProcessing
 }: {
+    /** 今天的遊戲時間還剩幾秒；null＝家長沒設上限 */
+    timeLeft: number | null;
     starBalance: number;
     onEndGame: () => void;
     onStartGame: () => void;
@@ -199,6 +206,9 @@ const TimeUpOverlay = ({
 
                 <h3 className="font-heading text-3xl mb-2 text-ink">時間到囉！</h3>
                 <p className="mb-8 font-heading text-sm text-ink-soft">玩得開心嗎？休息一下還是繼續挑戰？</p>
+                {timeLeft !== null && timeLeft > 0 && timeLeft < GAME_DURATION_SECONDS && (
+                    <p role="note" className="-mt-6 mb-6 font-heading text-sm text-amber-700">今天的遊戲時間只剩 {formatGameTime(timeLeft)}，時間到會直接結束。</p>
+                )}
 
                 <div className="bg-white/50 rounded-3xl p-6 mb-8 border-4 border-indigo-100 shadow-inner">
                     <div className="text-sm mb-2 font-bold text-ink-soft">再玩 3 分鐘只需要</div>
@@ -220,7 +230,11 @@ const TimeUpOverlay = ({
                         </div>
                     </button>
 
-                    {starBalance >= GAME_COST ? (
+                    {timeLeft !== null && timeLeft <= 0 ? (
+                        <button disabled className={`${btnBase} ${btnSecondary} w-full sm:w-auto opacity-50 cursor-not-allowed`}>
+                            <span>今天的遊戲時間用完了</span>
+                        </button>
+                    ) : starBalance >= GAME_COST ? (
                         <button onClick={onStartGame} disabled={isProcessing} className={`${btnBase} ${btnGreen} w-full sm:w-auto`}>
                             <div className="flex items-center justify-center gap-2 px-4">
                                 <Play size={20} fill="currentColor" />
@@ -256,7 +270,14 @@ export const GameModal: React.FC<GameModalProps> = ({
     onPracticeComplete,
     onEarnStars,
     embeddedContent,
+    gameTime,
 }) => {
+    // 學習（practice）不算進每天的遊戲時間
+    const budget = mode === 'play' ? gameTime : undefined;
+    const budgetRef = useRef(budget);
+    useEffect(() => {
+        budgetRef.current = budget;
+    });
     const [phase, setPhase] = useState<GamePhase>('confirm');
     const [timeRemaining, setTimeRemaining] = useState(GAME_DURATION_SECONDS);
     const [isProcessing, setIsProcessing] = useState(false);
@@ -346,7 +367,9 @@ export const GameModal: React.FC<GameModalProps> = ({
                 } else {
                     // Check if there's remaining paid time from a previous session
                     const savedRemaining = loadGameSession(gameId);
-                    if (savedRemaining !== null && savedRemaining > 0) {
+                    if (budgetRef.current?.exhausted) {
+                        setPhase('limit');
+                    } else if (savedRemaining !== null && savedRemaining > 0) {
                         console.log(`[GameModal] Resuming saved session: ${savedRemaining}s remaining`);
                         setTimeRemaining(savedRemaining);
                         setPhase('playing');
@@ -446,6 +469,7 @@ export const GameModal: React.FC<GameModalProps> = ({
         if (phase === 'playing') {
             endTimeRef.current = Date.now() + Math.max(0, timeRemaining) * 1000;
             console.log('[GameModal] Timer started. Ends at:', new Date(endTimeRef.current).toLocaleTimeString());
+            let lastTick = Date.now();
 
             timerRef.current = setInterval(() => {
                 const now = Date.now();
@@ -453,6 +477,23 @@ export const GameModal: React.FC<GameModalProps> = ({
                 const secondsRemaining = Math.max(0, Math.ceil(msRemaining / 1000));
 
                 setTimeRemaining(secondsRemaining);
+
+                // 每天的遊戲時間：記下玩了多久，用完就停（開始前已經提醒過「時間到會直接結束」）
+                const b = budgetRef.current;
+                if (b?.limited) {
+                    const played = Math.min(5, (now - lastTick) / 1000);
+                    b.track(played);
+                    if (b.remainingSeconds - played <= 0) {
+                        clearGameSession(gameId);
+                        setPhase('limit');
+                        if (timerRef.current) {
+                            clearInterval(timerRef.current);
+                            timerRef.current = null;
+                        }
+                        return;
+                    }
+                }
+                lastTick = now;
 
                 if (secondsRemaining <= 0) {
                     console.log('[GameModal] Time up!');
@@ -496,6 +537,10 @@ export const GameModal: React.FC<GameModalProps> = ({
     const progressPercent = (timeRemaining / GAME_DURATION_SECONDS) * 100;
 
     const handleStartGame = async () => {
+        if (budget?.exhausted) {
+            setPhase('limit');
+            return;
+        }
         if (starBalance < GAME_COST) {
             setPhase('insufficient');
             return;
@@ -631,6 +676,7 @@ export const GameModal: React.FC<GameModalProps> = ({
                             </div>
                         ) : (
                             <TimeUpOverlay
+                                timeLeft={budget?.limited ? budget.remainingSeconds : null}
                                 starBalance={starBalance}
                                 onEndGame={handleEndGame}
                                 onStartGame={handleStartGame}
@@ -683,6 +729,12 @@ export const GameModal: React.FC<GameModalProps> = ({
                                     <div className="font-heading text-sm text-ink-muted">星幣 / 3分鐘</div>
                                 </div>
 
+                                {budget?.limited && (
+                                    <p role="note" className="-mt-4 mb-6 font-heading text-sm text-amber-700">
+                                        ⏳ 今天的遊戲時間還剩 {formatGameTime(budget.remainingSeconds)}
+                                        {budget.remainingSeconds < GAME_DURATION_SECONDS ? '，時間到會直接結束' : ''}
+                                    </p>
+                                )}
                                 <div className="flex justify-center gap-8 mb-8 text-sm font-bold">
                                     <div className="text-center">
                                         <div className="text-gray-400 text-xs mb-1">目前擁有</div>
@@ -733,6 +785,22 @@ export const GameModal: React.FC<GameModalProps> = ({
                     </div>
                 );
             }
+
+            case 'limit':
+                return (
+                    <div className="text-center py-8 px-4">
+                        <div className="text-8xl mb-4">🌙</div>
+                        <h3 className="font-heading text-2xl mb-2 text-ink">今天的遊戲時間用完了</h3>
+                        <p className="font-body text-sm text-ink-soft mb-6">
+                            爸媽設定每天最多玩 {budget?.limitMinutes ?? ''} 分鐘（遊戲和怪獸塔一起算）。
+                            <br />
+                            明天再來玩吧！學習書桌和英文練習還是可以用喔。
+                        </p>
+                        <button onClick={handleEndGame} className={`${btnBase} ${btnPrimary} w-full`}>
+                            好，明天再玩
+                        </button>
+                    </div>
+                );
 
             case 'insufficient':
                 return (
@@ -785,7 +853,7 @@ export const GameModal: React.FC<GameModalProps> = ({
         <RPGDialog
             isOpen={isOpen}
             onClose={handleEndGame}
-            title={phase === 'confirm' || phase === 'insufficient' ? (mode === 'practice' ? '📚 學習時間' : '🎮 遊戲付費') : `🎮 ${gameName}`}
+            title={phase === 'limit' ? '🌙 休息時間' : phase === 'confirm' || phase === 'insufficient' ? (mode === 'practice' ? '📚 學習時間' : '🎮 遊戲付費') : `🎮 ${gameName}`}
         >
             {renderContent()}
         </RPGDialog>

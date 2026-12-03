@@ -10,6 +10,7 @@ import { toLearningModalPayload } from '../learning/utils/learningAdapters';
 import { getLearningEmbeddedContent } from '../learning/components/reactLearningRegistry';
 import { usePracticeReward } from '../learning/hooks/usePracticeReward';
 import { useRewardGamePlay } from '../../hooks/useRewardGamePlay';
+import { useDailyGameTime } from '../../hooks/useDailyGameTime';
 import { FUN_GAMES, type FunGame } from '../../lib/gameConfig';
 import { GAME_COST } from '../../lib/constants';
 import { IslandScene, type IslandSceneCallbacks, type Selection } from './engine/IslandScene';
@@ -154,6 +155,7 @@ const IslandView: React.FC<IslandViewProps> = ({ userId, starBalance, onBack, ba
     const remainingQuests = Math.max(0, model.stats.questTarget - model.stats.questsDone);
     const [playGame, setPlayGame] = useState<FunGame | null>(null);
     const rewardPlay = useRewardGamePlay(userId, playGame);
+    const gameTime = useDailyGameTime(userId);
     const stageRef = useRef<HTMLDivElement>(null);
     const engineRef = useRef<IslandScene | null>(null);
     const skey = structureKey(model);
@@ -1083,6 +1085,7 @@ const IslandView: React.FC<IslandViewProps> = ({ userId, starBalance, onBack, ba
                     onSpendStars={rewardPlay.spendStars}
                     onRefreshBalance={() => rewardPlay.refetchBalance()}
                     onEarnStars={rewardPlay.earnStars}
+                    gameTime={gameTime}
                 />
             )}
 

@@ -8,6 +8,7 @@ import { FUN_GAMES, type FunGame } from '../lib/gameConfig';
 import { groupFunGames, recentFunGames } from '../lib/funGameCatalog';
 import { useIslandActivity } from '../features/challengeIsland/useChallengeIsland';
 import { formatStars } from '../lib/formatStars';
+import { formatGameTime, useDailyGameTime } from '../hooks/useDailyGameTime';
 
 interface RewardTimeProps {
     isUnlocked: boolean;
@@ -32,6 +33,7 @@ export const RewardTime: React.FC<RewardTimeProps> = ({
 
     // Fetch family settings for game permissions
     const { data: familySettings } = useFamilySettings();
+    const gameTime = useDailyGameTime(userId);
     const funGamesEnabled = familySettings?.fun_games_enabled ?? DEFAULT_FAMILY_SETTINGS.fun_games_enabled;
     const disabledGames = familySettings?.disabled_games ?? DEFAULT_FAMILY_SETTINGS.disabled_games;
 
@@ -95,6 +97,11 @@ export const RewardTime: React.FC<RewardTimeProps> = ({
                             <p className="font-body text-xs text-ink-soft">
                                 每次 {GAME_COST} ⭐ 玩 3 分鐘
                             </p>
+                            {gameTime.limited && (
+                                <p role="note" className={`font-heading text-xs mt-0.5 ${gameTime.exhausted ? 'text-danger-dark' : 'text-amber-700'}`}>
+                                    {gameTime.exhausted ? '🌙 今天的遊戲時間用完了，明天再來玩！' : `⏳ 今天還能玩 ${formatGameTime(gameTime.remainingSeconds)}（含怪獸塔）`}
+                                </p>
+                            )}
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -150,6 +157,7 @@ export const RewardTime: React.FC<RewardTimeProps> = ({
                     onSpendStars={handleSpendStars}
                     onRefreshBalance={() => refetchBalance()}
                     onEarnStars={handleEarnStars}
+                    gameTime={gameTime}
                 />
             )}
         </>

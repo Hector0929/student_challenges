@@ -25,6 +25,8 @@ import { ProfileAvatar } from '../features/avatar/ProfileAvatar';
 
 /** 打開「每週花費上限」時預設的星幣數（大約兩件裝扮） */
 const DEFAULT_COSMETICS_WEEKLY_LIMIT = 100;
+/** 打開「每天遊戲時間上限」時預設的分鐘數 */
+const DEFAULT_DAILY_GAME_MINUTES = 20;
 
 // Component for individual game toggle
 type ToggleableItem = Pick<FunGame, 'id' | 'name' | 'icon'> | Pick<LearningItem, 'id' | 'name' | 'icon'>;
@@ -132,6 +134,9 @@ export const ParentSettings: React.FC = () => {
     const [learningAreaEnabled, setLearningAreaEnabled] = useState(true);
     const [disabledGames, setDisabledGames] = useState<string[]>([]);
     const [showSentenceSettings, setShowSentenceSettings] = useState(false);
+    // 每天遊戲時間上限（獎勵遊戲＋怪獸塔）
+    const [gameLimitOn, setGameLimitOn] = useState(false);
+    const [gameLimitMinutes, setGameLimitMinutes] = useState<number | string>(DEFAULT_DAILY_GAME_MINUTES);
     // 裝扮小舖
     const [cosmeticsShopEnabled, setCosmeticsShopEnabled] = useState(true);
     const [cosmeticsLimitOn, setCosmeticsLimitOn] = useState(false);
@@ -185,6 +190,9 @@ export const ParentSettings: React.FC = () => {
             setLearningAreaEnabled(familySettings.learning_area_enabled ?? true);
             setDisabledGames(familySettings.disabled_games ?? []);
             setCosmeticsShopEnabled(familySettings.cosmetics_shop_enabled ?? true);
+            const minutes = familySettings.daily_game_minutes;
+            setGameLimitOn(typeof minutes === 'number' && minutes > 0);
+            if (typeof minutes === 'number' && minutes > 0) setGameLimitMinutes(minutes);
             const limit = familySettings.cosmetics_weekly_limit;
             setCosmeticsLimitOn(typeof limit === 'number' && limit > 0);
             if (typeof limit === 'number' && limit > 0) setCosmeticsLimit(limit);
@@ -245,6 +253,14 @@ export const ParentSettings: React.FC = () => {
         return { cosmetics_shop_enabled: cosmeticsShopEnabled, cosmetics_weekly_limit: weeklyLimit };
     };
 
+    /** 每天遊戲時間上限。資料庫還沒有這個欄位（沒跑 SQL）而且家長沒打開，就不送 */
+    const gameLimitPayload = () => {
+        const minutes = gameLimitOn ? Math.min(600, normalizeIntegerInput(gameLimitMinutes, DEFAULT_DAILY_GAME_MINUTES)) : null;
+        const columnExists = familySettings != null && 'daily_game_minutes' in familySettings;
+        if (!columnExists && minutes === null) return {};
+        return { daily_game_minutes: minutes };
+    };
+
     const handleUpdateProfile = async (e: React.FormEvent) => {
         e.preventDefault();
         const trimmedPin = pin.trim();
@@ -300,6 +316,7 @@ export const ParentSettings: React.FC = () => {
                     learning_area_enabled: learningAreaEnabled,
                     disabled_games: disabledGames,
                     ...cosmeticsSettingsPayload(),
+                    ...gameLimitPayload(),
                 }),
                 updateFamilyBankSettingsMutation.mutateAsync({
                     demand_daily_rate: normalizeDecimalInput(demandDailyRate, DEFAULT_FAMILY_BANK_SETTINGS.demand_daily_rate, { min: 0 }),
@@ -319,7 +336,9 @@ export const ParentSettings: React.FC = () => {
             const raw = error instanceof Error ? error.message : typeof error === 'object' && error && 'message' in error ? String((error as { message: unknown }).message) : '';
             const msg = raw.includes('cosmetics_')
                 ? '裝扮小舖的設定還不能存：請先在 Supabase SQL Editor 再執行一次 supabase/add_cosmetics_shop.sql。'
-                : raw || '更新失敗';
+                : raw.includes('daily_game_minutes')
+                  ? '每天遊戲時間的設定還不能存：請先在 Supabase SQL Editor 執行 supabase/add_daily_game_limit.sql。'
+                  : raw || '更新失敗';
             setMessage({ text: msg, type: 'error' });
         } finally {
             setLoading(false);
@@ -613,6 +632,32 @@ export const ParentSettings: React.FC = () => {
                                     label="🎮 開啟獎勵遊戲區"
                                     description="關閉後，孩子將看不到獎勵時間區塊"
                                 />
+                                <div className="mt-4 bg-white border-2 border-orange-100 rounded-xl p-3 space-y-3">
+                                    <ToggleSwitch
+                                        enabled={gameLimitOn}
+                                        onChange={setGameLimitOn}
+                                        label="⏳ 每天遊戲時間上限"
+                                        description="獎勵遊戲和怪獸塔加起來算，學習類的不算；每天（台灣時間）重新計算，每個孩子分開算"
+                                    />
+                                    {gameLimitOn && (
+                                        <label className="flex items-center gap-2 text-sm text-gray-700">
+                                            每天最多玩
+                                            <input
+                                                type="number"
+                                                inputMode="numeric"
+                                                min={1}
+                                                max={600}
+                                                step={1}
+                                                value={gameLimitMinutes}
+                                                onChange={(e) => setGameLimitMinutes(e.target.value)}
+                                                onBlur={() => setGameLimitMinutes(Math.min(600, normalizeIntegerInput(gameLimitMinutes, DEFAULT_DAILY_GAME_MINUTES)))}
+                                                aria-label="每天遊戲時間上限（分鐘）"
+                                                className="w-24 px-3 py-2 border-2 border-gray-300 rounded-lg font-heading text-center focus:border-orange-400 focus:outline-none"
+                                            />
+                                            分鐘
+                                        </label>
+                                    )}
+                                </div>
                                 {funGamesEnabled && (
                                     <div className="mt-4 grid grid-cols-2 gap-2">
                                         {FUN_GAMES.map(game => (

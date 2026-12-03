@@ -15,6 +15,7 @@ import type { Quest } from '../types/database';
 import { computeTodayProgress } from '../lib/todayProgress';
 import { useMountOnFirstOpen } from '../hooks/useMountOnFirstOpen';
 import { ProfileAvatar } from '../features/avatar/ProfileAvatar';
+import { useDailyGameTime, useTrackGameTime } from '../hooks/useDailyGameTime';
 
 // 怪獸塔、世界島、商店、3D 群島都是第一次打開時才下載（見 useMountOnFirstOpen）
 const MonsterTowerV4 = lazy(() =>
@@ -70,6 +71,15 @@ export const ChildDashboard: React.FC<ChildDashboardProps> = ({ userId, onGoHome
     const [isRoomOpen, setIsRoomOpen] = useState(false);
     const [isIslandOpen, setIsIslandOpen] = useState(false);
     const towerMounted = useMountOnFirstOpen(isTowerOpen);
+    // 怪獸塔和獎勵遊戲共用每天的遊戲時間：打開的時候計時，用完就關掉
+    const gameTime = useDailyGameTime(userId);
+    useTrackGameTime(gameTime, isTowerOpen);
+    const [gameTimeNotice, setGameTimeNotice] = useState(false);
+    if (isTowerOpen && gameTime.exhausted) {
+        setIsTowerOpen(false);
+        setGameTimeNotice(true);
+    }
+    const openTower = () => (gameTime.exhausted ? setGameTimeNotice(true) : setIsTowerOpen(true));
     const shopMounted = useMountOnFirstOpen(shopMode !== null);
     const islandMounted = useMountOnFirstOpen(isIslandOpen);
     const [showAllTodo, setShowAllTodo] = useState(false);
@@ -191,7 +201,7 @@ export const ChildDashboard: React.FC<ChildDashboardProps> = ({ userId, onGoHome
         <section aria-label="遊戲入口" className="clay-card p-4 rounded-card">
             <div className={`grid gap-2 ${funGamesEnabled ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-4'}`}>
                 <EntryTile image="island" label="群島" onClick={() => setIsIslandOpen(true)} />
-                <EntryTile image="tower" label="怪獸塔" onClick={() => setIsTowerOpen(true)} />
+                <EntryTile image="tower" label="怪獸塔" sub={gameTime.exhausted ? '明天再來' : undefined} locked={gameTime.exhausted} onClick={openTower} />
                 <EntryTile image="bank" label="銀行" onClick={() => setShopMode('bank')} />
                 <EntryTile image="shop" label="商店街" onClick={() => setShopMode('monster')} />
                 {funGamesEnabled && (
@@ -365,6 +375,21 @@ export const ChildDashboard: React.FC<ChildDashboardProps> = ({ userId, onGoHome
                             <RoomFullScreen isOpen onClose={() => setIsRoomOpen(false)} profile={user} />
                         </Suspense>
                     )}
+
+                    <RPGDialog
+                        isOpen={gameTimeNotice}
+                        onClose={() => setGameTimeNotice(false)}
+                        title="🌙 今天的遊戲時間用完了"
+                        footer={
+                            <div className="flex justify-end">
+                                <RPGButton onClick={() => setGameTimeNotice(false)}>好，明天再玩</RPGButton>
+                            </div>
+                        }
+                    >
+                        <p className="font-body text-ink">
+                            爸媽設定每天最多玩 {gameTime.limitMinutes} 分鐘（遊戲和怪獸塔一起算）。明天再來爬塔吧！學習書桌和英文練習還是可以用喔。
+                        </p>
+                    </RPGDialog>
 
                     {towerMounted && (
                         <Suspense fallback={null}>

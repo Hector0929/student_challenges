@@ -56,6 +56,7 @@ export const SCHEMA_FILES = [
     'add_avatar_config',
     'add_room_config',
     'add_cosmetics_shop',
+    'add_daily_game_limit',
 ];
 
 export interface LocalSupabase {
