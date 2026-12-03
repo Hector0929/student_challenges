@@ -26,8 +26,6 @@ dist-ssr
 # Environment variables
 .env
 
-# Raw 3D model source packs (selected models are in public/models/)
-3Dmodles/
 .claude/
 
 # 產圖原始檔（去背前），不部署

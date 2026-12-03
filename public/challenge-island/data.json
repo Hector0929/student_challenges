@@ -68,8 +68,7 @@
       "challenges": [
         { "id": "othello", "name": "黑白棋", "icon": "♟", "desc": "挑戰電腦，翻轉棋盤！", "tags": ["策略", "棋類"], "launch": "app" },
         { "id": "memory_matrix", "name": "記憶矩陣", "icon": "🧠", "desc": "記住亮起的格子，再一格格點回來。", "tags": ["記憶", "專注"], "launch": "/games/memory_matrix.html" },
-        { "id": "game2048", "name": "2048 Cyber", "icon": "🔢", "desc": "合併相同數字，湊出 2048。", "tags": ["數字", "策略"], "launch": "/games/2048_cyber.html" },
-        { "id": "tetris", "name": "俄羅斯方塊", "icon": "🧱", "desc": "旋轉方塊、填滿橫列。", "tags": ["空間", "反應"], "launch": "/games/Tetris.html" }
+        { "id": "game2048", "name": "2048 Cyber", "icon": "🔢", "desc": "合併相同數字，湊出 2048。", "tags": ["數字", "策略"], "launch": "/games/2048_cyber.html" }
       ]
     },
     {
@@ -80,7 +79,6 @@
         { "id": "snake", "name": "Neon Snake", "icon": "🐍", "desc": "經典貪食蛇。", "tags": ["反應", "休閒"], "launch": "/games/snake_game.html" },
         { "id": "bubble", "name": "Bubble Shooter", "icon": "🫧", "desc": "瞄準、三顆同色就消除。", "tags": ["瞄準", "休閒"], "launch": "/games/bubble_shooter.html" },
         { "id": "breaker", "name": "Neon Breaker", "icon": "🏓", "desc": "霓虹打磚塊。", "tags": ["反應", "休閒"], "launch": "/games/neon_breaker.html" },
-        { "id": "shaft", "name": "Neon Shaft", "icon": "⬇️", "desc": "一路往下跳，別碰到尖刺。", "tags": ["反應", "休閒"], "launch": "/games/ns_shaft.html" },
         { "id": "parkour", "name": "方塊衝刺", "icon": "🏃", "desc": "六大主題的方塊跑酷。", "tags": ["跑酷", "休閒"], "launch": "/games/parkour_game_v2.html" },
         { "id": "survivor", "name": "怪獸生存戰", "icon": "👾", "desc": "在怪獸潮中撐到最後。", "tags": ["動作", "休閒"], "launch": "/games/monster_survivor.html" }
       ]

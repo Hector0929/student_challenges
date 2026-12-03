@@ -26,10 +26,8 @@ export const WishQuestDialog: React.FC<WishQuestDialogProps> = ({ isOpen, onClos
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        console.log('📝 handleSubmit triggered!', formData);
 
         try {
-            console.log('🚀 Sending quest mutation...');
 
             // Critical Fix: Use session.user.id (Parent Auth ID) to satisfy RLS
             // Logic: The "Quest" is technically created by the Account Owner (Parent)
@@ -54,7 +52,6 @@ export const WishQuestDialog: React.FC<WishQuestDialogProps> = ({ isOpen, onClos
                     childIds: [userId],
                 });
             }
-            console.log('✅ Quest created successfully');
             alert('✅ 任務已送出審核！\n\n請等待爸爸媽媽核准。');
             handleCloseDialog();
         } catch (error) {
@@ -82,7 +79,6 @@ export const WishQuestDialog: React.FC<WishQuestDialogProps> = ({ isOpen, onClos
                         <RPGButton
                             type="button"
                             onClick={() => {
-                                console.log('🖱️ Button clicked, attempting to submit form...');
                                 const form = document.getElementById('create-quest-form') as HTMLFormElement;
                                 if (form) {
                                     form.requestSubmit();

@@ -535,36 +535,6 @@ export const useRollDice = () => {
     });
 };
 
-// Add dice (called when completing quests)
-export const useAddDice = () => {
-    const queryClient = useQueryClient();
-
-    return useMutation({
-        mutationFn: async ({ userId, amount }: { userId: string; amount: number }) => {
-            const { data: current } = await supabase
-                .from('tower_progress')
-                .select('dice_count')
-                .eq('user_id', userId)
-                .single();
-
-            const newCount = (current?.dice_count || 0) + amount;
-
-            const { data, error } = await supabase
-                .from('tower_progress')
-                .update({ dice_count: newCount })
-                .eq('user_id', userId)
-                .select()
-                .single();
-
-            if (error) throw error;
-            return data as TowerProgress;
-        },
-        onSuccess: (_, { userId }) => {
-            queryClient.invalidateQueries({ queryKey: ['tower-progress', userId] });
-        },
-    });
-};
-
 // Claim lottery reward (coins, dice, or monster)
 export const useLotteryReward = () => {
     const queryClient = useQueryClient();
@@ -583,7 +553,6 @@ export const useLotteryReward = () => {
             monsterId?: string;
             prizeName: string;
         }) => {
-            console.log('🎰 Claiming lottery reward:', { userId, prizeType, prizeValue, monsterId });
 
             if (prizeType === 'coins' && prizeValue) {
                 // Add stars via star_transactions (type must be 'earn')
@@ -633,8 +602,7 @@ export const useLotteryReward = () => {
 
             return { success: true, prizeType, prizeValue, monsterId, prizeName };
         },
-        onSuccess: (result, { userId }) => {
-            console.log('🎰 Lottery reward claimed, refreshing queries...', result);
+        onSuccess: (_result, { userId }) => {
             // Invalidate and refetch to ensure immediate UI update
             queryClient.invalidateQueries({ queryKey: ['tower-progress', userId] });
             queryClient.invalidateQueries({ queryKey: ['star_balance', userId] });
@@ -651,7 +619,6 @@ export const useResetTower = () => {
 
     return useMutation({
         mutationFn: async ({ userId }: { userId: string }) => {
-            console.log('🏰 Resetting tower for user:', userId);
 
             // Use RPC function with SECURITY DEFINER to bypass RLS
             const { data, error } = await supabase.rpc('reset_tower_progress', {
@@ -663,7 +630,6 @@ export const useResetTower = () => {
                 throw error;
             }
 
-            console.log('✅ Tower reset success:', data);
             return data as TowerProgress;
         },
         onSuccess: (_, { userId }) => {

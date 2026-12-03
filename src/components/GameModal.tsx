@@ -370,7 +370,6 @@ export const GameModal: React.FC<GameModalProps> = ({
                     if (budgetRef.current?.exhausted) {
                         setPhase('limit');
                     } else if (savedRemaining !== null && savedRemaining > 0) {
-                        console.log(`[GameModal] Resuming saved session: ${savedRemaining}s remaining`);
                         setTimeRemaining(savedRemaining);
                         setPhase('playing');
                     } else {
@@ -382,7 +381,6 @@ export const GameModal: React.FC<GameModalProps> = ({
         } else {
             // Save session if user exits mid-game (so they can resume later)
             if (mode !== 'practice' && (phaseRef.current === 'playing' || phaseRef.current === 'paused') && timeRemainingRef.current > 0) {
-                console.log(`[GameModal] Saving session: ${timeRemainingRef.current}s remaining`);
                 saveGameSession(gameId, timeRemainingRef.current);
             }
             document.body.style.overflow = 'unset';
@@ -391,7 +389,6 @@ export const GameModal: React.FC<GameModalProps> = ({
             setPhase('confirm');
             resetGuards();
             if (timerRef.current) {
-                console.log('[GameModal] Closing modal, clearing timer');
                 clearInterval(timerRef.current);
                 timerRef.current = null;
             }
@@ -400,7 +397,6 @@ export const GameModal: React.FC<GameModalProps> = ({
             document.body.style.overflow = 'unset';
             delete document.body.dataset.gameModalOpen;
             if (timerRef.current) {
-                console.log('[GameModal] Unmounting, clearing timer');
                 clearInterval(timerRef.current);
             }
         };
@@ -465,10 +461,8 @@ export const GameModal: React.FC<GameModalProps> = ({
 
     // 3. Timer Logic (Wall-clock)
     useEffect(() => {
-        console.log('[GameModal] Timer Effect running. Phase:', phase);
         if (phase === 'playing') {
             endTimeRef.current = Date.now() + Math.max(0, timeRemaining) * 1000;
-            console.log('[GameModal] Timer started. Ends at:', new Date(endTimeRef.current).toLocaleTimeString());
             let lastTick = Date.now();
 
             timerRef.current = setInterval(() => {
@@ -496,7 +490,6 @@ export const GameModal: React.FC<GameModalProps> = ({
                 lastTick = now;
 
                 if (secondsRemaining <= 0) {
-                    console.log('[GameModal] Time up!');
                     clearGameSession(gameId); // Session expired naturally, clear it
                     setPhase('timeup');
                     if (timerRef.current) {
@@ -509,7 +502,6 @@ export const GameModal: React.FC<GameModalProps> = ({
 
         return () => {
             if (timerRef.current) {
-                console.log('[GameModal] Phase change/cleanup, clearing timer');
                 clearInterval(timerRef.current);
                 timerRef.current = null;
             }

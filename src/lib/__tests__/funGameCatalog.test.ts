@@ -8,12 +8,12 @@ describe('recentFunGames', () => {
     it('只看 spend，新到舊且不重複', () => {
         const r = recentFunGames(FUN_GAMES, [
             { game_id: 'snake', type: 'spend', created_at: at(1) },
-            { game_id: 'tetris', type: 'spend', created_at: at(5) },
+            { game_id: '2048_cyber', type: 'spend', created_at: at(5) },
             { game_id: 'snake', type: 'spend', created_at: at(9) },
             { game_id: 'parkour', type: 'earn', created_at: at(20) },
             { game_id: 'akila_math', type: 'spend', created_at: at(30) },
         ]);
-        expect(r.map((g) => g.id)).toEqual(['snake', 'tetris']);
+        expect(r.map((g) => g.id)).toEqual(['snake', '2048_cyber']);
     });
 
     it('最多回傳 max 個', () => {

@@ -97,7 +97,6 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
                             const isParentAuth = sessionStorage.getItem('parent-auth') === 'verified';
                             if (!isParentAuth) {
                                 // Session invalid (e.g. browser closed), force partial logout to Role Selection
-                                console.log('🔒 Parent session expired, requiring PIN re-entry');
                                 localStorage.removeItem('questmon-current-profile-id');
                                 setUserState(null);
                                 return;
@@ -239,7 +238,6 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     // If verified, allow.
                 }
 
-                console.log('✅ Parent login successful');
                 setUser(data);
             } else {
                 console.error('Profile not found for authenticated user');

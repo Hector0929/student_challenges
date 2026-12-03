@@ -85,7 +85,7 @@ export function applyRouteMode(baseEvents: TowerEvent[], routeMode: 'safe' | 'ri
 }
 
 // ── 怪獸戰鬥定位 ──
-// 依 MONSTER_TOWER_GEN3_MAPPING_TABLE.md 第 5 節「怪獸戰鬥定位映射」補完全部怪獸。
+// 依 docs/specs/MONSTER_TOWER_GEN3_MAPPING_TABLE.md 第 5 節「怪獸戰鬥定位映射」補完全部怪獸。
 // 映射表裡的第 6 種定位「bruiser」（目前只有 nian_beast）併入 striker，
 // 維持畫面既有的 5 色定位圖示，不增加孩子的理解負擔。
 export const ROLE_BY_MONSTER: Partial<Record<MonsterId, TeamRole>> = {

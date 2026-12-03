@@ -1,4 +1,4 @@
-// 概念題庫的型別。規格見 CONCEPT_BANK_SPEC.md 第 2、3 節。
+// 概念題庫的型別。規格見 docs/specs/CONCEPT_BANK_SPEC.md 第 2、3 節。
 
 export type ConceptSubject = 'chinese' | 'math' | 'english' | 'science' | 'social';
 export type ConceptGrade = 2 | 3 | 4 | 5 | 6;

@@ -12,10 +12,8 @@ export const useQuests = (status: 'active' | 'pending' | 'archived' = 'active', 
     return useQuery({
         queryKey: ['quests', status, familyId],
         queryFn: async () => {
-            console.log('🔍 useQuests fetching with status:', status, 'familyId:', familyId);
 
             if (!familyId) {
-                console.log('⚠️ No familyId found, returning empty quests');
                 return [];
             }
 
@@ -47,13 +45,11 @@ export const useQuests = (status: 'active' | 'pending' | 'archived' = 'active', 
                             .order('created_at', { ascending: true });
 
                         if (fallbackQuery.error) throw fallbackQuery.error;
-                        console.log('✅ useQuests fallback result:', { count: fallbackQuery.data?.length });
                         return fallbackQuery.data as Quest[];
                     }
                     throw error;
                 }
 
-                console.log('✅ useQuests result:', { count: data?.length });
                 return data as Quest[];
             } catch (e) {
                 console.error('❌ useQuests error:', e);
@@ -79,7 +75,6 @@ export const useDailyLogs = (
     return useQuery({
         queryKey: ['daily_logs', userId, date, status],
         queryFn: async () => {
-            console.log('🔍 useDailyLogs fetching...', { userId, date, status });
 
             // Use LEFT JOIN syntax (no !) to ensure records are returned
             // even if related quest or profile is missing/deleted
@@ -113,7 +108,6 @@ export const useDailyLogs = (
             const { data, error } = await query;
 
             if (error) throw error;
-            console.log('📦 useDailyLogs result:', { count: data?.length, data });
             return data as DailyLog[];
         },
         enabled: !!userId,
@@ -199,13 +193,6 @@ export const useCompleteQuest = () => {
             const today = getTodayDate();
             const targetStatus = isParentApproved ? 'verified' : 'completed';
 
-            console.log('🚀 useCompleteQuest starting:', {
-                userId: userId.substring(0, 8) + '...',
-                questId: questId.substring(0, 8) + '...',
-                isParentApproved,
-                targetStatus,
-                today
-            });
 
             // CRITICAL: Verify quest exists before attempting to insert
             const { data: questExists, error: questCheckError } = await supabase
@@ -224,7 +211,6 @@ export const useCompleteQuest = () => {
                 throw new Error('任务不存在，请刷新页面重试');
             }
 
-            console.log('✅ Quest exists:', questExists.title);
 
             // Check if already exists and is verified
             const { data: existing, error: checkError } = await supabase
@@ -239,20 +225,14 @@ export const useCompleteQuest = () => {
                 console.error('❌ Error checking existing log:', checkError);
             }
 
-            console.log('🔍 Existing check result:', {
-                found: !!existing,
-                existingStatus: existing?.status
-            });
 
             // Don't overwrite verified status
             if (existing?.status === 'verified') {
-                console.log('⚠️ Quest already verified, skipping update');
                 // Return existing data but mark that we skipped
                 return { ...existing, _skipped: true };
             }
 
             // Use upsert to avoid race condition
-            console.log('📝 Upserting with status:', targetStatus);
 
             const { data, error } = await supabase
                 .from('daily_logs')
@@ -274,20 +254,10 @@ export const useCompleteQuest = () => {
                 throw new Error(`保存失败: ${error.message}`);
             }
 
-            console.log('✅ Upsert success:', {
-                id: data?.id?.substring(0, 8) + '...',
-                status: data?.status
-            });
 
             return data;
         },
         onSuccess: async (data, variables) => {
-            console.log('🎉 Mutation onSuccess:', {
-                userId: variables.userId.substring(0, 8) + '...',
-                questId: variables.questId.substring(0, 8) + '...',
-                returnedStatus: data?.status,
-                wasSkipped: (data as { _skipped?: boolean })?._skipped
-            });
 
             // Always invalidate queries to refresh UI
             queryClient.invalidateQueries({
@@ -310,9 +280,7 @@ export const useCompleteQuest = () => {
 
                     if (diceError) {
                         console.warn('⚠️ RPC award_dice failed:', diceError);
-                    } else if (result && result.success) {
-                        console.log('🎲 Dice awarded via RPC! New count:', result.new_dice_count);
-                    } else {
+                    } else if (!result?.success) {
                         console.warn('⚠️ award_dice returned failure:', result?.message);
                     }
 
@@ -326,7 +294,6 @@ export const useCompleteQuest = () => {
                 }
             }
 
-            console.log('🔄 Cache invalidated, queries should refetch');
         },
         onError: (error) => {
             console.error('❌ Mutation onError:', error);
@@ -402,7 +369,6 @@ export const useApproveQuest = () => {
 
     return useMutation({
         mutationFn: async (logId: string) => {
-            console.log('Approving quest:', logId);
             const { data, error } = await supabase
                 .from('daily_logs')
                 .update({ status: 'verified' })
@@ -411,7 +377,6 @@ export const useApproveQuest = () => {
                 .single();
 
             if (error) throw error;
-            console.log('Quest approved successfully:', logId);
             return data;
         },
         onSuccess: () => {
@@ -431,7 +396,6 @@ export const useRejectQuest = () => {
 
     return useMutation({
         mutationFn: async (logId: string) => {
-            console.log('Rejecting quest:', logId);
             const { data, error } = await supabase
                 .from('daily_logs')
                 .update({
@@ -443,7 +407,6 @@ export const useRejectQuest = () => {
                 .single();
 
             if (error) throw error;
-            console.log('Quest rejected successfully:', logId);
             return data;
         },
         onSuccess: () => {
@@ -541,7 +504,7 @@ export const useUpdateQuestAssignments = () => {
 // ============================================
 
 // Shared balance resolver used by both the display hook and the spend mutation,
-// so both sides always agree on the same number (see DEVELOPMENT_GUIDELINES.md).
+// so both sides always agree on the same number (see docs/specs/DEVELOPMENT_GUIDELINES.md).
 // IMPORTANT: must check the `error` field from supabase.rpc() — it does not throw
 // on RPC failure, it just returns { data: null, error }. Ignoring `error` here
 // previously caused currentBalance to silently default to 0, making every
@@ -576,8 +539,8 @@ export const fetchStarBalance = async (childId: string): Promise<number> => {
         if (transactions) {
             netTransactions = transactions.reduce((sum, t) => sum + t.amount, 0);
         }
-    } catch (e) {
-        console.log('⚠️ star_transactions error', e);
+    } catch {
+        // 查不到交易紀錄就只算任務的星幣
     }
 
     return earned + netTransactions;
@@ -588,9 +551,7 @@ export const useStarBalance = (childId: string) => {
     return useQuery({
         queryKey: ['star_balance', childId],
         queryFn: async () => {
-            console.log('💰 Fetching star balance for:', childId.substring(0, 8) + '...');
             const balance = await fetchStarBalance(childId);
-            console.log('💰 Star balance resolved:', balance);
             return balance;
         },
         enabled: !!childId,
@@ -613,7 +574,6 @@ export const useSpendStars = () => {
             gameId: string;
             gameName: string;
         }) => {
-            console.log('💸 Spending stars:', { userId: userId.substring(0, 8) + '...', amount, gameId });
 
             // First verify balance is sufficient (uses the same resolver as the display balance)
             const currentBalance = await fetchStarBalance(userId);
@@ -656,7 +616,6 @@ export const useSpendStars = () => {
                 throw new Error(`記錄交易失敗: ${error.message}`);
             }
 
-            console.log('✅ Stars spent successfully:', data);
             return { transaction: data, newBalance: currentBalance - amount };
         },
         onSuccess: (_, variables) => {
@@ -734,7 +693,6 @@ export const useAdjustStars = () => {
             description: string;
             parentId: string;
         }) => {
-            console.log('👮 Parent adjusting stars:', { childId, amount });
 
             const { data, error } = await supabase
                 .from('star_transactions')

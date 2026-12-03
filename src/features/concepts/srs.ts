@@ -1,4 +1,4 @@
-// 概念熟悉度的升降級規則（CONCEPT_BANK_SPEC.md 第 6 節）。純函式，方便測試。
+// 概念熟悉度的升降級規則（docs/specs/CONCEPT_BANK_SPEC.md 第 6 節）。純函式，方便測試。
 
 export interface ConceptProgress {
     concept_id: string;

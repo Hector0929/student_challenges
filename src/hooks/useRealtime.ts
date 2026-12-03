@@ -6,7 +6,6 @@ export const useRealtimeSubscription = (userId?: string) => {
     const queryClient = useQueryClient();
 
     useEffect(() => {
-        console.log('🔌 Setting up Realtime subscriptions...');
 
         // Subscribe to changes in 'daily_logs'
         const logsChannel = supabase
@@ -18,8 +17,7 @@ export const useRealtimeSubscription = (userId?: string) => {
                     schema: 'public',
                     table: 'daily_logs',
                 },
-                (payload) => {
-                    console.log('🔔 Daily logs changed:', payload.eventType, payload);
+                () => {
                     // Invalidate ALL daily_logs queries with refetchType: 'all'
                     queryClient.invalidateQueries({
                         queryKey: ['daily_logs'],
@@ -32,9 +30,7 @@ export const useRealtimeSubscription = (userId?: string) => {
                     });
                 }
             )
-            .subscribe((status) => {
-                console.log('📡 Daily logs subscription status:', status);
-            });
+            .subscribe();
 
         // Subscribe to changes in 'quests'
         const questsChannel = supabase
@@ -46,17 +42,14 @@ export const useRealtimeSubscription = (userId?: string) => {
                     schema: 'public',
                     table: 'quests',
                 },
-                (payload) => {
-                    console.log('🔔 Quests changed:', payload.eventType, payload);
+                () => {
                     queryClient.invalidateQueries({
                         queryKey: ['quests'],
                         refetchType: 'all'
                     });
                 }
             )
-            .subscribe((status) => {
-                console.log('📡 Quests subscription status:', status);
-            });
+            .subscribe();
 
         // Subscribe to changes in 'quest_assignments'
         const assignmentsChannel = supabase
@@ -68,20 +61,16 @@ export const useRealtimeSubscription = (userId?: string) => {
                     schema: 'public',
                     table: 'quest_assignments',
                 },
-                (payload) => {
-                    console.log('🔔 Assignments changed:', payload.eventType, payload);
+                () => {
                     queryClient.invalidateQueries({
                         queryKey: ['quests'],
                         refetchType: 'all'
                     });
                 }
             )
-            .subscribe((status) => {
-                console.log('📡 Assignments subscription status:', status);
-            });
+            .subscribe();
 
         return () => {
-            console.log('🔌 Cleaning up Realtime subscriptions...');
             supabase.removeChannel(logsChannel);
             supabase.removeChannel(questsChannel);
             supabase.removeChannel(assignmentsChannel);

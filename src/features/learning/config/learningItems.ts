@@ -112,7 +112,7 @@ export const LANGUAGE_LEARNING_ITEMS: LearningItem[] = [
     },
 ];
 
-// 概念站：各科島上依年級複習概念（CONCEPT_BANK_SPEC.md），熟悉度存在 concept_progress
+// 概念站：各科島上依年級複習概念（docs/specs/CONCEPT_BANK_SPEC.md），熟悉度存在 concept_progress
 export const CONCEPT_STATION_ITEMS: LearningItem[] = [
     {
         id: 'concept_chinese',

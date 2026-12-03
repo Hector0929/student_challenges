@@ -117,6 +117,9 @@ daily-questmon/
 - Reward redemption system
 - Sound effects for quest completion
 
-## License
+## 授權
 
-MIT
+Copyright © 2025–2026 Hector Liu. All rights reserved.
+
+本專案為私有軟體，未經書面授權，不得複製、修改、散布或用於商業用途。
+專案內使用的第三方素材依各自的授權條款使用，見 [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md)。

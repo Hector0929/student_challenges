@@ -97,18 +97,6 @@ export const FUN_GAMES: FunGame[] = [
         earnsStars: true,
     },
     {
-        id: 'ns_shaft',
-        name: '小朋友下樓梯',
-        icon: '🧗',
-        description: '踩著平台往下跳，小心天花板的尖刺',
-        url: '/games/ns_shaft.html',
-        color: 'bg-purple-400 hover:bg-purple-500',
-        category: 'adventure',
-        cover: cover('ns_shaft'),
-        tags: ['100 層'],
-        earnsStars: true,
-    },
-    {
         id: 'monster_bomber',
         name: '怪獸塔爆爆冒險',
         icon: '💣',
@@ -159,7 +147,7 @@ export const FUN_GAMES: FunGame[] = [
     },
     {
         id: 'bubble_shooter',
-        name: '霓虹泡泡龍',
+        name: '怪獸魔法泡泡',
         icon: '🫧',
         description: '射出泡泡，三顆同色就會消掉',
         url: '/games/bubble_shooter.html',
@@ -180,16 +168,6 @@ export const FUN_GAMES: FunGame[] = [
         cover: cover('snake'),
     },
     // ── 動腦益智 ──
-    {
-        id: 'tetris',
-        name: '俄羅斯方塊',
-        icon: '🧱',
-        description: '轉動方塊，排滿一整行就消除',
-        url: '/games/Tetris.html',
-        color: 'bg-green-400 hover:bg-green-500',
-        category: 'puzzle',
-        cover: cover('tetris'),
-    },
     {
         id: '2048_cyber',
         name: '2048 合成',

@@ -150,7 +150,7 @@ Gen3 要加強的（新增）：
 
 ## 8. 附件
 
-- 互動原型：`gen3_board_prototype.html`（可直接用瀏覽器開，展示新棋盤立體感與互動）。
+- 互動原型 gen3_board_prototype.html 已移除（可從 git 歷史找回）。
 - 既有設計稿：`MONSTER_TOWER_GEN3_DESIGN_DRAFT.md`、`MONSTER_TOWER_GEN3_MAPPING_TABLE.md`。
 </content>
 </invoke>
