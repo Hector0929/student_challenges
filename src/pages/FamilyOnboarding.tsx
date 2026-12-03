@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { LEGAL_VERSION, LegalLinks } from '../components/LegalLinks';
 import { Home, LogIn, UserPlus, Lock, Mail, ArrowRight, User, KeyRound, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { authErrorMessage } from '../lib/authErrors';
@@ -21,6 +22,8 @@ export const FamilyOnboarding: React.FC = () => {
     const [error, setError] = useState('');
     // 畫面內的成功提示（取代原本的 alert）
     const [notice, setNotice] = useState('');
+    // 註冊時要勾選同意服務條款與隱私權政策（以家長／法定代理人身分）
+    const [agreed, setAgreed] = useState(false);
 
     const switchMode = (next: Mode) => {
         setMode(next);
@@ -34,6 +37,7 @@ export const FamilyOnboarding: React.FC = () => {
     };
 
     const handleRegister = async () => {
+        if (!agreed) throw new Error('請先閱讀並勾選同意服務條款與隱私權政策');
         const { data, error } = await supabase.auth.signUp({
             email,
             password,
@@ -42,6 +46,9 @@ export const FamilyOnboarding: React.FC = () => {
                     // 伺服器端 trigger 依這兩個欄位建立家長 profile 與家庭
                     name: parentName.trim() || '家長',
                     family_name: familyName,
+                    // 留下同意的版本與時間（對應 public/legal/ 的版本）
+                    terms_version: LEGAL_VERSION,
+                    terms_accepted_at: new Date().toISOString(),
                 },
             },
         });
@@ -189,6 +196,23 @@ export const FamilyOnboarding: React.FC = () => {
                             </div>
                         )}
 
+                        {mode === 'register' && (
+                            <label className="flex items-start gap-2 font-body text-sm text-ink cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={agreed}
+                                    onChange={(e) => setAgreed(e.target.checked)}
+                                    className="mt-1 w-4 h-4 accent-emerald-600 shrink-0"
+                                />
+                                <span>
+                                    我是孩子的家長或法定代理人，已閱讀並同意
+                                    <a href="/legal/terms.html" target="_blank" rel="noopener" className="text-sky-700 underline underline-offset-2 mx-0.5">服務條款</a>
+                                    與
+                                    <a href="/legal/privacy.html" target="_blank" rel="noopener" className="text-sky-700 underline underline-offset-2 mx-0.5">隱私權政策</a>
+                                </span>
+                            </label>
+                        )}
+
                         <button type="submit" className="clay-btn w-full py-4 font-heading text-base cursor-pointer rounded-control" disabled={loading}>
                             <div className="flex items-center justify-center gap-2">
                                 {loading ? <span>處理中...</span> : <><span>{submitLabel}</span>{mode === 'forgot' ? <KeyRound size={18} /> : <ArrowRight size={18} />}</>}
@@ -208,6 +232,7 @@ export const FamilyOnboarding: React.FC = () => {
                             </button>
                         )}
                     </div>
+                    <LegalLinks className="mt-4" />
                 </div>
             </div>
         </div>

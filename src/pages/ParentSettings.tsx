@@ -19,6 +19,7 @@ import { SentenceSettingsDialog } from '../components/SentenceSettingsDialog';
 import { ResetGameProgress } from '../components/ResetGameProgress';
 import { ParentMonsterShopManager } from '../components/ParentMonsterShopManager';
 import { SettingsSection } from '../components/SettingsSection';
+import { LegalLinks } from '../components/LegalLinks';
 import { useOpenSections } from '../hooks/useOpenSections';
 import { useMonsterShopDrafts } from '../hooks/useMonsterShopDrafts';
 import { setUnsavedGuard, UNSAVED_LEAVE_MESSAGE } from '../lib/unsavedChanges';
@@ -1025,6 +1026,7 @@ export const ParentSettings: React.FC = () => {
                 <ResetGameProgress kids={children} />
                 </SettingsSection>
             </div>
+            <LegalLinks className="mt-4" />
 
             {/* Adjustment Dialog */}
             <ClayDialog
