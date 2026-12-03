@@ -248,7 +248,7 @@ window.addEventListener('message', (e) => {
 4. Vitest 有 6 個在這次修改前就失敗的測試（useWorldState、ChildWorldBankPanel、ChildWorldShopStreet、learningFilters ×2、LearningHub），不是遊戲改版造成的。跑 vitest 時排除 `.claude/**` 與 `tests/**`，並把輸出寫到檔案（用 pipe 容易卡住）。
 5. 本機 Playwright 用系統 Chrome：`executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'`；臨時腳本放在專案根目錄才找得到 `playwright` 套件（跑完刪掉）。`playwright.config.ts` 的 baseURL 是 `http://localhost:5173`，會自動 `npm run dev`。
 6. Vite dev 下 `/challenge-island/` 這種資料夾路徑會被 SPA 吃掉，要寫完整的 `.../index.html`。
-7. `public/challenge-island/` 是舊的獨立版群島，未追蹤、未使用，等使用者決定是否刪除，**不要 commit 它**。
+7. `public/challenge-island/` 是舊的獨立版群島，已於 2026-12 刪除（需要時可從 git 紀錄找回）。
 
 ---
 

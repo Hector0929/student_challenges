@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700&display=swap');
+/* 字型（Fredoka、Nunito 等）放在 public/vendor/fonts/，由 index.html 載入；中文字用系統字型 */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

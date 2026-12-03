@@ -12,7 +12,8 @@
     "test": "vitest",
     "e2e:db:start": "npx --yes supabase@latest start --workdir tests/e2e-db -x studio,imgproxy,mailpit,inbucket,edge-runtime,logflare,vector,realtime,storage-api,postgres-meta,supavisor",
     "e2e:db:stop": "npx --yes supabase@latest stop --workdir tests/e2e-db",
-    "test:e2e": "playwright test -c playwright.e2e.config.ts"
+    "test:e2e": "playwright test -c playwright.e2e.config.ts",
+    "vendor": "node scripts/vendor-assets.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.90.1",
@@ -24,6 +25,12 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
+    "@fontsource/dotgothic16": "^5.3.1",
+    "@fontsource/fredoka": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/nunito": "^5.3.0",
+    "@fontsource/orbitron": "^5.3.0",
+    "@fontsource/press-start-2p": "^5.3.0",
     "@playwright/test": "^1.58.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -42,6 +49,7 @@
     "jimp": "^1.6.1",
     "jsdom": "^27.4.0",
     "postcss": "^8.5.6",
+    "sortablejs": "^1.15.0",
     "tailwindcss": "^3.4.17",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",

@@ -7,29 +7,28 @@
 | 套件 | 授權 |
 | --- | --- |
 | React、React DOM | MIT |
-| three.js（挑戰群島、怪獸塔 3D 畫面；部分小遊戲經 jsDelivr 載入） | MIT |
+| three.js（挑戰群島、怪獸塔 3D 畫面） | MIT |
 | @supabase/supabase-js | MIT |
 | @tanstack/react-query | MIT |
 | lucide-react（圖示） | ISC |
 
 開發用工具（Vite、Vitest、Playwright、ESLint、Tailwind CSS 等）不會打包進網站。
 
-## 小遊戲從 CDN 載入的程式庫
+## 小遊戲用的程式庫（放在 public/vendor/，由 `npm run vendor` 產生）
 
-| 程式庫 | 來源 | 授權 |
-| --- | --- | --- |
-| Tailwind CSS Play CDN | cdn.tailwindcss.com | MIT |
-| SortableJS 1.15 | cdnjs.cloudflare.com | MIT |
-| three.js 0.183 | cdn.jsdelivr.net | MIT |
+| 程式庫 | 授權 |
+| --- | --- |
+| Tailwind CSS（事先編譯好的 CSS，取代 Tailwind CDN） | MIT |
+| SortableJS 1.15 | MIT |
 
-## 字型（Google Fonts）
+## 字型（public/vendor/fonts/，來源為 Fontsource）
 
-Fredoka、Noto Sans TC、Orbitron、Press Start 2P、DotGothic16、JetBrains Mono：皆為 SIL Open Font License 1.1。
+Fredoka、Nunito、Orbitron、Press Start 2P、DotGothic16、JetBrains Mono：皆為 SIL Open Font License 1.1。中文字使用裝置內建的系統字型，不另外下載。
 
 ## 美術與圖示
 
 - 怪獸、角色、封面等圖片：專案自行製作（含 AI 輔助產生）。使用 AI 工具產生的圖片，請確認該工具當時的服務條款允許商業使用。
-- 網頁小圖示（PWA 圖示）：Iconify 提供的 Lucide 圖示（ISC）。
+- 網頁小圖示（PWA 圖示，public/icons/app-icon.svg）：Lucide 的 gamepad-2 圖示（ISC）。
 - 2048 合成：玩法參考開源遊戲 2048（Gabriele Cirulli，MIT），程式與美術為本專案自行製作。
 
 ## 已移除
