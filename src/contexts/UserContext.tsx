@@ -3,15 +3,22 @@ import type { Profile } from '../types/database';
 import { supabase } from '../lib/supabase';
 import type { Session } from '@supabase/supabase-js';
 import { UserContext } from './UserContextDefinition';
+import { fetchParentPinStatus, lockParentMode, pinFailureMessage, setParentPin, verifyParentPin } from '../lib/pin';
 
 /** 這個分頁目前選的小孩；分頁關掉就消失，所以重新打開網站會回到使用者清單 */
 const CHILD_TAB_KEY = 'questmon-child-tab';
+/** 這個分頁輸入過家長 PIN；分頁關掉就消失，重新打開要再輸入（伺服器那邊也要還在解鎖期限內） */
+const PARENT_TAB_KEY = 'parent-auth';
+/** 家長模式開著時，多久跟伺服器確認一次（順便延長解鎖） */
+const PARENT_HEARTBEAT_MS = 5 * 60 * 1000;
 
 export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [session, setSession] = useState<Session | null>(null);
     const [user, setUserState] = useState<Profile | null>(null);
     const [familyName, setFamilyName] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
+    /** 家長還沒設定 PIN（新家庭）：進家長模式後先強制設定 */
+    const [parentNeedsPinSetup, setParentNeedsPinSetup] = useState(false);
 
     // 1. Initialize Supabase Auth Listener
     useEffect(() => {
@@ -94,13 +101,16 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
                         // Security Check: If restoring a Parent profile, require active session auth
                         if (data.role === 'parent') {
-                            const isParentAuth = sessionStorage.getItem('parent-auth') === 'verified';
-                            if (!isParentAuth) {
+                            const tabVerified = sessionStorage.getItem(PARENT_TAB_KEY) === 'verified';
+                            const status = tabVerified ? await fetchParentPinStatus().catch(() => null) : null;
+                            if (!status?.unlocked) {
+                                sessionStorage.removeItem(PARENT_TAB_KEY);
                                 // Session invalid (e.g. browser closed), force partial logout to Role Selection
                                 localStorage.removeItem('questmon-current-profile-id');
                                 setUserState(null);
                                 return;
                             }
+                            setParentNeedsPinSetup(!status.has_pin);
                         }
 
                         setUserState(data);
@@ -195,64 +205,48 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
     };
 
+    /**
+     * 進家長模式。
+     * - 有輸入 PIN：交給伺服器驗證（輸錯 5 次鎖 15 分鐘），對了這台裝置就解鎖。
+     * - 沒輸入 PIN：只有「這個分頁剛輸入過、伺服器也還在解鎖期限內」或「還沒設定 PIN」才放行。
+     * 失敗會丟出中文訊息，讓畫面顯示。
+     */
     const loginAsParent = async (pin?: string) => {
         if (!session) return;
 
-        const cleanPin = pin ? pin.trim() : undefined;
-        // console.log(`🔐 Attempting parent login. PIN provided: ${!!cleanPin}`);
-
-        try {
-            const { data, error } = await supabase
-                .from('profiles')
-                .select('*')
-                .eq('id', session.user.id) // Get the profile matching the Auth User
-                .maybeSingle();
-
-            if (error) throw error;
-            if (data) {
-                // Logic:
-                // 1. If PIN provided, check against DB.
-                // 2. If PIN NOT provided, check if session is already verified.
-
-                const sessionVerified = sessionStorage.getItem('parent-auth') === 'verified';
-                const dbPin = data.pin_code ? data.pin_code.trim() : null;
-
-                if (cleanPin !== undefined) {
-                    // PIN provided (trying to login with PIN)
-                    // If DB has no PIN (null or 0000?), allow? User request A says default 0000.
-                    // If dbPin is '0000', allow specific check? No, just match string.
-
-                    if (dbPin && dbPin !== cleanPin) {
-                        // console.error(`❌ PIN Mismatch.`);
-                        throw new Error('PIN 碼錯誤');
-                    }
-                    // Verification success -> Mark session
-                    sessionStorage.setItem('parent-auth', 'verified');
-                } else {
-                    // PIN not provided (trying to bypass or switch back)
-                    if (!sessionVerified && dbPin) {
-                        // Not verified and DB has PIN -> Reject
-                        // Note: If DB has NO PIN, we might allow? Secure default is Reject.
-                        throw new Error('請輸入 PIN 碼');
-                    }
-                    // If verified, allow.
-                }
-
-                setUser(data);
-            } else {
-                console.error('Profile not found for authenticated user');
-                throw new Error('找不到家長檔案，請重新註冊');
-            }
-        } catch (error) {
-            console.error('家長登入失敗:', error);
-            // Alert is handled by UI caller if needed, or we just throw
-            // But usually contexts verify silent or loud. 
-            // We throw so RoleSelection can show error
-            throw error;
+        if (pin !== undefined) {
+            const result = await verifyParentPin(pin);
+            if (!result.ok) throw new Error(pinFailureMessage(result));
         }
+        const status = await fetchParentPinStatus();
+        const tabVerified = pin !== undefined || sessionStorage.getItem(PARENT_TAB_KEY) === 'verified';
+        if (!status.unlocked || (status.has_pin && !tabVerified)) {
+            throw new Error(status.locked_until ? pinFailureMessage({ ok: false, locked_until: status.locked_until }) : '請輸入 PIN 碼');
+        }
+
+        const { data, error } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', session.user.id)
+            .maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error('找不到家長檔案，請重新註冊');
+
+        sessionStorage.setItem(PARENT_TAB_KEY, 'verified');
+        setParentNeedsPinSetup(!status.has_pin);
+        setUser(data);
+    };
+
+    /** 設定或更改家長 PIN（伺服器會檢查目前已解鎖） */
+    const changeParentPin = async (pin: string) => {
+        await setParentPin(pin);
+        sessionStorage.setItem(PARENT_TAB_KEY, 'verified');
+        setParentNeedsPinSetup(false);
     };
 
     const logout = async () => {
+        await lockParentMode().catch(() => undefined);
+        sessionStorage.removeItem(PARENT_TAB_KEY);
         await supabase.auth.signOut();
         setUserState(null);
         setSession(null);
@@ -264,9 +258,38 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const lockParent = () => {
-        sessionStorage.removeItem('parent-auth');
+        sessionStorage.removeItem(PARENT_TAB_KEY);
         setUser(null);
+        lockParentMode().catch((err) => console.error('鎖定家長模式失敗:', err));
     };
+
+    // 家長模式開著時定期跟伺服器確認：延長解鎖；已經失效（逾時、在別處被鎖）就回到選角色畫面
+    const isParent = user?.role === 'parent';
+    useEffect(() => {
+        if (!isParent) return;
+        let cancelled = false;
+        const check = async () => {
+            try {
+                const status = await fetchParentPinStatus(true);
+                if (!cancelled && !status.unlocked) {
+                    sessionStorage.removeItem(PARENT_TAB_KEY);
+                    setUser(null);
+                }
+            } catch {
+                /* 網路暫時不通就下次再確認 */
+            }
+        };
+        const timer = window.setInterval(check, PARENT_HEARTBEAT_MS);
+        const onVisible = () => {
+            if (document.visibilityState === 'visible') check();
+        };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            cancelled = true;
+            window.clearInterval(timer);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
+    }, [isParent]);
 
     return (
         <UserContext.Provider value={{
@@ -278,6 +301,8 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
             registerUser,
             loginAsChild,
             loginAsParent,
+            parentNeedsPinSetup,
+            changeParentPin,
             logout,
             exitProfile,
             lockParent

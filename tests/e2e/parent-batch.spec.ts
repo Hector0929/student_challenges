@@ -2,13 +2,13 @@
  * 家長模式：批次審核任務、設定頁收合區塊與「改完一起存」（本機測試資料庫）。
  */
 import { expect, test, type Page } from '@playwright/test';
-import { createFamily, type TestFamily } from './family';
+import { createFamily, setParentPin, type TestFamily } from './family';
 
 /** 測試用的家長 PIN，只存在這個測試家庭裡 */
 const TEST_PIN = '4826';
 
 async function enterParentMode(page: Page, family: TestFamily) {
-    await family.admin.from('profiles').update({ pin_code: TEST_PIN }).eq('id', family.parentId);
+    await setParentPin(family, TEST_PIN);
     await page.goto('/');
     await page.locator('#email').fill(family.email);
     await page.locator('#password').fill(family.password);

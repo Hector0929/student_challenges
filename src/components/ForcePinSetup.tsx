@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { useUser } from '../contexts/UserContext';
 
-/** 家長還在用預設 PIN（0000）或沒有 PIN 時，進家長模式前先強制設定新的 4 位數 PIN（判斷見 lib/pin.ts） */
+/** 家長還沒有 PIN（新家庭，或之前用預設 0000）時，進家長模式前先強制設定新的 4 位數 PIN；PIN 只以雜湊存在伺服器上 */
 export const ForcePinSetup: React.FC = () => {
-    const { user, setUser, lockParent } = useUser();
+    const { changeParentPin, lockParent } = useUser();
     const [pin, setPin] = useState('');
     const [confirm, setConfirm] = useState('');
     const [error, setError] = useState('');
@@ -19,12 +18,9 @@ export const ForcePinSetup: React.FC = () => {
         if (pin.length !== 4) return setError('PIN 要是 4 位數字。');
         if (pin === '0000') return setError('請不要用 0000，換一組孩子猜不到的數字。');
         if (pin !== confirm) return setError('兩次輸入的 PIN 不一樣。');
-        if (!user) return;
         setSaving(true);
         try {
-            const { data, error } = await supabase.from('profiles').update({ pin_code: pin }).eq('id', user.id).select().single();
-            if (error) throw error;
-            if (data) setUser(data);
+            await changeParentPin(pin);
         } catch (err) {
             console.error('Failed to set PIN:', err);
             setError('儲存失敗，請再試一次。');

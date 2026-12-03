@@ -58,6 +58,8 @@ export const SCHEMA_FILES = [
     'add_cosmetics_shop',
     'add_daily_game_limit',
     'secure_family_isolation',
+    'secure_parent_pin',
+    'add_account_self_service',
 ];
 
 export interface LocalSupabase {

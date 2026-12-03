@@ -52,3 +52,13 @@ export async function createFamily(children: { name: string; stars: number }[]):
 export async function setFamilySettings(f: TestFamily, values: Record<string, unknown>) {
     must(await f.admin.from('family_settings').upsert({ family_id: f.familyId, ...values }, { onConflict: 'family_id' }));
 }
+
+/** 設定家長 PIN：和網頁一樣登入後呼叫 set_parent_pin（雜湊只存在伺服器上） */
+export async function setParentPin(f: TestFamily, pin: string) {
+    const env = localSupabase();
+    const c = createClient(env.url, env.anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const signed = await c.auth.signInWithPassword({ email: f.email, password: f.password });
+    if (signed.error) throw signed.error;
+    must(await c.rpc('set_parent_pin', { p_new_pin: pin }));
+    await c.auth.signOut({ scope: 'local' });
+}

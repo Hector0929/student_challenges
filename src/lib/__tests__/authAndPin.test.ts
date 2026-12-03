@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { authErrorMessage } from '../authErrors';
-import { needsPinSetup } from '../pin';
+import { isValidNewPin, pinFailureMessage } from '../pin';
 import { formatStars } from '../formatStars';
 
 describe('authErrorMessage', () => {
@@ -18,13 +18,22 @@ describe('authErrorMessage', () => {
     });
 });
 
-describe('needsPinSetup', () => {
-    it('沒有 PIN 或預設 0000 時需要設定', () => {
-        expect(needsPinSetup(null)).toBe(true);
-        expect(needsPinSetup(undefined)).toBe(true);
-        expect(needsPinSetup('')).toBe(true);
-        expect(needsPinSetup(' 0000 ')).toBe(true);
-        expect(needsPinSetup('1234')).toBe(false);
+describe('isValidNewPin', () => {
+    it('只接受 4 位數字，而且不能是 0000', () => {
+        expect(isValidNewPin('4826')).toBe(true);
+        expect(isValidNewPin(' 4826 ')).toBe(true);
+        expect(isValidNewPin('0000')).toBe(false);
+        expect(isValidNewPin('123')).toBe(false);
+        expect(isValidNewPin('12a4')).toBe(false);
+        expect(isValidNewPin('')).toBe(false);
+    });
+});
+
+describe('pinFailureMessage', () => {
+    it('告訴家長還能試幾次，或鎖到幾點', () => {
+        expect(pinFailureMessage({ ok: false, attempts_left: 3 })).toBe('PIN 碼錯誤，還可以再試 3 次。');
+        expect(pinFailureMessage({ ok: false, locked_until: '2026-12-03T06:15:00Z' })).toContain('14:15');
+        expect(pinFailureMessage({ ok: false })).toBe('PIN 碼錯誤，請再試一次');
     });
 });
 

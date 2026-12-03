@@ -11,7 +11,6 @@ export const mockParent: Profile = {
     role: 'parent',
     name: '測試家長',
     family_id: 'family-abc',
-    pin_code: '1234',
     created_at: new Date().toISOString(),
 };
 

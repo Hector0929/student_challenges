@@ -5,7 +5,6 @@ import { supabase } from '../lib/supabase';
 import type { Profile } from '../types/database';
 import { useUser } from '../contexts/UserContext';
 import { feedText, useFamilyWordFeed } from '../features/englishHarbour/useWordProgress';
-import { needsPinSetup } from '../lib/pin';
 import { isQuestVisibleToChild, useDailyLogs, useQuests, useStarBalance } from '../hooks/useQuests';
 import { computeTodayProgress } from '../lib/todayProgress';
 import { formatStars } from '../lib/formatStars';
@@ -27,7 +26,7 @@ const ISLAND_COLORS: Array<[string, string]> = [
 ];
 
 export const RoleSelection: React.FC<RoleSelectionProps> = ({ onChildSelected, onParentAuthenticated }) => {
-    const { loginAsParent, familyName, session } = useUser();
+    const { loginAsParent, familyName } = useUser();
     const [showParentDialog, setShowParentDialog] = useState(false);
     const [parentPassword, setParentPassword] = useState('');
     const [error, setError] = useState('');
@@ -47,35 +46,21 @@ export const RoleSelection: React.FC<RoleSelectionProps> = ({ onChildSelected, o
         },
     });
 
+    // 這個分頁剛輸入過 PIN、或還沒設定 PIN（新家庭，進去後會先設定）：直接進家長模式；否則請家長輸入 PIN
     const handleParentClick = async () => {
-        const isParentAuth = sessionStorage.getItem('parent-auth') === 'verified';
-        if (isParentAuth) {
-            onParentAuthenticated();
-            return;
-        }
-        // 還在用預設 PIN（或沒有 PIN）：不必輸入，直接進家長模式，會先跳出「設定新 PIN」
         try {
-            if (session?.user?.id) {
-                const { data } = await supabase.from('profiles').select('pin_code').eq('id', session.user.id).maybeSingle();
-                const pin = (data?.pin_code as string | null | undefined) ?? null;
-                if (needsPinSetup(pin)) {
-                    await loginAsParent(pin?.trim() ?? '');
-                    sessionStorage.setItem('parent-auth', 'verified');
-                    onParentAuthenticated();
-                    return;
-                }
-            }
-        } catch (err) {
-            console.error('檢查家長 PIN 失敗:', err);
+            await loginAsParent();
+            onParentAuthenticated();
+        } catch {
+            setError('');
+            setShowParentDialog(true);
         }
-        setShowParentDialog(true);
     };
 
     const handleParentLogin = async (e: React.FormEvent) => {
         e.preventDefault();
         try {
             await loginAsParent(parentPassword);
-            sessionStorage.setItem('parent-auth', 'verified');
             setShowParentDialog(false);
             onParentAuthenticated();
         } catch (err) {

@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Save, Lock, Coins, ChevronsDownUp, ChevronsUpDown, Plus, Minus, X, MessageCircle, ArrowRightLeft, Gamepad2, BookOpen, Wrench, LogOut, Trash2 } from 'lucide-react';
+import { Save, Lock, Coins, ChevronsDownUp, ChevronsUpDown, Plus, Minus, X, MessageCircle, ArrowRightLeft, Gamepad2, BookOpen, Wrench, LogOut, Trash2, ShieldCheck } from 'lucide-react';
 import { ToggleSwitch } from '../components/ToggleSwitch';
 import { useUser } from '../contexts/UserContext';
 import { supabase } from '../lib/supabase';
 import { clearDeviceData } from '../lib/clearDeviceData';
+import { isValidNewPin } from '../lib/pin';
 import type { Profile } from '../types/database';
 import { useAdjustStars, useStarBalance } from '../hooks/useQuests';
 import { useFamilySettings, useUpdateFamilySettings, DEFAULT_FAMILY_SETTINGS } from '../hooks/useFamilySettings';
@@ -20,6 +21,7 @@ import { ResetGameProgress } from '../components/ResetGameProgress';
 import { ParentMonsterShopManager } from '../components/ParentMonsterShopManager';
 import { SettingsSection } from '../components/SettingsSection';
 import { LegalLinks } from '../components/LegalLinks';
+import { AccountDataPanel } from '../components/AccountDataPanel';
 import { useOpenSections } from '../hooks/useOpenSections';
 import { useMonsterShopDrafts } from '../hooks/useMonsterShopDrafts';
 import { setUnsavedGuard, UNSAVED_LEAVE_MESSAGE } from '../lib/unsavedChanges';
@@ -33,7 +35,7 @@ const DEFAULT_COSMETICS_WEEKLY_LIMIT = 100;
 /** 打開「每天遊戲時間上限」時預設的分鐘數 */
 const DEFAULT_DAILY_GAME_MINUTES = 20;
 
-const SECTION_IDS = ['account', 'message', 'stars', 'bank', 'games', 'monsterShop', 'cosmetics', 'troubleshoot'] as const;
+const SECTION_IDS = ['account', 'message', 'stars', 'bank', 'games', 'monsterShop', 'cosmetics', 'troubleshoot', 'privacy'] as const;
 
 type FamilySettingsData = ReturnType<typeof useFamilySettings>['data'];
 type BankSettingsData = ReturnType<typeof useFamilyBankSettings>['data'];
@@ -141,7 +143,7 @@ const ChildStarRow = ({ child, onAdjust }: { child: Profile; onAdjust: (child: P
 };
 
 export const ParentSettings: React.FC = () => {
-    const { user, setUser, logout } = useUser();
+    const { user, setUser, logout, changeParentPin } = useUser();
     // 疑難排解：清除這台裝置的資料前，先在畫面上確認一次
     const [confirmClear, setConfirmClear] = useState(false);
     const [familyName, setFamilyName] = useState('');
@@ -150,7 +152,8 @@ export const ParentSettings: React.FC = () => {
     const sections = useOpenSections('parent-settings-open-sections-v1', SECTION_IDS);
     const monsterShop = useMonsterShopDrafts(user?.family_id ?? undefined);
     const [userName, setUserName] = useState(user?.name ?? '');
-    const [pin, setPin] = useState(user?.pin_code ?? '');
+    /** 新的 PIN；留空表示不改（PIN 只以雜湊存在伺服器上，這裡讀不到舊的） */
+    const [pin, setPin] = useState('');
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState({ text: '', type: '' });
 
@@ -219,8 +222,6 @@ export const ParentSettings: React.FC = () => {
                 setSavedFamilyName(family.name);
             }
 
-            // Get current PIN and Name (from user profile)
-            if (user.pin_code) setPin(user.pin_code);
             if (user.name) setUserName(user.name);
         };
 
@@ -262,7 +263,7 @@ export const ParentSettings: React.FC = () => {
     const savedFamily = familyFormFrom(familySettings);
     const savedBank = bankFormFrom(familyBankSettings);
     const dirty = {
-        account: userName !== (user?.name ?? '') || (savedFamilyName !== null && familyName !== savedFamilyName) || pin !== (user?.pin_code ?? ''),
+        account: userName !== (user?.name ?? '') || (savedFamilyName !== null && familyName !== savedFamilyName) || pin !== '',
         message:
             parentMessageEnabled !== savedFamily.parentMessageEnabled ||
             parentMessage !== savedFamily.parentMessage ||
@@ -306,18 +307,25 @@ export const ParentSettings: React.FC = () => {
         return () => window.removeEventListener('beforeunload', warn);
     }, [isDirty]);
 
+    // 家庭帳號已在伺服器上刪除：清掉這台裝置的登入狀態，回到首頁
+    const handleFamilyDeleted = async () => {
+        window.alert('家庭帳號和所有資料已經刪除。謝謝你們使用每日怪獸挑戰！');
+        await logout().catch(() => supabase.auth.signOut({ scope: 'local' }));
+        window.location.replace('/');
+    };
+
     const handleDiscard = () => {
         applyFamilyForm(savedFamily);
         applyBankForm(savedBank);
         setUserName(user?.name ?? '');
-        setPin(user?.pin_code ?? '');
+        setPin('');
         if (savedFamilyName !== null) setFamilyName(savedFamilyName);
         monsterShop.reset();
         setMessage({ text: '', type: '' });
     };
 
     // 收起來時顯示的摘要
-    const accountSummary = `${userName || '未設定暱稱'} · ${familyName || '未命名家庭'} · PIN ${/^\d{4}$/.test(pin) ? '已設定' : '未設定'}`;
+    const accountSummary = `${userName || '未設定暱稱'} · ${familyName || '未命名家庭'} · PIN ${pin ? '待更改' : '已設定'}`;
     const messageSummary = `父母叮囑：${parentMessageEnabled ? '開' : '關'} · ${exchangeRateEnabled ? `1 星 = ${starToTwdRate} 元` : '匯率：關'}`;
     const starsSummary = children ? `${children.length} 個孩子` : '';
     const bankSummary = `活存 ${percent(demandDailyRate)}/天 · 定存 ${percent(timeDepositDailyRate)}/天 · 至少 ${minTimeDepositDays} 天`;
@@ -391,7 +399,7 @@ export const ParentSettings: React.FC = () => {
             ? '請填寫家長暱稱。'
             : !familyName.trim()
               ? '請填寫家庭名稱。'
-              : !/^\d{4}$/.test(trimmedPin) || trimmedPin === '0000'
+              : trimmedPin !== '' && !isValidNewPin(trimmedPin)
                 ? 'PIN 碼要是 4 位數字，而且不能是 0000。'
                 : null;
         if (problem) {
@@ -421,13 +429,16 @@ export const ParentSettings: React.FC = () => {
                 setSavedFamilyName(familyName.trim());
             }
 
-            // Update Profile (PIN and Name)
+            // 新 PIN 交給伺服器存成雜湊
+            if (trimmedPin) {
+                await changeParentPin(trimmedPin);
+                setPin('');
+            }
+
+            // Update Profile (Name)
             const { data: updatedUser, error: profileError } = await supabase
                 .from('profiles')
-                .update({
-                    pin_code: pin.trim(),
-                    name: userName.trim()
-                })
+                .update({ name: userName.trim() })
                 .eq('id', user!.id)
                 .select()
                 .single();
@@ -569,11 +580,13 @@ export const ParentSettings: React.FC = () => {
                                 />
                             </div>
                             <div>
-                                <label className="block font-heading text-sm text-ink mb-1" htmlFor="settings-pin">PIN 碼</label>
-                                <p className="text-xs text-gray-500 mb-2">4 位數字，登入家長模式時使用。請設定孩子猜不到的數字，不能使用 0000。</p>
+                                <label className="block font-heading text-sm text-ink mb-1" htmlFor="settings-pin">更改 PIN 碼</label>
+                                <p className="text-xs text-gray-500 mb-2">不改就留空。新的 PIN 要是 4 位數字，請設定孩子猜不到的數字，不能使用 0000。</p>
                                 <input
                                     id="settings-pin"
-                                    type="tel"
+                                    type="password"
+                                    inputMode="numeric"
+                                    autoComplete="new-password"
                                     maxLength={4}
                                     value={pin}
                                     onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
@@ -1024,6 +1037,16 @@ export const ParentSettings: React.FC = () => {
                     </div>
                 </div>
                 <ResetGameProgress kids={children} />
+                </SettingsSection>
+                <SettingsSection
+                    id="privacy"
+                    icon={<ShieldCheck size={20} />}
+                    title="資料與帳號"
+                    summary="下載我家的資料、刪除整個家庭帳號"
+                    open={sections.isOpen('privacy')}
+                    onToggle={() => sections.toggle('privacy')}
+                >
+                    <AccountDataPanel familyName={savedFamilyName ?? familyName} onDeleted={handleFamilyDeleted} />
                 </SettingsSection>
             </div>
             <LegalLinks className="mt-4" />

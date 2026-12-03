@@ -10,7 +10,6 @@ import { useRealtimeSubscription } from './hooks/useRealtime';
 import { LogOut, ArrowLeft, Lock, LayoutDashboard, Briefcase, Users, Settings, BookOpen } from 'lucide-react';
 import type { Profile } from './types/database';
 import { ForcePinSetup } from './components/ForcePinSetup';
-import { needsPinSetup } from './lib/pin';
 import { ResetPassword } from './pages/ResetPassword';
 import { supabase } from './lib/supabase';
 import { ProfileAvatar } from './features/avatar/ProfileAvatar';
@@ -40,7 +39,7 @@ const queryClient = new QueryClient({
 });
 
 function AppContent() {
-  const { session, user, loginAsChild, loginAsParent, logout, exitProfile, lockParent, loading } = useUser();
+  const { session, user, loginAsChild, parentNeedsPinSetup, logout, exitProfile, lockParent, loading } = useUser();
 
   // Enable global realtime updates
   useRealtimeSubscription(user?.id);
@@ -79,10 +78,8 @@ function AppContent() {
     await loginAsChild(child.id);
   };
 
-  // Handler for parent authentication
-  const handleParentAuth = async () => {
-    await loginAsParent();
-  };
+  // 家長模式：RoleSelection 已經透過 loginAsParent 驗證 PIN 並切換身分，這裡不用再做什麼
+  const handleParentAuth = () => undefined;
 
   // Setup automatic refresh at midnight (Taiwan time)
   useEffect(() => {
@@ -250,7 +247,7 @@ function AppContent() {
             </div>
           </div>
 
-          {needsPinSetup(user.pin_code) && <ForcePinSetup />}
+          {parentNeedsPinSetup && <ForcePinSetup />}
 
           <Suspense fallback={<PageLoading />}>
           {view === 'dashboard' ? (

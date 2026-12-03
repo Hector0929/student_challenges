@@ -11,6 +11,10 @@ export interface UserContextType {
     registerUser: (userData: Omit<Profile, 'id' | 'created_at' | 'family_id'>) => Promise<void>;
     loginAsChild: (childId: string) => Promise<void>;
     loginAsParent: (pin?: string) => Promise<void>;
+    /** 家長還沒設定 PIN：進家長模式後先強制設定 */
+    parentNeedsPinSetup: boolean;
+    /** 設定或更改家長 PIN（存在伺服器上，只存雜湊） */
+    changeParentPin: (pin: string) => Promise<void>;
     logout: () => Promise<void>;
     exitProfile: () => void;
     lockParent: () => void;

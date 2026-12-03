@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ParentSettings } from './ParentSettings';
 
 const useUserMock = vi.fn();
+const changeParentPinMock = vi.fn();
 const useFamilySettingsMock = vi.fn();
 const useUpdateFamilySettingsMock = vi.fn();
 const useFamilyBankSettingsMock = vi.fn();
@@ -110,9 +111,9 @@ describe('ParentSettings', () => {
                 id: 'parent-1',
                 family_id: 'family-1',
                 name: '家長',
-                pin_code: '1234',
             },
             setUser: vi.fn(),
+            changeParentPin: changeParentPinMock,
         });
 
         useFamilySettingsMock.mockReturnValue({
@@ -172,9 +173,9 @@ describe('ParentSettings', () => {
             chain.then = (resolve: (v: unknown) => unknown) => resolve({ data: [{ id: 'family-1' }], error: null });
             vi.mocked(supabase.from).mockImplementation(() => chain as never);
         };
-        /** 等 PIN 載入後直接送出表單（跳過瀏覽器的必填檢查） */
+        /** 等暱稱和家庭名稱載入後直接送出表單（跳過瀏覽器的必填檢查） */
         const save = async () => {
-            await screen.findByDisplayValue('1234');
+            await waitFor(() => expect(screen.getAllByDisplayValue('家長')).toHaveLength(2));
             fireEvent.submit(screen.getByRole('button', { name: /儲存設定/ }).closest('form')!);
         };
         const switchNamed = (name: string) => screen.getByRole('switch', { name: new RegExp(name) });
@@ -195,6 +196,24 @@ describe('ParentSettings', () => {
             await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
             expect(mutateAsync.mock.calls[0][0]).not.toHaveProperty('cosmetics_shop_enabled');
             expect(mutateAsync.mock.calls[0][0]).not.toHaveProperty('cosmetics_weekly_limit');
+        });
+
+        it('PIN 留空就不改；填了新的 PIN 交給伺服器，不會寫進 profiles', async () => {
+            allowSave();
+            const mutateAsync = vi.fn();
+            useUpdateFamilySettingsMock.mockReturnValue({ mutateAsync });
+            renderOpen();
+            await save();
+            await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+            expect(changeParentPinMock).not.toHaveBeenCalled();
+
+            await waitFor(() => expect(screen.getByRole('button', { name: /儲存設定/ })).not.toBeDisabled());
+            fireEvent.change(screen.getByLabelText('更改 PIN 碼'), { target: { value: '4826' } });
+            await save();
+            await waitFor(() => expect(changeParentPinMock).toHaveBeenCalledWith('4826'));
+            const updates = vi.mocked(supabase.from).mock.results.flatMap((r) => vi.mocked((r.value as { update: (v: unknown) => unknown }).update).mock.calls.map((c) => c[0]));
+            for (const u of updates) expect(u).not.toHaveProperty('pin_code');
+            await waitFor(() => expect(screen.getByLabelText('更改 PIN 碼')).toHaveValue(''));
         });
 
         it('打開每週上限會存數字，關掉商店會存 false', async () => {
@@ -294,23 +313,25 @@ describe('ParentSettings', () => {
             render(<ParentSettings />);
             expect(screen.getByText(/2 項未儲存/)).toBeInTheDocument();
             expect(screen.getByText('有未儲存的變更')).toBeInTheDocument();
-            await screen.findByText(/PIN 已設定/);
+            await waitFor(() => expect(screen.getByText(/PIN 已設定/)).toBeInTheDocument());
             fireEvent.click(screen.getByRole('button', { name: /儲存設定/ }));
             await waitFor(() => expect(monsterShopMock.save).toHaveBeenCalledTimes(1));
         });
 
         it('PIN 不對時會自動打開「帳號與家庭」並提示', async () => {
             render(<ParentSettings />);
-            await screen.findByText(/PIN 已設定/);
+            await waitFor(() => expect(screen.getByText(/PIN 已設定/)).toBeInTheDocument());
             fireEvent.click(header('帳號與家庭'));
-            fireEvent.change(screen.getByLabelText('PIN 碼'), { target: { value: '0000' } });
+            fireEvent.change(screen.getByLabelText('更改 PIN 碼'), { target: { value: '0000' } });
             fireEvent.click(header('帳號與家庭'));
-            expect(screen.queryByLabelText('PIN 碼')).not.toBeInTheDocument();
+            expect(screen.queryByLabelText('更改 PIN 碼')).not.toBeInTheDocument();
 
             fireEvent.click(screen.getByRole('button', { name: /儲存設定/ }));
             expect(await screen.findByText(/不能是 0000/)).toBeInTheDocument();
-            expect(screen.getByLabelText('PIN 碼')).toBeInTheDocument();
+            expect(screen.getByLabelText('更改 PIN 碼')).toBeInTheDocument();
             expect(monsterShopMock.save).not.toHaveBeenCalled();
+            expect(changeParentPinMock).not.toHaveBeenCalled();
         });
+
     });
 });
