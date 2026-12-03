@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase, getTodayDate } from '../lib/supabase';
+import { earnStars as earnStarsOnServer, spendStars as spendStarsOnServer } from '../lib/stars';
 import type { Quest, DailyLog, DailyProgress } from '../types/database';
 import { useUser } from '../contexts/UserContext';
 
@@ -575,48 +576,9 @@ export const useSpendStars = () => {
             gameName: string;
         }) => {
 
-            // First verify balance is sufficient (uses the same resolver as the display balance)
-            const currentBalance = await fetchStarBalance(userId);
-
-            if (currentBalance < amount) {
-                throw new Error(`星幣不足！需要 ${amount} 顆，目前只有 ${currentBalance} 顆`);
-            }
-
-            // 🛑 Race Condition Protection: Check for recent transactions (last 5s)
-            // This prevents "Double Spending" from rapid double-clicks or network retries.
-            // Keep window short (5s) so users can re-pay after exiting a session.
-            const { data: recentTx } = await supabase
-                .from('star_transactions')
-                .select('id, created_at')
-                .eq('user_id', userId)
-                .eq('game_id', gameId)
-                .gt('created_at', new Date(Date.now() - 5 * 1000).toISOString())
-                .limit(1);
-
-            if (recentTx && recentTx.length > 0) {
-                console.warn('⚠️ Duplicate transaction detected (idempotency check)');
-                throw new Error('您剛剛已經支付過這個遊戲了，請勿重複點擊！');
-            }
-
-            // Record the transaction
-            const { data, error } = await supabase
-                .from('star_transactions')
-                .insert({
-                    user_id: userId,
-                    amount: -amount,  // Negative for spending
-                    type: 'spend',
-                    description: `玩遊戲: ${gameName}`,
-                    game_id: gameId
-                })
-                .select()
-                .single();
-
-            if (error) {
-                console.error('❌ Failed to record transaction:', error);
-                throw new Error(`記錄交易失敗: ${error.message}`);
-            }
-
-            return { transaction: data, newBalance: currentBalance - amount };
+            // 伺服器一次完成：檢查餘額、5 秒內不重複付同一個遊戲、扣款
+            const result = await spendStarsOnServer(userId, amount, gameId, `玩遊戲: ${gameName}`);
+            return { newBalance: result.balance };
         },
         onSuccess: (_, variables) => {
             // Invalidate star balance queries
@@ -654,21 +616,8 @@ export const useEarnStars = () => {
             if (amount <= 0) {
                 throw new Error('結算星幣必須大於 0');
             }
-
-            const { data, error } = await supabase
-                .from('star_transactions')
-                .insert({
-                    user_id: userId,
-                    amount,
-                    type: 'earn',
-                    description,
-                    game_id: gameId,
-                })
-                .select()
-                .single();
-
-            if (error) throw error;
-            return data;
+            // 伺服器檢查金額與每日上限，回傳實際發出的星幣
+            return earnStarsOnServer(userId, amount, gameId, description);
         },
         onSuccess: (_, variables) => {
             queryClient.invalidateQueries({ queryKey: ['star_balance', variables.userId] });

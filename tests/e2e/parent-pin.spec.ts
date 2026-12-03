@@ -115,7 +115,7 @@ test('沒解鎖（孩子的裝置）：做不了家長的事，但孩子自己�
     // 孩子自己的事：完成任務、取消完成、玩遊戲得星幣、許願
     expect((await tablet.from('daily_logs').update({ status: 'pending' }).eq('id', log.id).select('id')).data).toHaveLength(1);
     expect((await tablet.from('daily_logs').update({ status: 'completed' }).eq('id', log.id).select('id')).data).toHaveLength(1);
-    expect((await tablet.from('star_transactions').insert({ user_id: kid, amount: 3, type: 'earn', description: '練習' })).error).toBeNull();
+    expect((await tablet.rpc('earn_stars', { p_user_id: kid, p_amount: 3, p_game_id: 'practice', p_description: '練習' })).error).toBeNull();
     const wish = await tablet.from('quests').insert({ title: '想去公園', reward_points: 10, created_by: kid, status: 'pending' }).select('id').single();
     expect(wish.error).toBeNull();
     expect((await tablet.from('quest_assignments').insert({ quest_id: wish.data!.id, child_id: kid })).error).toBeNull();

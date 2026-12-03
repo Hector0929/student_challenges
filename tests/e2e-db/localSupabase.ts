@@ -60,6 +60,7 @@ export const SCHEMA_FILES = [
     'secure_family_isolation',
     'secure_parent_pin',
     'add_account_self_service',
+    'secure_star_economy',
 ];
 
 export interface LocalSupabase {

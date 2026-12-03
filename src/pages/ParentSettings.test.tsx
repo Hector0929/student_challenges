@@ -251,6 +251,36 @@ describe('ParentSettings', () => {
             expect(mutateAsync.mock.calls[1][0]).toMatchObject({ daily_game_minutes: null });
         });
 
+        it('每天遊戲星幣上限：預設 300、改數字會存、關掉存 null（不限制）', async () => {
+            useFamilySettingsMock.mockReturnValue({ data: { daily_star_earn_cap: 300 } });
+            allowSave();
+            const mutateAsync = vi.fn();
+            useUpdateFamilySettingsMock.mockReturnValue({ mutateAsync });
+            renderOpen();
+            await waitFor(() => expect(screen.getByLabelText('每天從遊戲得到的星幣上限')).toHaveValue(300));
+            fireEvent.change(screen.getByLabelText('每天從遊戲得到的星幣上限'), { target: { value: '150' } });
+            await save();
+            await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+            expect(mutateAsync.mock.calls[0][0]).toMatchObject({ daily_star_earn_cap: 150 });
+
+            fireEvent.click(switchNamed('每天從遊戲得到的星幣上限'));
+            expect(screen.queryByLabelText('每天從遊戲得到的星幣上限')).not.toBeInTheDocument();
+            await save();
+            await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(2));
+            expect(mutateAsync.mock.calls[1][0]).toMatchObject({ daily_star_earn_cap: null });
+        });
+
+        it('還沒跑星幣的 SQL、也沒改預設：不送 daily_star_earn_cap', async () => {
+            allowSave();
+            const mutateAsync = vi.fn();
+            useUpdateFamilySettingsMock.mockReturnValue({ mutateAsync });
+            renderOpen();
+            expect(screen.getByLabelText('每天從遊戲得到的星幣上限')).toHaveValue(300);
+            await save();
+            await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+            expect(mutateAsync.mock.calls[0][0]).not.toHaveProperty('daily_star_earn_cap');
+        });
+
         it('還沒跑遊戲時間的 SQL、也沒打開：不送 daily_game_minutes', async () => {
             allowSave();
             const mutateAsync = vi.fn();

@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
+import { earnStars } from '../lib/stars';
 import type { TowerProgress, TowerEvent } from '../types/database';
 
 // Fetch user's tower progress via RPC (bypasses RLS)
@@ -497,13 +498,11 @@ export const useRollDice = () => {
             }
 
             if (bonusStarsAwarded > 0) {
-                const { error: bonusError } = await supabase.from('star_transactions').insert({
-                    user_id: userId,
-                    amount: bonusStarsAwarded,
-                    type: 'earn',
-                    description: `🏰 怪獸塔隊伍加成：擊破怪物額外獲得 ${bonusStarsAwarded} 星幣`,
-                });
-                if (bonusError) console.error('Team bonus star award failed:', bonusError);
+                try {
+                    await earnStars(userId, bonusStarsAwarded, 'tower_team_bonus', `🏰 怪獸塔隊伍加成：擊破怪物額外獲得 ${bonusStarsAwarded} 星幣`);
+                } catch (bonusError) {
+                    console.error('Team bonus star award failed:', bonusError);
+                }
             }
 
             return {
@@ -555,17 +554,8 @@ export const useLotteryReward = () => {
         }) => {
 
             if (prizeType === 'coins' && prizeValue) {
-                // Add stars via star_transactions (type must be 'earn')
-                const { error } = await supabase
-                    .from('star_transactions')
-                    .insert({
-                        user_id: userId,
-                        amount: prizeValue,
-                        type: 'earn',
-                        description: `🎰 抽獎獲得 ${prizeValue} 星幣`,
-                    });
-
-                if (error) throw error;
+                // 星幣由伺服器發（每次最多 100、每天有上限）
+                await earnStars(userId, prizeValue, 'tower_lottery', `🎰 抽獎獲得 ${prizeValue} 星幣`);
             } else if (prizeType === 'dice' && prizeValue) {
                 // Add dice via RPC
                 const { error } = await supabase.rpc('award_dice', {
@@ -646,28 +636,14 @@ export const usePurchaseDice = () => {
 
     return useMutation({
         mutationFn: async ({ userId, diceAmount }: { userId: string; diceAmount: number }) => {
-            // New logic: 5 coins for 2 dice
-            const cost = Math.ceil(diceAmount / 2) * 5;
-
-            // 1. Deduct stars
-            const { error: txError } = await supabase
-                .from('star_transactions')
-                .insert({
-                    user_id: userId,
-                    amount: -cost,
-                    type: 'spend',
-                    description: `購買 ${diceAmount} 顆骰子`,
-                });
-
-            if (txError) throw txError;
-
-            // 2. Award dice
-            const { error } = await supabase.rpc('award_dice', {
+            // 伺服器一次完成：檢查星幣、扣款（5 星幣換 2 顆）、加骰子
+            const { data, error } = await supabase.rpc('purchase_dice', {
                 p_user_id: userId,
                 p_dice_amount: diceAmount
             });
 
             if (error) throw error;
+            if (data?.success === false) throw new Error(data.message || '購買失敗');
 
             return { success: true };
         },

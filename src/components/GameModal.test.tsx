@@ -118,3 +118,40 @@ describe('GameModal 每天的遊戲時間上限', () => {
         expect(screen.getByRole('button', { name: /開始練習/ })).toBeInTheDocument();
     });
 });
+
+describe('GameModal 遊戲裡發的星幣', () => {
+    const startPlaying = async (onEarnStars: ReturnType<typeof vi.fn>) => {
+        render(<GameModal {...baseProps} mode="play" gameId="neon_slicer" onEarnStars={onEarnStars} />);
+        fireEvent.click(screen.getByRole('button', { name: /開始遊戲/ }));
+        const iframe = await waitFor(() => {
+            const el = document.querySelector('iframe');
+            if (!el) throw new Error('iframe not ready');
+            return el;
+        });
+        return (data: Record<string, unknown>) =>
+            window.dispatchEvent(new MessageEvent('message', { data, origin: window.location.origin, source: iframe.contentWindow }));
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        localStorage.clear();
+    });
+
+    it('沒有 txId 的遊戲每打中一下 +1 都要算；有 txId 的同一筆只算一次', async () => {
+        const onEarnStars = vi.fn(async () => ({ awarded: 1, requested: 1 }));
+        const send = await startPlaying(onEarnStars);
+        send({ type: 'QUESTMON_EARN_STARS', amount: 1 });
+        send({ type: 'QUESTMON_EARN_STARS', amount: 1 });
+        send({ type: 'QUESTMON_EARN_STARS', amount: 3, txId: 'boss-1' });
+        send({ type: 'QUESTMON_EARN_STARS', amount: 3, txId: 'boss-1' });
+        await waitFor(() => expect(onEarnStars).toHaveBeenCalledTimes(3));
+        expect(screen.queryByText(/已經到上限/)).not.toBeInTheDocument();
+    });
+
+    it('伺服器說今天到上限了：顯示提示', async () => {
+        const onEarnStars = vi.fn(async () => ({ awarded: 0, requested: 5 }));
+        const send = await startPlaying(onEarnStars);
+        send({ type: 'QUESTMON_EARN_STARS', amount: 5 });
+        expect(await screen.findByText('今天從遊戲得到的星幣已經到上限囉，明天再來！')).toBeInTheDocument();
+    });
+});

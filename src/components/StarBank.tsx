@@ -1,9 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { useUser } from '../contexts/UserContext';
 import { useFamilyBankSettings, DEFAULT_FAMILY_BANK_SETTINGS } from '../hooks/useFamilyShopSettings';
 import { useWorldBanking } from '../hooks/useWorldBanking';
-import { supabase } from '../lib/supabase';
 import { ChildWorldBankPanel } from './ChildWorldBankPanel';
 
 interface StarBankProps {
@@ -14,7 +12,6 @@ interface StarBankProps {
 /** 星幣銀行：活存、定存與利息（從原本的世界商店街獨立出來） */
 export const StarBank: React.FC<StarBankProps> = ({ userId, starBalance }) => {
     const { user } = useUser();
-    const queryClient = useQueryClient();
     const { data: familyBankSettings } = useFamilyBankSettings(user?.family_id);
 
     const [message, setMessage] = useState<string>('');
@@ -29,27 +26,6 @@ export const StarBank: React.FC<StarBankProps> = ({ userId, starBalance }) => {
         [familyBankSettings],
     );
 
-    const adjustStars = async (amount: number, description: string): Promise<boolean> => {
-        try {
-            const { error } = await supabase.from('star_transactions').insert({
-                user_id: userId,
-                amount,
-                type: amount >= 0 ? 'earn' : 'spend',
-                description,
-                game_id: 'star-bank',
-            });
-            if (error) throw error;
-            await Promise.all([
-                queryClient.invalidateQueries({ queryKey: ['star_balance', userId] }),
-                queryClient.invalidateQueries({ queryKey: ['star_transactions'] }),
-            ]);
-            return true;
-        } catch (err) {
-            console.error('Failed to adjust stars', err);
-            return false;
-        }
-    };
-
     const {
         bankNowMs,
         demandDepositAccount,
@@ -61,13 +37,7 @@ export const StarBank: React.FC<StarBankProps> = ({ userId, starBalance }) => {
         claimTimeDeposit,
         cancelTimeDeposit,
         isLoading: isBankLoading,
-    } = useWorldBanking({
-        userId,
-        starBalance,
-        onAdjustStars: adjustStars,
-        bankSettings,
-        timeMode: 'realtime',
-    });
+    } = useWorldBanking({ userId });
 
     const setFlashMessage = (text: string) => {
         setMessage(text);

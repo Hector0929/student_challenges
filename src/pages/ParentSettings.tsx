@@ -34,6 +34,8 @@ import { ProfileAvatar } from '../features/avatar/ProfileAvatar';
 const DEFAULT_COSMETICS_WEEKLY_LIMIT = 100;
 /** 打開「每天遊戲時間上限」時預設的分鐘數 */
 const DEFAULT_DAILY_GAME_MINUTES = 20;
+/** 和伺服器 star_earn_left_today() 的預設值一致 */
+const DEFAULT_DAILY_STAR_CAP = 300;
 
 const SECTION_IDS = ['account', 'message', 'stars', 'bank', 'games', 'monsterShop', 'cosmetics', 'troubleshoot', 'privacy'] as const;
 
@@ -44,6 +46,7 @@ type BankSettingsData = ReturnType<typeof useFamilyBankSettings>['data'];
 const familyFormFrom = (fs: FamilySettingsData) => {
     const minutes = fs?.daily_game_minutes;
     const limit = fs?.cosmetics_weekly_limit;
+    const starCap = fs?.daily_star_earn_cap;
     return {
         parentMessageEnabled: fs?.parent_message_enabled ?? false,
         parentMessage: fs?.parent_message ?? DEFAULT_FAMILY_SETTINGS.parent_message,
@@ -55,6 +58,9 @@ const familyFormFrom = (fs: FamilySettingsData) => {
         cosmeticsShopEnabled: fs?.cosmetics_shop_enabled ?? true,
         gameLimitOn: typeof minutes === 'number' && minutes > 0,
         gameLimitMinutes: typeof minutes === 'number' && minutes > 0 ? minutes : DEFAULT_DAILY_GAME_MINUTES,
+        // 沒有設定（undefined）就是伺服器的預設上限；null 是家長關掉上限
+        starCapOn: starCap !== null,
+        starCap: typeof starCap === 'number' ? starCap : DEFAULT_DAILY_STAR_CAP,
         cosmeticsLimitOn: typeof limit === 'number' && limit > 0,
         cosmeticsLimit: typeof limit === 'number' && limit > 0 ? limit : DEFAULT_COSMETICS_WEEKLY_LIMIT,
     };
@@ -186,6 +192,8 @@ export const ParentSettings: React.FC = () => {
     // 每天遊戲時間上限（獎勵遊戲＋怪獸塔）
     const [gameLimitOn, setGameLimitOn] = useState(false);
     const [gameLimitMinutes, setGameLimitMinutes] = useState<number | string>(DEFAULT_DAILY_GAME_MINUTES);
+    const [starCapOn, setStarCapOn] = useState(true);
+    const [starCap, setStarCap] = useState<number | string>(DEFAULT_DAILY_STAR_CAP);
     // 裝扮小舖
     const [cosmeticsShopEnabled, setCosmeticsShopEnabled] = useState(true);
     const [cosmeticsLimitOn, setCosmeticsLimitOn] = useState(false);
@@ -239,6 +247,8 @@ export const ParentSettings: React.FC = () => {
         setCosmeticsShopEnabled(f.cosmeticsShopEnabled);
         setGameLimitOn(f.gameLimitOn);
         setGameLimitMinutes(f.gameLimitMinutes);
+        setStarCapOn(f.starCapOn);
+        setStarCap(f.starCap);
         setCosmeticsLimitOn(f.cosmeticsLimitOn);
         setCosmeticsLimit(f.cosmeticsLimit);
     };
@@ -279,7 +289,9 @@ export const ParentSettings: React.FC = () => {
             learningAreaEnabled !== savedFamily.learningAreaEnabled ||
             !sameList(disabledGames, savedFamily.disabledGames) ||
             gameLimitOn !== savedFamily.gameLimitOn ||
-            (gameLimitOn && !sameNumber(gameLimitMinutes, savedFamily.gameLimitMinutes)),
+            (gameLimitOn && !sameNumber(gameLimitMinutes, savedFamily.gameLimitMinutes)) ||
+            starCapOn !== savedFamily.starCapOn ||
+            (starCapOn && !sameNumber(starCap, savedFamily.starCap)),
         monsterShop: monsterShop.changeCount > 0,
         cosmetics:
             cosmeticsShopEnabled !== savedFamily.cosmeticsShopEnabled ||
@@ -329,7 +341,7 @@ export const ParentSettings: React.FC = () => {
     const messageSummary = `父母叮囑：${parentMessageEnabled ? '開' : '關'} · ${exchangeRateEnabled ? `1 星 = ${starToTwdRate} 元` : '匯率：關'}`;
     const starsSummary = children ? `${children.length} 個孩子` : '';
     const bankSummary = `活存 ${percent(demandDailyRate)}/天 · 定存 ${percent(timeDepositDailyRate)}/天 · 至少 ${minTimeDepositDays} 天`;
-    const gamesSummary = `獎勵遊戲：${funGamesEnabled ? '開' : '關'} · ${gameLimitOn ? `每天 ${gameLimitMinutes} 分鐘` : '不限時間'} · 學習書桌：${learningAreaEnabled ? '開' : '關'}`;
+    const gamesSummary = `獎勵遊戲：${funGamesEnabled ? '開' : '關'} · ${gameLimitOn ? `每天 ${gameLimitMinutes} 分鐘` : '不限時間'} · ${starCapOn ? `星幣上限 ${starCap}` : '星幣不設上限'} · 學習書桌：${learningAreaEnabled ? '開' : '關'}`;
     const monsterSummary = !user?.family_id
         ? '找不到家庭資訊'
         : monsterShop.isLoading
@@ -390,6 +402,14 @@ export const ParentSettings: React.FC = () => {
         const columnExists = familySettings != null && 'daily_game_minutes' in familySettings;
         if (!columnExists && minutes === null) return {};
         return { daily_game_minutes: minutes };
+    };
+
+    /** 每天從遊戲得到的星幣上限。資料庫還沒有這個欄位（沒跑 SQL）而且家長沒改過預設，就不送 */
+    const starCapPayload = () => {
+        const cap = starCapOn ? Math.min(5000, normalizeIntegerInput(starCap, DEFAULT_DAILY_STAR_CAP, 0)) : null;
+        const columnExists = familySettings != null && 'daily_star_earn_cap' in familySettings;
+        if (!columnExists && cap === DEFAULT_DAILY_STAR_CAP) return {};
+        return { daily_star_earn_cap: cap };
     };
 
     const handleUpdateProfile = async (e: React.FormEvent) => {
@@ -461,6 +481,7 @@ export const ParentSettings: React.FC = () => {
                     disabled_games: disabledGames,
                     ...cosmeticsSettingsPayload(),
                     ...gameLimitPayload(),
+                    ...starCapPayload(),
                 }),
                 updateFamilyBankSettingsMutation.mutateAsync({
                     demand_daily_rate: normalizeDecimalInput(demandDailyRate, DEFAULT_FAMILY_BANK_SETTINGS.demand_daily_rate, { min: 0 }),
@@ -483,6 +504,8 @@ export const ParentSettings: React.FC = () => {
                 ? '裝扮小舖的設定還不能存：請先在 Supabase SQL Editor 再執行一次 supabase/add_cosmetics_shop.sql。'
                 : raw.includes('monster_shop')
                   ? `怪獸商店的設定沒存成功：${raw}`
+                  : raw.includes('daily_star_earn_cap')
+                  ? '每天遊戲星幣上限還不能存：請先在 Supabase SQL Editor 執行 supabase/secure_star_economy.sql。'
                   : raw.includes('daily_game_minutes')
                   ? '每天遊戲時間的設定還不能存：請先在 Supabase SQL Editor 執行 supabase/add_daily_game_limit.sql。'
                   : raw || '更新失敗';
@@ -827,6 +850,30 @@ export const ParentSettings: React.FC = () => {
                                                 className="w-24 px-3 py-2 border-2 border-gray-300 rounded-lg font-heading text-center focus:border-orange-400 focus:outline-none"
                                             />
                                             分鐘
+                                        </label>
+                                    )}
+                                    <ToggleSwitch
+                                        enabled={starCapOn}
+                                        onChange={setStarCapOn}
+                                        label="⭐ 每天從遊戲得到的星幣上限"
+                                        description="獎勵遊戲、學習練習、怪獸塔的獎勵加起來算，完成任務和銀行不算；由伺服器檢查，孩子改不了"
+                                    />
+                                    {starCapOn && (
+                                        <label className="flex items-center gap-2 text-sm text-gray-700">
+                                            每天最多
+                                            <input
+                                                type="number"
+                                                inputMode="numeric"
+                                                min={0}
+                                                max={5000}
+                                                step={10}
+                                                value={starCap}
+                                                onChange={(e) => setStarCap(e.target.value)}
+                                                onBlur={() => setStarCap(Math.min(5000, normalizeIntegerInput(starCap, DEFAULT_DAILY_STAR_CAP, 0)))}
+                                                aria-label="每天從遊戲得到的星幣上限"
+                                                className="w-24 px-3 py-2 border-2 border-gray-300 rounded-lg font-heading text-center focus:border-orange-400 focus:outline-none"
+                                            />
+                                            星幣
                                         </label>
                                     )}
                                 </div>

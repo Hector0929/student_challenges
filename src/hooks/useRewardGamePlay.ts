@@ -32,8 +32,8 @@ export const useRewardGamePlay = (userId: string, game: FunGame | null) => {
         }
     }, [game, spendStarsMutation, userId]);
 
-    const earnStars = useCallback(async (amount: number, description?: string, gameId?: string): Promise<void> => {
-        await earnStarsMutation.mutateAsync({
+    const earnStars = useCallback(async (amount: number, description?: string, gameId?: string) => {
+        return earnStarsMutation.mutateAsync({
             userId,
             amount,
             gameId: gameId ?? game?.id ?? 'game_settlement',

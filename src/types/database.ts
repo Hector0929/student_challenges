@@ -23,6 +23,7 @@ export interface FamilySettings {
     cosmetics_shop_enabled?: boolean;
     cosmetics_weekly_limit?: number | null;  // null = 不限制
     daily_game_minutes?: number | null;  // 獎勵遊戲＋怪獸塔每天最多幾分鐘；null = 不限制
+    daily_star_earn_cap?: number | null; // 每天從遊戲得到的星幣上限（伺服器檢查）；null = 不限制，沒有設定時伺服器用 300
     updated_at: string;
     updated_by?: string;
 }

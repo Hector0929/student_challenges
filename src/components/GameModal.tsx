@@ -52,7 +52,8 @@ interface GameModalProps {
     mode?: 'play' | 'practice'; // New prop
     practiceRewardStars?: number;
     onPracticeComplete?: (stars: number) => Promise<void> | void;
-    onEarnStars?: (amount: number, description?: string, gameId?: string) => Promise<void> | void;
+    /** 回傳伺服器實際發出的星幣（到每日上限會比要求的少） */
+    onEarnStars?: (amount: number, description?: string, gameId?: string) => Promise<{ awarded: number; requested: number } | void> | void;
     onGoHome?: () => void;
     embeddedContent?: React.ReactNode;
     /** 每天的遊戲時間上限（只用在 play；學習的 practice 不算） */
@@ -295,6 +296,8 @@ export const GameModal: React.FC<GameModalProps> = ({
     const [showRewardFx, setShowRewardFx] = useState(false);
     const isImmersivePhase = phase === 'playing' || phase === 'paused' || phase === 'timeup';
     const handledSettlementIdsRef = useRef<Set<string>>(new Set());
+    /** 今天從遊戲得到的星幣到上限了：在遊戲畫面上方提示一下 */
+    const [capNotice, setCapNotice] = useState(false);
 
     const clearTimer = React.useCallback(() => {
         if (timerRef.current) {
@@ -438,15 +441,22 @@ export const GameModal: React.FC<GameModalProps> = ({
 
             if (!data || data.type !== 'QUESTMON_EARN_STARS') return;
 
-            const txId = data.txId ?? `${data.gameId ?? gameId}-${data.amount ?? 0}`;
-            if (handledSettlementIdsRef.current.has(txId)) return;
-            handledSettlementIdsRef.current.add(txId);
+            // 有 txId 的遊戲：同一筆只算一次。沒有 txId 的遊戲（每打中一下 +1）每則訊息都要算，
+            // 不能用「遊戲＋金額」當作重複判斷，否則第二次 +1 之後都會被吃掉
+            if (data.txId) {
+                if (handledSettlementIdsRef.current.has(data.txId)) return;
+                handledSettlementIdsRef.current.add(data.txId);
+            }
 
             const amount = Number(data.amount ?? 0);
             if (!Number.isFinite(amount) || amount <= 0) return;
 
             try {
-                await onEarnStars(amount, data.description, data.gameId ?? gameId);
+                const result = await onEarnStars(amount, data.description, data.gameId ?? gameId);
+                if (result && result.awarded < result.requested) {
+                    setCapNotice(true);
+                    window.setTimeout(() => setCapNotice(false), 4000);
+                }
                 onRefreshBalance();
             } catch (error) {
                 console.error('[GameModal] Failed to process settlement stars:', error);
@@ -851,5 +861,16 @@ export const GameModal: React.FC<GameModalProps> = ({
         </RPGDialog>
     );
 
-    return typeof document !== 'undefined' ? createPortal(modalTree, document.body) : modalTree;
+    const withNotice = (
+        <>
+            {modalTree}
+            {capNotice && (
+                <div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-[130] px-4 py-2 rounded-full bg-amber-100 border-2 border-amber-300 text-amber-900 text-sm font-heading shadow-soft">
+                    今天從遊戲得到的星幣已經到上限囉，明天再來！
+                </div>
+            )}
+        </>
+    );
+
+    return typeof document !== 'undefined' ? createPortal(withNotice, document.body) : withNotice;
 };
