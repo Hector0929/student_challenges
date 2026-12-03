@@ -68,6 +68,16 @@ img { -webkit-user-drag: none; }
 .map-head b { font: 700 20px var(--round); display: block; }
 .map-head small { color: var(--muted); font-size: 13px; line-height: 1.5; display: block; }
 .map-field { position: relative; height: 560px; margin: 0 8px 16px; }
+/* 單字收集率和巡邏 */
+.collect { display: grid; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 2px dashed rgba(0, 0, 0, 0.15); }
+.collect-row { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.collect-row .lvbar { flex: 1; position: relative; }
+.collect-row .lvbar i.met { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--good) 35%, #fff); }
+.collect-row .lvbar i.known { position: absolute; inset: 0 auto 0 0; background: var(--good); }
+.patrol-btn { width: 100%; padding: 6px 10px; font-size: 15px; }
+.medal-icons { display: inline-flex; gap: 1px; font-size: 15px; }
+.medal-icons i { font-style: normal; }
+.medal-icons i.off { filter: grayscale(1); opacity: 0.35; }
 .map-field svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .node { position: absolute; transform: translate(-50%, -50%); display: grid; justify-items: center; width: 92px; }
 .node .tile { width: 84px; height: 84px; object-fit: contain; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.18)); transition: transform 0.15s; }
@@ -397,9 +407,9 @@ for (const w of WORLDS) { const ids = WORLD_MONS[w.id]; w.enemies = ids.slice(0,
 const MAX_LEN = [6, 7, 8, 9, 12, 12];
 const NODE_POS = [[22, 88], [62, 78], [82, 60], [44, 50], [16, 32], [60, 13]];
 const STAGE_KIND = ["word", "word", "word", "sentence", "mix", "boss"];
-const KIND_LABEL = { word: "單字", sentence: "句子", mix: "綜合", boss: "魔王", train: "特訓", custom: "老師出題", elite: "精英" };
-const ENEMY_HP = { word: 100, sentence: 100, mix: 130, boss: 300, train: 100, custom: 110, elite: 140 };
-const XP_BASE = { word: 30, sentence: 35, mix: 40, boss: 90, train: 20, custom: 30, elite: 50 };
+const KIND_LABEL = { word: "單字", sentence: "句子", mix: "綜合", boss: "魔王", train: "特訓", custom: "老師出題", elite: "精英", patrol: "巡邏" };
+const ENEMY_HP = { word: 100, sentence: 100, mix: 130, boss: 300, train: 100, custom: 110, elite: 140, patrol: 120 };
+const XP_BASE = { word: 30, sentence: 35, mix: 40, boss: 90, train: 20, custom: 30, elite: 50, patrol: 30 };
 /* 每一關有三個挑戰等級，打過前一級才能挑戰下一級；地圖上的星星就是打過的等級 */
 const TIERS = [
   { name: "見習", icon: "🌱", hp: 0.8, atk: 0.8, xp: 0.7 },
@@ -430,6 +440,15 @@ const BOSS_MOVES = {
   star: { name: "雷射砲", fx: "laser" },
 };
 const BOSS_GATE = 2; // 魔王要用騎士以上打倒，才能前往下一個世界
+/* 巡邏：打倒魔王後開放，可以一直打，每場優先出拼錯的字和還沒學過的新字 */
+const PATROL_SIZE = 8;
+const PATROL_NEW_DUST = 2; // 每「新學會拼」一個字多給的星塵
+/* 單字收集率：這個世界的字會拼了幾成就拿獎章（只能拿一次） */
+const MEDALS = [
+  { pct: 50, icon: "🥉", name: "銅獎章", dust: 60, potion: 1 },
+  { pct: 80, icon: "🥈", name: "銀獎章", dust: 120, potion: 1 },
+  { pct: 100, icon: "🥇", name: "金獎章", dust: 250, potion: 2 },
+];
 const ELITE_MIN = 3; // 這個世界有幾個易錯單字時出現精英怪
 const ELITE_POS = [84, 38];
 const ENEMY_PREFIX = ["", "", "強化·"];
@@ -493,6 +512,7 @@ function loadP(p) {
     dust: Number.isFinite(p.dust) ? Math.max(0, p.dust) : 0,
     dex,
     eliteDay: obj(p.eliteDay),
+    medals: obj(p.medals), // 每個世界拿到第幾個收集獎章 { meadow: 2 }
     partner: typeof p.partner === "string" && MON[p.partner] ? p.partner : null,
     lv: Number.isFinite(p.lv) ? clamp(p.lv, 1, 30) : 1,
     xp: Number.isFinite(p.xp) ? Math.max(0, p.xp) : 0,
@@ -589,6 +609,31 @@ function eliteWords(wi) {
   const w = WORLDS[wi];
   if (!w) return [];
   return w.topics.flatMap((t) => TOPICS[t]?.words || []).filter((x) => P.wrong[x.en] > 0);
+}
+/* 這個世界的全部單字（三個主題，不限長度）：收集率和巡邏都用這份 */
+const worldWords = (wi) => (WORLDS[wi]?.topics || []).flatMap((t) => TOPICS[t]?.words || []);
+function collectOf(wi) {
+  const all = worldWords(wi);
+  const known = all.filter((x) => P.known[x.en]).length;
+  const met = all.filter((x) => metOf(x.en)).length;
+  return { total: all.length, known, met, pct: all.length ? Math.floor((known / all.length) * 100) : 0 };
+}
+const medalsOf = (wi) => Math.min(MEDALS.length, Number(P.medals[WORLDS[wi]?.id]) || 0);
+/* 收集率到了就發獎章；回傳這次新拿到的獎章 [{ wi, m }] */
+function claimMedals() {
+  const got = [];
+  WORLDS.forEach((w, wi) => {
+    const { pct } = collectOf(wi);
+    let have = medalsOf(wi);
+    while (have < MEDALS.length && pct >= MEDALS[have].pct) { got.push({ wi, m: MEDALS[have] }); have++; }
+    P.medals[w.id] = have;
+  });
+  return got;
+}
+/* 地圖上的小獎章（沒拿到的變淡） */
+function medalIcons(wi) {
+  const have = medalsOf(wi);
+  return `<span class="medal-icons" aria-label="收集獎章 ${have} / ${MEDALS.length}">${MEDALS.map((m, k) => `<i class="${k < have ? "" : "off"}" title="會拼 ${m.pct}%：${m.name}">${m.icon}</i>`).join("")}</span>`;
 }
 const monFilter = (m, extra = "") => [m.hue ? `hue-rotate(${m.hue}deg)` : "", m.evoNoArt ? "drop-shadow(0 0 6px #ffcf3d)" : "", extra || "drop-shadow(0 6px 4px rgba(0,0,0,.25))"].filter(Boolean).join(" ");
 /* 怪獸圖：含換色、進化光環 */
@@ -767,7 +812,16 @@ function renderMap() {
     : `🔒 先打倒「${esc(WORLDS[wi - 1]?.name || "")}」的魔王才能前往`;
   shell(`
     <div class="map">
-      <div class="map-head"><b>${w.icon} ${esc(w.name)}</b><small>${open ? `主題：${esc(topicText)}<br>★ 見習 → ★★ 騎士 → ★★★ 勇者，越高級題目越難${w.custom ? "" : "；魔王要用騎士打倒才能前往下一個世界"}` : lockText}</small></div>
+      <div class="map-head"><b>${w.icon} ${esc(w.name)}</b><small>${open ? `主題：${esc(topicText)}<br>★ 見習 → ★★ 騎士 → ★★★ 勇者，越高級題目越難${w.custom ? "" : "；魔王要用騎士打倒才能前往下一個世界"}` : lockText}</small>
+        ${!w.custom && open ? (() => {
+          const c = collectOf(wi);
+          return `<div class="collect" data-collect>
+            <div class="collect-row"><span>📖 會拼</span><div class="lvbar" role="img" aria-label="會拼 ${c.known} / ${c.total} 個字"><i class="met" style="width:${(c.met / c.total) * 100}%"></i><i class="known" style="width:${(c.known / c.total) * 100}%"></i></div><span>${c.known}/${c.total}</span>${medalIcons(wi)}</div>
+            ${worldCleared(wi)
+              ? `<button class="big-btn patrol-btn" data-patrol>🧭 巡邏（還有 ${c.total - c.known} 個字沒學會）</button>`
+              : `<small>🧭 打倒這個世界的魔王後，就能來「巡邏」，把剩下的字一個一個學起來！</small>`}
+          </div>`;
+        })() : ""}</div>
       <div class="map-field">
         ${w.decor.map((d, k) => `<span class="decor" style="left:${[6, 80, 70, 8][k]}%;top:${[8, 34, 86, 62][k]}%">${d}</span>`).join("")}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pos.map(([x, y]) => `${x},${y}`).join(" ")}" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="1.6" stroke-dasharray="2 2" vector-effect="non-scaling-stroke" style="stroke-width:5px"/></svg>
@@ -792,6 +846,7 @@ function renderMap() {
       </div>
     </div>`);
   app.querySelectorAll("[data-stage]").forEach((b) => b.addEventListener("click", () => { SFX.tap(); pickTier(wi, +b.dataset.stage); }));
+  $("[data-patrol]")?.addEventListener("click", () => { SFX.tap(); pickPatrolTier(wi); });
   $("[data-elite]")?.addEventListener("click", () => {
     SFX.tap();
     const paid = P.eliteDay[w.id] === today();
@@ -823,6 +878,21 @@ function pickTier(wi, n) {
     }).join("")}</div>
     <button class="ghost-btn" data-o="close" style="width:100%">取消</button>`, {
     t1: () => startStage(wi, n, 1), t2: () => startStage(wi, n, 2), t3: () => startStage(wi, n, 3), close: () => {},
+  });
+}
+
+/* 巡邏：三個等級都能選（拼對才算「會拼」，所以推薦騎士以上） */
+function pickPatrolTier(wi) {
+  const w = WORLDS[wi];
+  const c = collectOf(wi);
+  const wrongN = worldWords(wi).filter((x) => P.wrong[x.en] > 0).length;
+  showOverlay(`
+    <h2>🧭 巡邏${esc(w.name)}</h2>
+    <p>這個世界的字：會拼 <b>${c.known}</b> / ${c.total}${wrongN ? `，有 ${wrongN} 個常拼錯` : ""}<br>每場 ${PATROL_SIZE} 個字，先練拼錯的，再學新字。<br>新學會拼的字，每個多給 ✨${PATROL_NEW_DUST}！</p>
+    <div class="tiers">${TIERS.map((t, i) => `<button class="tier ${i === 1 ? "rec" : ""}" data-o="t${i + 1}">
+        <b>${t.icon} ${t.name}</b><small>${esc(tierDesc("word", i + 1))}${i === 0 ? "（只算「認識」，不算會拼）" : ""}</small></button>`).join("")}</div>
+    <button class="ghost-btn" data-o="close" style="width:100%">取消</button>`, {
+    t1: () => startPatrol(wi, 1), t2: () => startPatrol(wi, 2), t3: () => startPatrol(wi, 3), close: () => {},
   });
 }
 
@@ -898,6 +968,8 @@ function renderBook() {
     <div class="card"><h3>📕 我的單字本</h3>
       <p style="margin:0 0 8px;font-size:14px">已經會拼 <b>${knownN}</b> / ${totalN} 個單字</p>
       <div class="lvbar"><i style="width:${(knownN / totalN) * 100}%;background:var(--good)"></i></div>
+      <div style="display:grid;gap:8px;margin-top:10px">${WORLDS.map((w, wi) => { const c = collectOf(wi); return `<div class="collect-row"><span style="min-width:92px">${w.icon} ${esc(w.name)}</span><div class="lvbar"><i class="met" style="width:${(c.met / c.total) * 100}%"></i><i class="known" style="width:${(c.known / c.total) * 100}%"></i></div><span style="min-width:62px;text-align:right">${c.known}/${c.total}</span>${medalIcons(wi)}</div>`; }).join("")}</div>
+      <p style="margin:8px 0 0;font-size:12px;color:var(--muted)">深綠色＝會拼，淺綠色＝認識。打倒魔王後可以去「🧭 巡邏」把剩下的字學起來，會拼 50%、80%、100% 各有一個獎章（🥉🥈🥇）。</p>
       <div class="topic-grid" style="margin-top:10px">${Object.values(TOPICS).map((t) => `<div><span>${t.icon} ${esc(t.name)}</span><b>${t.words.filter((x) => P.known[x.en]).length}/${t.words.length}</b></div>`).join("")}</div>
     </div>
     <div class="card"><h3>😵 容易拼錯的單字</h3>
@@ -950,6 +1022,21 @@ function chooseSet(pool, size, avoid = new Set()) {
   take(shuffle(pool)); // 主題字太少、避不開時，用剛剛那組補滿
   return out;
 }
+/* 巡邏挑字：拼錯過的（最多 3 個）→ 認識但還不會拼 → 完全沒見過的新字 → 已經會拼的（複習） */
+function choosePatrolSet(pool, size, avoid = new Set()) {
+  const out = [];
+  const take = (list, max = size) => {
+    for (const x of list) { if (out.length >= size || max <= 0) break; if (!out.includes(x)) { out.push(x); max--; } }
+  };
+  const fresh = pool.filter((x) => !avoid.has(x.en));
+  take(shuffle(fresh.filter((x) => P.wrong[x.en] > 0)).sort((a, b) => P.wrong[b.en] - P.wrong[a.en]), 3);
+  take(shuffle(fresh.filter((x) => metOf(x.en) && !P.known[x.en])), Math.ceil(size / 2));
+  take(shuffle(fresh.filter((x) => !metOf(x.en))));
+  take(shuffle(fresh.filter((x) => !P.known[x.en])));
+  take(shuffle(fresh));
+  take(shuffle(pool));
+  return out;
+}
 /* 戰鬥只考這組字：洗牌出完一輪再重洗，不會連續出同一個字 */
 function makeSetPicker(set, pool) {
   let bag = [], last = null;
@@ -972,7 +1059,7 @@ function renderPrep(st) {
   app.innerHTML = `
     <div class="topbar">
       <button class="pill" data-p="back">↩ 地圖</button>
-      <span class="pill world-pick"><span>${w.icon} 第 ${n} 關 · ${KIND_LABEL[kind]} · ${T.icon}${T.name}</span></span>
+      <span class="pill world-pick"><span>${w.icon} ${kind === "patrol" ? "🧭 巡邏" : `第 ${n} 關 · ${KIND_LABEL[kind]}`} · ${T.icon}${T.name}</span></span>
     </div>
     <div class="prep">
       <div class="prep-head"><b>📖 出發前複習</b><small>這場會考下面 ${set.length} 個字${kind === "word" ? "" : "，另外還有句子題"}。點卡片聽發音，記住拼法再出發！</small></div>
@@ -988,7 +1075,7 @@ function renderPrep(st) {
   const act = {
     back: () => { if (tts) speechSynthesis.cancel(); tab = "map"; render(); },
     all: () => speakAll(set.map((x) => x.en)),
-    reroll: () => renderPrep({ ...st, set: chooseSet(st.pool, set.length, new Set(set.map((x) => x.en))) }),
+    reroll: () => renderPrep({ ...st, set: (kind === "patrol" ? choosePatrolSet : chooseSet)(st.pool, set.length, new Set(set.map((x) => x.en))) }),
     warm: () => renderWarmup(st),
     go: () => { if (tts) speechSynthesis.cancel(); launchStage(st, false); },
   };
@@ -1097,7 +1184,16 @@ function startStage(wi, n, tier = 2, keepSet = null) {
   const set = keepSet?.length && keepSet.every((x) => pool.includes(x)) ? keepSet : chooseSet(pool, SET_SIZE[kind]);
   renderPrep({ w, wi, n, tier, kind, pool, set });
 }
+function startPatrol(wi, tier = 2, keepSet = null) {
+  const w = WORLDS[wi];
+  const pool = worldWords(wi);
+  const set = keepSet?.length ? keepSet : choosePatrolSet(pool, PATROL_SIZE);
+  renderPrep({ w, wi, n: 0, tier, kind: "patrol", pool, set });
+}
 function launchStage({ w, wi, n, tier, kind, pool, set }, warm) {
+  if (kind === "patrol") {
+    return battle({ w, wi, n: 0, tier, kind, key: null, enemy: { ...pick(w.enemies) }, next: { word: makeSetPicker(set, pool) }, order: ["word"], set, warm });
+  }
   const next = { word: makeSetPicker(set, pool), sentence: makeSentencePicker(SENTENCES[w.id] || []) };
   const order = kind === "word" ? ["word"] : kind === "sentence" ? ["sentence"] : kind === "mix" ? ["word", "word", "sentence"] : ["word", "sentence"];
   const enemy = kind === "boss" ? { ...w.boss, boss: true } : { ...w.enemies[(n - 1) % 4] };
@@ -1133,6 +1229,7 @@ function battle(cfg) {
     mistakes: 0, defends: 0, turn: 0, busy: false, over: false, rage: false,
     potionsUsed: 0,
   };
+  const knownAtStart = new Set(Object.keys(P.known)); // 結算時算這場新學會拼幾個字
   if (cfg.warm) B.gauge = Math.min(B.gaugeMax, B.gauge + 1);
   /* 魔王戰狀態：cd 倒數到 0 出手；charging＝已預告；guardNow＝這個行動選了防禦；guardNext＝守護大招的護盾 */
   const isBoss = !!cfg.enemy.boss;
@@ -1143,7 +1240,7 @@ function battle(cfg) {
   const enemyName = (cfg.enemy.elite ? "精英·" : ENEMY_PREFIX[tier - 1]) + cfg.enemy.name;
   const glow = cfg.enemy.elite ? "drop-shadow(0 0 7px #ffcf3d) drop-shadow(0 0 3px #fff3b0)" : tier === 3 ? "drop-shadow(0 0 7px #ff4b3b) drop-shadow(0 0 3px #ff9a3d)" : "";
   const tierText = kind === "train" || kind === "elite" ? "" : ` · ${T.icon}${T.name}`;
-  const stageText = kind === "train" ? "易錯單字特訓" : kind === "elite" ? `${w.name} · ❗精英怪` : kind === "custom" ? `老師的句子塔 · 第 ${cfg.n} 關${tierText}` : `${w.name} · 第 ${cfg.n} 關 · ${KIND_LABEL[kind]}${tierText}`;
+  const stageText = kind === "train" ? "易錯單字特訓" : kind === "patrol" ? `${w.name} · 🧭 巡邏${tierText}` : kind === "elite" ? `${w.name} · ❗精英怪` : kind === "custom" ? `老師的句子塔 · 第 ${cfg.n} 關${tierText}` : `${w.name} · 第 ${cfg.n} 關 · ${KIND_LABEL[kind]}${tierText}`;
 
   app.innerHTML = `
     <div class="battle">
@@ -1816,8 +1913,18 @@ function battle(cfg) {
         else rewards.push(`🧩 ${MON[eid].name}碎片 +${n}（${c.shards}/${SHARDS_TO_RECRUIT}）`);
       }
     }
+    if (kind === "patrol") {
+      const learned = Object.keys(P.known).filter((en) => !knownAtStart.has(en)).length;
+      if (learned) { dust += learned * PATROL_NEW_DUST; rewards.push(`📖 新學會拼 ${learned} 個字（✨+${learned * PATROL_NEW_DUST}）`); }
+    }
     P.dust += dust;
     rewards.push(`✨ 星塵 +${dust}`);
+    const medals = claimMedals();
+    for (const { wi: mwi, m } of medals) {
+      P.dust += m.dust;
+      P.potions = Math.min(9, P.potions + m.potion);
+      rewards.push(`${m.icon} ${WORLDS[mwi].name}${m.name}！會拼 ${m.pct}% 的字（✨+${m.dust}、🧪+${m.potion}）`);
+    }
     let unlockedNow = null, firstTier = false;
     const prev = cfg.key ? P.stages[cfg.key] || 0 : 0;
     if (cfg.key) {
@@ -1841,6 +1948,7 @@ function battle(cfg) {
     const stars = cfg.key ? P.stages[cfg.key] : 0;
     let msg;
     if (kind === "elite") msg = eliteWords(wi).length >= ELITE_MIN ? "還有拼錯的單字，精英怪之後還會再出現，多練幾次就能讓牠消失！" : "易錯單字幾乎都練熟了，精英怪暫時不會出現！";
+    else if (kind === "patrol") { const c = collectOf(wi); msg = c.known >= c.total ? `${esc(w.name)}的字全部都會拼了，太厲害了！` : `巡邏完成！${esc(w.name)}會拼 ${c.known} / ${c.total} 個字，${medalsOf(wi) < MEDALS.length ? `到 ${MEDALS[medalsOf(wi)].pct}% 就能拿${MEDALS[medalsOf(wi)].name}。` : "繼續加油！"}`; }
     else if (!cfg.key) msg = "特訓完成！完美拼對的單字會從單字本畢業。";
     else if (kind === "boss" && tier < BOSS_GATE) msg = "見習通過！再用「⚔️ 騎士」打倒魔王，就能前往下一個世界。";
     else if (tier < 3) msg = `${T.name}通過！${firstTier ? "解鎖了" : "可以挑戰"}「${TIERS[tier].icon} ${TIERS[tier].name}」等級，題目更難、怪獸更強。`;
@@ -1856,11 +1964,11 @@ function battle(cfg) {
         <button class="ghost-btn" data-o="map">回到地圖</button>
       </div>
       ${cfg.key && tier < 3 ? `<button class="big-btn" data-o="up" style="width:100%;background:#ffb5a3">${TIERS[tier].icon} 挑戰${TIERS[tier].name}等級</button>` : ""}
-      ${kind === "elite" ? "" : `<button class="ghost-btn" data-o="again" style="width:100%">再打一次</button>`}`, {
+      ${kind === "elite" ? "" : `<button class="${kind === "patrol" ? "big-btn" : "ghost-btn"}" data-o="again" style="width:100%">${kind === "patrol" ? "🧭 繼續巡邏（換一組新的字）" : "再打一次"}</button>`}`, {
       next: () => startStage(wi, nextStage, Math.min(tier, (P.stages[stageKey(w.id, nextStage)] || 0) + 1)),
       up: () => startStage(wi, cfg.n, tier + 1, cfg.set),
       map: () => { tab = "map"; render(); },
-      again: () => (kind === "train" ? startTraining() : startStage(wi, cfg.n, tier)),
+      again: () => (kind === "train" ? startTraining() : kind === "patrol" ? startPatrol(wi, tier) : startStage(wi, cfg.n, tier)),
     });
   }
   function lose() {
@@ -1873,7 +1981,7 @@ function battle(cfg) {
       <h2>${esc(p.name)}累倒了…</h2>
       <p>沒關係！不確定的單字可以先用「🛡️ 防禦」${tier === 3 ? "看提示" : "看著答案"}作答，受到的傷害也會減半。${tier > 1 && cfg.key ? `<br>也可以先回到「${TIERS[tier - 2].name}」等級多練幾次。` : ""}</p>
       <div class="row two"><button class="big-btn" data-o="again">再挑戰</button><button class="ghost-btn" data-o="map">回到地圖</button></div>`, {
-      again: () => (kind === "train" ? startTraining() : kind === "elite" ? startElite(wi, cfg.enemy) : startStage(wi, cfg.n, tier, cfg.set)),
+      again: () => (kind === "train" ? startTraining() : kind === "elite" ? startElite(wi, cfg.enemy) : kind === "patrol" ? startPatrol(wi, tier, cfg.set) : startStage(wi, cfg.n, tier, cfg.set)),
       map: () => { tab = "map"; render(); },
     }), 700);
   }
@@ -1894,6 +2002,16 @@ addEventListener("message", (e) => {
   try {
     await Promise.all([loadData(), syncCloud()]);
     render();
+    /* 舊存檔已經會拼很多字：一進來就把該拿的獎章補發 */
+    const got = P.partner ? claimMedals() : [];
+    if (got.length) {
+      for (const { m } of got) { P.dust += m.dust; P.potions = Math.min(9, P.potions + m.potion); }
+      save();
+      SFX.win();
+      showOverlay(`<h2>📖 單字收集獎章！</h2><p>你已經會拼很多字了，補發這些獎章：</p>
+        <div class="reward">${got.map(({ wi, m }) => `<span>${m.icon} ${esc(WORLDS[wi].name)}${m.name}（✨+${m.dust}、🧪+${m.potion}）</span>`).join("")}</div>
+        <button class="big-btn" data-o="ok">太棒了！</button>`, { ok: () => render() });
+    }
   } catch (err) {
     console.error(err);
     app.innerHTML = `<div class="err"><h2>遊戲載入失敗</h2><p>請重新整理再試一次。</p></div>`;
