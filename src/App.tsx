@@ -1,4 +1,5 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
+import { confirmLeaveUnsaved } from './lib/unsavedChanges';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { UserProvider, useUser } from './contexts/UserContext';
 import { FamilyOnboarding } from './pages/FamilyOnboarding';
@@ -68,6 +69,10 @@ function AppContent() {
   };
 
   const [view, setView] = useState<'dashboard' | 'control' | 'children' | 'concepts' | 'settings' | 'debug'>('dashboard');
+  const goView = (next: typeof view) => {
+    if (next !== view && !confirmLeaveUnsaved()) return;
+    setView(next);
+  };
   // Handler for child selection
   // 孩子的主首頁是儀表板；群島從儀表板的入口列進去
   const handleChildSelected = async (child: Profile) => {
@@ -144,10 +149,10 @@ function AppContent() {
 
   // 3. Parent, or child dashboard
   return (
-    <div className="min-h-screen py-8 px-4 relative overflow-hidden"
+    <div className="min-h-screen py-8 px-4 relative overflow-clip"
       style={{ background: 'var(--bg-sky)' }}>
       {/* Header / Logout Area */}
-      <div className="max-w-5xl mx-auto mb-4 flex flex-wrap justify-between items-center gap-2 bg-surface px-3 py-2 rounded-card border-2 border-line shadow-soft sticky top-2 z-50">
+      <div className="max-w-5xl mx-auto mb-4 flex flex-wrap justify-between items-center gap-2 bg-surface px-3 py-2 rounded-card border-2 border-line shadow-soft relative z-50">
         <div className="font-heading text-sm flex items-center gap-2">
           {/* Header Text Logic */}
           {user.role === 'parent' ? (
@@ -209,44 +214,44 @@ function AppContent() {
         <>
           {/* Parent View Toggle */}
           <div className="max-w-6xl mx-auto mb-6">
-            <div className="clay-tab-switch w-full sm:w-fit p-1 flex-wrap">
+            <div className="clay-tab-switch w-full sm:w-fit p-1 overflow-x-auto">
               <button
-                onClick={() => setView('dashboard')}
+                onClick={() => goView('dashboard')}
                 className={view === 'dashboard' ? 'active' : ''}
               >
                 <LayoutDashboard size={16} />
                 孩子進度
               </button>
               <button
-                onClick={() => setView('control')}
+                onClick={() => goView('control')}
                 className={view === 'control' ? 'active' : ''}
               >
                 <Briefcase size={16} />
                 任務管理
               </button>
               <button
-                onClick={() => setView('children')}
+                onClick={() => goView('children')}
                 className={view === 'children' ? 'active' : ''}
               >
                 <Users size={16} />
                 管理孩子
               </button>
               <button
-                onClick={() => setView('concepts')}
+                onClick={() => goView('concepts')}
                 className={view === 'concepts' ? 'active' : ''}
               >
                 <BookOpen size={16} />
                 題庫預覽
               </button>
               <button
-                onClick={() => setView('settings')}
+                onClick={() => goView('settings')}
                 className={view === 'settings' ? 'active' : ''}
               >
                 <Settings size={16} />
                 設定
               </button>
               <button
-                onClick={() => setView('debug')}
+                onClick={() => goView('debug')}
                 className={view === 'debug' ? 'active' : ''}
               >
                 <Bug size={16} />

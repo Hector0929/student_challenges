@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { supabase } from '../lib/supabase';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ParentSettings } from './ParentSettings';
@@ -67,6 +67,29 @@ vi.mock('../components/ParentMonsterShopManager', () => ({
     ParentMonsterShopManager: () => <div>Monster Shop Manager</div>,
 }));
 
+const monsterShopMock = {
+    items: [],
+    isLoading: false,
+    drafts: {},
+    changedIds: new Set<string>(),
+    changeCount: 0,
+    enabledCount: 0,
+    setDraft: vi.fn(),
+    setAllEnabled: vi.fn(),
+    reset: vi.fn(),
+    save: vi.fn().mockResolvedValue(undefined),
+};
+vi.mock('../hooks/useMonsterShopDrafts', () => ({
+    useMonsterShopDrafts: () => monsterShopMock,
+}));
+
+/** 設定頁的區塊預設是收起來的；要操作欄位前先全部展開 */
+const renderOpen = () => {
+    const utils = render(<ParentSettings />);
+    fireEvent.click(screen.getByRole('button', { name: '全部展開' }));
+    return utils;
+};
+
 vi.mock('../components/ClayDialog', () => ({
     ClayDialog: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
@@ -78,6 +101,9 @@ vi.mock('../components/SentenceSettingsDialog', () => ({
 describe('ParentSettings', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        localStorage.clear();
+        monsterShopMock.changeCount = 0;
+        monsterShopMock.save = vi.fn().mockResolvedValue(undefined);
 
         useUserMock.mockReturnValue({
             user: {
@@ -123,9 +149,9 @@ describe('ParentSettings', () => {
     });
 
     it('renders star bank settings without resource prices', async () => {
-        render(<ParentSettings />);
+        renderOpen();
 
-        expect(screen.getByText('星幣銀行設定')).toBeInTheDocument();
+        expect(screen.getByText('星幣銀行')).toBeInTheDocument();
         expect(screen.queryByText('兌換店價格')).not.toBeInTheDocument();
         expect(screen.getByText('銀行利率與規則')).toBeInTheDocument();
 
@@ -155,7 +181,7 @@ describe('ParentSettings', () => {
 
         it('讀出家長存過的每週上限', async () => {
             useFamilySettingsMock.mockReturnValue({ data: { cosmetics_shop_enabled: true, cosmetics_weekly_limit: 250 } });
-            render(<ParentSettings />);
+            renderOpen();
             await waitFor(() => expect(screen.getByLabelText('每週裝扮花費上限（星幣）')).toHaveValue(250));
             expect(switchNamed('開放裝扮小舖')).toHaveAttribute('aria-checked', 'true');
         });
@@ -164,7 +190,7 @@ describe('ParentSettings', () => {
             allowSave();
             const mutateAsync = vi.fn();
             useUpdateFamilySettingsMock.mockReturnValue({ mutateAsync });
-            render(<ParentSettings />);
+            renderOpen();
             await save();
             await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
             expect(mutateAsync.mock.calls[0][0]).not.toHaveProperty('cosmetics_shop_enabled');
@@ -175,7 +201,7 @@ describe('ParentSettings', () => {
             allowSave();
             const mutateAsync = vi.fn();
             useUpdateFamilySettingsMock.mockReturnValue({ mutateAsync });
-            render(<ParentSettings />);
+            renderOpen();
             fireEvent.click(switchNamed('每週花費上限'));
             fireEvent.change(screen.getByLabelText('每週裝扮花費上限（星幣）'), { target: { value: '80' } });
             await save();
@@ -193,7 +219,7 @@ describe('ParentSettings', () => {
             allowSave();
             const mutateAsync = vi.fn();
             useUpdateFamilySettingsMock.mockReturnValue({ mutateAsync });
-            render(<ParentSettings />);
+            renderOpen();
             await waitFor(() => expect(screen.getByLabelText('每天遊戲時間上限（分鐘）')).toHaveValue(30));
             fireEvent.change(screen.getByLabelText('每天遊戲時間上限（分鐘）'), { target: { value: '20' } });
             await save();
@@ -210,10 +236,81 @@ describe('ParentSettings', () => {
             allowSave();
             const mutateAsync = vi.fn();
             useUpdateFamilySettingsMock.mockReturnValue({ mutateAsync });
-            render(<ParentSettings />);
+            renderOpen();
             await save();
             await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
             expect(mutateAsync.mock.calls[0][0]).not.toHaveProperty('daily_game_minutes');
+        });
+    });
+
+    describe('收合區塊與統一儲存', () => {
+        const allowSave = () => {
+            const chain: Record<string, unknown> = {};
+            for (const k of ['select', 'update', 'eq']) chain[k] = vi.fn(() => chain);
+            chain.single = vi.fn().mockResolvedValue({ data: { id: 'parent-1', name: '家長', family_id: 'family-1' }, error: null });
+            chain.then = (resolve: (v: unknown) => unknown) => resolve({ data: [{ id: 'family-1' }], error: null });
+            vi.mocked(supabase.from).mockImplementation(() => chain as never);
+        };
+        const header = (name: string) => screen.getByRole('button', { name: new RegExp(name) });
+
+        it('預設全部收起來，只看得到標題和摘要', () => {
+            useFamilySettingsMock.mockReturnValue({ data: { fun_games_enabled: true, daily_game_minutes: 20 } });
+            render(<ParentSettings />);
+            expect(header('遊戲與學習')).toHaveAttribute('aria-expanded', 'false');
+            expect(screen.queryByLabelText('活存日利率')).not.toBeInTheDocument();
+            expect(screen.getByText(/每天 20 分鐘/)).toBeInTheDocument();
+            expect(screen.getByText(/活存 0.3%\/天/)).toBeInTheDocument();
+        });
+
+        it('點標題可以打開，打開哪幾區會記住', () => {
+            const { unmount } = render(<ParentSettings />);
+            fireEvent.click(header('星幣銀行'));
+            expect(screen.getByLabelText('活存日利率')).toBeInTheDocument();
+            unmount();
+
+            render(<ParentSettings />);
+            expect(screen.getByLabelText('活存日利率')).toBeInTheDocument();
+            expect(header('裝扮小舖')).toHaveAttribute('aria-expanded', 'false');
+        });
+
+        it('改了設定會顯示「未儲存」，按取消變更會回到原本的值', async () => {
+            renderOpen();
+            expect(screen.queryByText('有未儲存的變更')).not.toBeInTheDocument();
+            await waitFor(() => expect(screen.getByLabelText('最短定存天數')).toHaveValue('10'));
+
+            fireEvent.change(screen.getByLabelText('最短定存天數'), { target: { value: '14' } });
+            expect(screen.getByText('有未儲存的變更')).toBeInTheDocument();
+            expect(within(header('星幣銀行')).getByText('未儲存')).toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole('button', { name: '取消變更' }));
+            expect(screen.getByLabelText('最短定存天數')).toHaveValue('10');
+            expect(screen.queryByText('有未儲存的變更')).not.toBeInTheDocument();
+            expect(monsterShopMock.reset).toHaveBeenCalled();
+        });
+
+        it('怪獸商店改過的東西跟著「儲存設定」一起存', async () => {
+            allowSave();
+            monsterShopMock.changeCount = 2;
+            render(<ParentSettings />);
+            expect(screen.getByText(/2 項未儲存/)).toBeInTheDocument();
+            expect(screen.getByText('有未儲存的變更')).toBeInTheDocument();
+            await screen.findByText(/PIN 已設定/);
+            fireEvent.click(screen.getByRole('button', { name: /儲存設定/ }));
+            await waitFor(() => expect(monsterShopMock.save).toHaveBeenCalledTimes(1));
+        });
+
+        it('PIN 不對時會自動打開「帳號與家庭」並提示', async () => {
+            render(<ParentSettings />);
+            await screen.findByText(/PIN 已設定/);
+            fireEvent.click(header('帳號與家庭'));
+            fireEvent.change(screen.getByLabelText('PIN 碼'), { target: { value: '0000' } });
+            fireEvent.click(header('帳號與家庭'));
+            expect(screen.queryByLabelText('PIN 碼')).not.toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole('button', { name: /儲存設定/ }));
+            expect(await screen.findByText(/不能是 0000/)).toBeInTheDocument();
+            expect(screen.getByLabelText('PIN 碼')).toBeInTheDocument();
+            expect(monsterShopMock.save).not.toHaveBeenCalled();
         });
     });
 });

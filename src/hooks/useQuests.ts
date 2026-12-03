@@ -456,6 +456,52 @@ export const useRejectQuest = () => {
     });
 };
 
+// Batch approve / reject several completed logs at once (parent approval checkboxes)
+export const useApproveQuests = () => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async (logIds: string[]) => {
+            if (logIds.length === 0) return [];
+            const { data, error } = await supabase
+                .from('daily_logs')
+                .update({ status: 'verified' })
+                .in('id', logIds)
+                .eq('status', 'completed')
+                .select();
+
+            if (error) throw error;
+            return data ?? [];
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['daily_logs'], refetchType: 'all' });
+            queryClient.invalidateQueries({ queryKey: ['total_points'] });
+        },
+    });
+};
+
+export const useRejectQuests = () => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async (logIds: string[]) => {
+            if (logIds.length === 0) return [];
+            const { data, error } = await supabase
+                .from('daily_logs')
+                .update({ status: 'pending', completed_at: null })
+                .in('id', logIds)
+                .eq('status', 'completed')
+                .select();
+
+            if (error) throw error;
+            return data ?? [];
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['daily_logs'], refetchType: 'all' });
+        },
+    });
+};
+
 // Update quest assignments
 export const useUpdateQuestAssignments = () => {
     const queryClient = useQueryClient();

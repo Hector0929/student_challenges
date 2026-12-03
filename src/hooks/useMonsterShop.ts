@@ -100,40 +100,39 @@ export const useChildMonsterShop = (familyId?: string) => {
     });
 };
 
-export const useUpsertMonsterShopItem = () => {
+/** 一次存好幾隻怪獸的上架狀態與價格（家長設定頁統一按「儲存設定」） */
+export const useUpsertMonsterShopItems = () => {
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: async ({
             familyId,
-            monsterId,
-            price,
-            isEnabled,
+            items,
         }: {
             familyId: string;
-            monsterId: MonsterId;
-            price: number;
-            isEnabled: boolean;
+            items: { monsterId: MonsterId; price: number; isEnabled: boolean }[];
         }) => {
+            if (items.length === 0) return true;
             const { error } = await supabase
                 .from('monster_shop_items')
                 .upsert(
-                    {
+                    items.map((item) => ({
                         family_id: familyId,
-                        monster_id: monsterId,
-                        price: Math.max(1, Math.floor(price)),
-                        is_enabled: isEnabled,
-                    },
+                        monster_id: item.monsterId,
+                        price: Math.max(1, Math.floor(item.price)),
+                        is_enabled: item.isEnabled,
+                    })),
                     { onConflict: 'family_id,monster_id' }
                 );
 
             if (error) throw error;
             return true;
         },
-        onSuccess: (_, vars) => {
-            queryClient.invalidateQueries({ queryKey: ['monster-shop-parent', vars.familyId] });
-            queryClient.invalidateQueries({ queryKey: ['monster-shop-child', vars.familyId] });
-        },
+        onSuccess: (_, vars) =>
+            Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['monster-shop-parent', vars.familyId] }),
+                queryClient.invalidateQueries({ queryKey: ['monster-shop-child', vars.familyId] }),
+            ]),
     });
 };
 

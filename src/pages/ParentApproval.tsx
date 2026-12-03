@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CheckCircle, XCircle, Clock, ArrowRightLeft, Coins, ClipboardCheck } from 'lucide-react';
-import { useDailyLogs, useApproveQuest, useRejectQuest, usePendingQuests, useUpdateQuest, useDeleteQuest } from '../hooks/useQuests';
+import { useDailyLogs, useApproveQuest, useRejectQuest, useApproveQuests, useRejectQuests, usePendingQuests, useUpdateQuest, useDeleteQuest } from '../hooks/useQuests';
 import { usePendingExchangeRequests, useApproveExchangeRequest, useRejectExchangeRequest } from '../hooks/useExchangeRequests';
 import { formatDate } from '../lib/supabase';
 import type { DailyLog, Quest } from '../types/database';
@@ -21,6 +21,10 @@ export const ParentApproval: React.FC = () => {
     const { data: pendingWishQuests, isLoading: pendingWishLoading } = usePendingQuests();
     const approveQuest = useApproveQuest();
     const rejectQuest = useRejectQuest();
+    const approveQuests = useApproveQuests();
+    const rejectQuests = useRejectQuests();
+    const [childFilter, setChildFilter] = useState<string>('all');
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
     const approveWishQuest = useUpdateQuest();
     const rejectWishQuest = useDeleteQuest();
 
@@ -50,6 +54,38 @@ export const ParentApproval: React.FC = () => {
                 console.error('Failed to reject quest:', error);
                 alert('操作失敗，請重試');
             }
+        }
+    };
+
+    const toggleSelected = (logId: string) => {
+        setSelectedIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(logId)) next.delete(logId);
+            else next.add(logId);
+            return next;
+        });
+    };
+
+    const handleBatchApprove = async (logIds: string[]) => {
+        if (logIds.length === 0) return;
+        try {
+            await approveQuests.mutateAsync(logIds);
+            setSelectedIds(new Set());
+        } catch (error) {
+            console.error('Failed to batch approve quests:', error);
+            alert('批次通過失敗，請重試');
+        }
+    };
+
+    const handleBatchReject = async (logIds: string[]) => {
+        if (logIds.length === 0) return;
+        if (!confirm(`確定要拒絕這 ${logIds.length} 個任務嗎？玩家需要重新完成。`)) return;
+        try {
+            await rejectQuests.mutateAsync(logIds);
+            setSelectedIds(new Set());
+        } catch (error) {
+            console.error('Failed to batch reject quests:', error);
+            alert('批次拒絕失敗，請重試');
         }
     };
 
@@ -115,6 +151,28 @@ export const ParentApproval: React.FC = () => {
     const exchanges = pendingExchanges || [];
     const wishes = pendingWishQuests || [];
     const questPendingCount = logs.length + wishes.length;
+
+    // 依孩子篩選＋勾選（只算目前看得到的那些）
+    const children = Array.from(
+        logs.reduce((map, log) => {
+            const prev = map.get(log.user_id);
+            map.set(log.user_id, { id: log.user_id, name: log.profile?.name || '未知', count: (prev?.count ?? 0) + 1 });
+            return map;
+        }, new Map<string, { id: string; name: string; count: number }>()).values(),
+    );
+    const activeChild = childFilter !== 'all' && children.some((c) => c.id === childFilter) ? childFilter : 'all';
+    const visibleLogs = activeChild === 'all' ? logs : logs.filter((log) => log.user_id === activeChild);
+    const selectedVisible = visibleLogs.filter((log) => selectedIds.has(log.id)).map((log) => log.id);
+    const allSelected = visibleLogs.length > 0 && selectedVisible.length === visibleLogs.length;
+    const batchBusy = approveQuests.isPending || rejectQuests.isPending;
+    const toggleAll = () => {
+        setSelectedIds((prev) => {
+            const next = new Set(prev);
+            if (allSelected) visibleLogs.forEach((log) => next.delete(log.id));
+            else visibleLogs.forEach((log) => next.add(log.id));
+            return next;
+        });
+    };
 
     return (
         <div className="max-w-6xl mx-auto">
@@ -226,9 +284,80 @@ export const ParentApproval: React.FC = () => {
                                 </div>
                             ))}
 
-                            {logs.map((log) => (
-                                <div key={log.id} className="clay-card p-5 animate-bounce-in relative overflow-hidden rounded-card">
+                            {logs.length > 0 && (
+                                <div className="sticky top-2 z-10 clay-card p-4 rounded-card space-y-3">
+                                    {children.length > 1 && (
+                                        <div className="flex flex-wrap gap-2" role="group" aria-label="依孩子篩選">
+                                            {[{ id: 'all', name: '全部', count: logs.length }, ...children].map((c) => (
+                                                <button
+                                                    key={c.id}
+                                                    type="button"
+                                                    onClick={() => setChildFilter(c.id)}
+                                                    aria-pressed={activeChild === c.id}
+                                                    className={`px-3 py-1.5 rounded-full border-2 font-heading text-sm font-bold transition-all ${
+                                                        activeChild === c.id
+                                                            ? 'bg-primary-dark text-white border-primary-dark'
+                                                            : 'bg-white text-ink border-gray-300 hover:bg-gray-50'
+                                                    }`}
+                                                >
+                                                    {c.name} ({c.count})
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <label className="flex items-center gap-2 cursor-pointer select-none font-heading font-bold text-ink">
+                                            <input
+                                                type="checkbox"
+                                                className="w-5 h-5 accent-emerald-600"
+                                                checked={allSelected}
+                                                onChange={toggleAll}
+                                                aria-label="全選"
+                                            />
+                                            全選
+                                            <span className="font-body text-sm font-normal text-ink-soft">
+                                                已選 {selectedVisible.length} / {visibleLogs.length}
+                                            </span>
+                                        </label>
+                                        <div className="flex gap-2 ml-auto">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleBatchApprove(selectedVisible)}
+                                                disabled={selectedVisible.length === 0 || batchBusy}
+                                                className="py-2 px-4 rounded-2xl bg-emerald-500 text-white border-b-4 border-emerald-700 font-heading font-bold hover:brightness-110 active:scale-95 transition-all disabled:opacity-50"
+                                            >
+                                                ✓ 批次通過{selectedVisible.length > 0 ? ` (${selectedVisible.length})` : ''}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleBatchReject(selectedVisible)}
+                                                disabled={selectedVisible.length === 0 || batchBusy}
+                                                className="py-2 px-4 rounded-2xl bg-white text-gray-600 border-2 border-gray-300 font-heading font-bold hover:bg-gray-100 active:scale-95 transition-all disabled:opacity-50"
+                                            >
+                                                ✗ 批次拒絕{selectedVisible.length > 0 ? ` (${selectedVisible.length})` : ''}
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {visibleLogs.map((log) => (
+                                <div
+                                    key={log.id}
+                                    className={`clay-card p-5 animate-bounce-in relative overflow-hidden rounded-card ${
+                                        selectedIds.has(log.id) ? 'ring-4 ring-emerald-300' : ''
+                                    }`}
+                                >
                                     <div className="flex items-start gap-4">
+                                        <label className="shrink-0 self-center p-1 cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                className="w-6 h-6 accent-emerald-600 cursor-pointer"
+                                                checked={selectedIds.has(log.id)}
+                                                onChange={() => toggleSelected(log.id)}
+                                                aria-label={`選取 ${log.profile?.name || '未知'} 的「${log.quest?.title || '未知任務'}」`}
+                                            />
+                                        </label>
                                         {/* Quest Icon */}
                                         <div className="clay-icon-circle bg-white text-4xl shrink-0" style={{ width: '64px', height: '64px', borderRadius: '18px' }}>
                                             {log.quest?.icon || '👾'}

@@ -134,7 +134,8 @@ export const useUpdateFamilyBankSettings = () => {
             return data as FamilyBankSettings;
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({
+            // 等重抓完才算存好，設定頁才不會閃一下「未儲存」
+            return queryClient.invalidateQueries({
                 queryKey: ['family_bank_settings'],
                 refetchType: 'all',
             });

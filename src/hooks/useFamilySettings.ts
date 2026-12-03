@@ -66,7 +66,8 @@ export const useUpdateFamilySettings = () => {
         },
         onSuccess: () => {
             // Invalidate to refetch the latest data
-            queryClient.invalidateQueries({
+            // 等重抓完才算存好，設定頁才不會閃一下「未儲存」
+            return queryClient.invalidateQueries({
                 queryKey: ['family_settings'],
                 refetchType: 'all',
             });

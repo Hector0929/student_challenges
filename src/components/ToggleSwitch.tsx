@@ -6,6 +6,8 @@ interface ToggleSwitchProps {
     label?: string;
     description?: string;
     disabled?: boolean;
+    /** 沒有顯示文字時給螢幕閱讀器的名稱 */
+    ariaLabel?: string;
 }
 
 export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
@@ -14,6 +16,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
     label,
     description,
     disabled = false,
+    ariaLabel,
 }) => {
     const handleClick = () => {
         if (!disabled) {
@@ -37,6 +40,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
                 type="button"
                 role="switch"
                 aria-checked={enabled}
+                aria-label={label ? undefined : ariaLabel}
                 disabled={disabled}
                 onClick={handleClick}
                 className={`

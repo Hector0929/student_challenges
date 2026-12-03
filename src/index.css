@@ -367,6 +367,8 @@ a.clay-card:hover,
   transition: all 0.2s ease;
   color: var(--color-text-light);
   background: transparent;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .clay-tab-switch button.active {
