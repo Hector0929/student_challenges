@@ -57,6 +57,7 @@ export const SCHEMA_FILES = [
     'add_room_config',
     'add_cosmetics_shop',
     'add_daily_game_limit',
+    'secure_family_isolation',
 ];
 
 export interface LocalSupabase {

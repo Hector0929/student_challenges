@@ -131,58 +131,18 @@ export const useApproveExchangeRequest = () => {
                 throw new Error('未登入');
             }
 
-            // 1. Get the request details
-            const { data: request, error: fetchError } = await supabase
-                .from('exchange_requests')
-                .select('*')
-                .eq('id', requestId)
-                .single();
-
-            if (fetchError || !request) {
-                throw new Error('找不到此兌換申請');
+            // 檢查餘額、改狀態、扣星幣都在伺服器上一次完成（supabase/secure_family_isolation.sql）
+            const { error } = await supabase.rpc('approve_exchange_request', { p_request_id: requestId });
+            if (error) {
+                const msg = error.message || '';
+                const short = msg.match(/not enough stars: (-?\d+) < (\d+)/);
+                if (short) throw new Error(`孩子目前星幣不足（剩 ${short[1]} ⭐，需要 ${short[2]} ⭐），無法完成兌換`);
+                if (msg.includes('already reviewed')) throw new Error('這筆申請已經審核過了');
+                if (msg.includes('not found')) throw new Error('找不到此兌換申請');
+                if (msg.includes('approve_exchange_request')) throw new Error('兌換審核還沒更新：請先在 Supabase 執行 supabase/secure_family_isolation.sql');
+                throw new Error(msg || '審核失敗');
             }
-
-            // 2. Verify child still has enough balance (may have spent stars since request was created)
-            const { data: currentBalance, error: balanceError } = await supabase
-                .rpc('get_child_star_balance', { child_id: request.child_id });
-            if (balanceError) {
-                throw new Error('無法取得孩子的星幣餘額');
-            }
-            if ((currentBalance ?? 0) < request.star_amount) {
-                throw new Error(`孩子目前星幣不足（剩 ${currentBalance ?? 0} ⭐，需要 ${request.star_amount} ⭐），無法完成兌換`);
-            }
-
-            // 3. Update request status
-            const { error: updateError } = await supabase
-                .from('exchange_requests')
-                .update({
-                    status: 'approved',
-                    reviewed_by: user.id,
-                    reviewed_at: new Date().toISOString(),
-                })
-                .eq('id', requestId);
-
-            if (updateError) {
-                throw updateError;
-            }
-
-            // 4. Create star_transaction to deduct stars
-            const { error: transactionError } = await supabase
-                .from('star_transactions')
-                .insert({
-                    user_id: request.child_id,
-                    amount: -request.star_amount, // Negative = deduction
-                    type: 'spend',
-                    description: `兌換零用錢 ${request.twd_amount} 元`,
-                    created_by: user.id,
-                });
-
-            if (transactionError) {
-                console.error('Error creating star transaction:', transactionError);
-                throw new Error('星幣扣款失敗，請手動調整');
-            }
-
-            return { requestId, request };
+            return { requestId };
         },
         // Optimistic update: remove from pending list immediately
         onMutate: async (requestId) => {
@@ -229,17 +189,13 @@ export const useRejectExchangeRequest = () => {
                 throw new Error('未登入');
             }
 
-            const { error } = await supabase
-                .from('exchange_requests')
-                .update({
-                    status: 'rejected',
-                    reviewed_by: user.id,
-                    reviewed_at: new Date().toISOString(),
-                    reject_reason: params.reason || '家長拒絕',
-                })
-                .eq('id', params.requestId);
+            const { error } = await supabase.rpc('reject_exchange_request', {
+                p_request_id: params.requestId,
+                p_reason: params.reason ?? null,
+            });
 
             if (error) {
+                if ((error.message || '').includes('already reviewed')) throw new Error('這筆申請已經審核過了');
                 throw error;
             }
 

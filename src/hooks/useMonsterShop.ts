@@ -1,7 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { MONSTERS, type MonsterId } from './useTowerProgress';
-import { fetchStarBalance } from './useQuests';
 
 export interface MonsterShopItem {
     id?: string;
@@ -140,73 +139,28 @@ export const usePurchaseMonster = () => {
     const queryClient = useQueryClient();
 
     return useMutation({
+        // familyId 給 onSuccess 重抓商店用；買的時候伺服器自己查孩子的家庭
         mutationFn: async ({
             userId,
-            familyId,
             monsterId,
         }: {
             userId: string;
             familyId: string;
             monsterId: MonsterId;
         }) => {
-            // Validate item is currently enabled and get latest price
-            const { data: item, error: itemError } = await supabase
-                .from('monster_shop_items')
-                .select('price, is_enabled')
-                .eq('family_id', familyId)
-                .eq('monster_id', monsterId)
-                .single();
-
-            if (itemError || !item || !item.is_enabled) {
-                throw new Error('此怪獸目前未開放購買');
-            }
-
-            const price = item.price as number;
-
-            // Verify balance — 用和畫面顯示同一個計算方式（fetchStarBalance），
-            // 否則 RPC 失敗時這裡會把餘額當成 0，永遠顯示「星幣不足」
-            const currentBalance = await fetchStarBalance(userId);
-
-            if (currentBalance < price) {
-                throw new Error(`星幣不足，需要 ${price} 星幣`);
-            }
-
-            // Spend stars
-            const { error: txError } = await supabase
-                .from('star_transactions')
-                .insert({
-                    user_id: userId,
-                    amount: -price,
-                    type: 'spend',
-                    description: `商店購買: ${MONSTERS[monsterId].name}`,
-                    game_id: `shop:${monsterId}`,
-                });
-
-            if (txError) throw txError;
-
-            // Add monster to collection (tower progress)
-            const { data: currentProgress, error: fetchError } = await supabase.rpc('get_tower_progress', {
-                p_user_id: userId,
+            // 檢查上架、價格、扣星幣、放進收藏都在伺服器上一次完成（supabase/secure_family_isolation.sql）
+            const { data, error } = await supabase.rpc('buy_monster', {
+                p_profile_id: userId,
+                p_monster_id: monsterId,
             });
-            if (fetchError) throw fetchError;
-
-            const currentMonsters: string[] = currentProgress?.monsters_collected || [];
-            const nextMonsters = [...currentMonsters, monsterId];
-
-            const { error: updateError } = await supabase.rpc('update_tower_progress', {
-                p_user_id: userId,
-                p_current_floor: currentProgress?.current_floor || 1,
-                p_dice_count: currentProgress?.dice_count || 0,
-                p_monsters_collected: nextMonsters,
-                p_total_climbs: currentProgress?.total_climbs || 0,
-                p_highest_floor: currentProgress?.highest_floor || 1,
-                p_last_roll_result: null,
-                p_last_event_type: null,
-                p_last_event_floor: null,
-            });
-
-            if (updateError) throw updateError;
-
+            if (error) {
+                const msg = error.message || '';
+                if (msg.includes('not for sale')) throw new Error('此怪獸目前未開放購買');
+                if (msg.includes('not enough stars')) throw new Error('星幣不足');
+                if (msg.includes('buy_monster')) throw new Error('商店還沒更新：請家長先在 Supabase 執行 supabase/secure_family_isolation.sql');
+                throw new Error(msg || '購買失敗');
+            }
+            const price = (data as { price?: number } | null)?.price ?? 0;
             return { monsterId, price };
         },
         onSuccess: (_, vars) => {
