@@ -76,6 +76,4 @@ pending → completed → verified
 ```
 VITE_SUPABASE_URL=your_supabase_url
 VITE_SUPABASE_ANON_KEY=your_anon_key
-VITE_FAMILY_PASSWORD=家庭登入密碼
-VITE_PARENT_PASSWORD=家長控制密碼
 ```

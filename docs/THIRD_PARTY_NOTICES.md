@@ -11,6 +11,7 @@
 | @supabase/supabase-js | MIT |
 | @tanstack/react-query | MIT |
 | lucide-react（圖示） | ISC |
+| @sentry/react（錯誤回報，有設定 DSN 才載入） | MIT |
 
 開發用工具（Vite、Vitest、Playwright、ESLint、Tailwind CSS 等）不會打包進網站。
 

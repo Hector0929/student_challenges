@@ -3,6 +3,7 @@ import type { Profile } from '../types/database';
 import { supabase } from '../lib/supabase';
 import type { Session } from '@supabase/supabase-js';
 import { UserContext } from './UserContextDefinition';
+import { setMonitoringRole } from '../lib/monitoring';
 import { fetchParentPinStatus, lockParentMode, pinFailureMessage, setParentPin, verifyParentPin } from '../lib/pin';
 
 /** 這個分頁目前選的小孩；分頁關掉就消失，所以重新打開網站會回到使用者清單 */
@@ -262,6 +263,12 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(null);
         lockParentMode().catch((err) => console.error('鎖定家長模式失敗:', err));
     };
+
+    // 錯誤報告只記「家長還是孩子在用」，方便判斷是哪一邊的畫面出錯
+    const role = user?.role ?? null;
+    useEffect(() => {
+        setMonitoringRole(role === 'parent' || role === 'child' ? role : null);
+    }, [role]);
 
     // 家長模式開著時定期跟伺服器確認：延長解鎖；已經失效（逾時、在別處被鎖）就回到選角色畫面
     const isParent = user?.role === 'parent';
