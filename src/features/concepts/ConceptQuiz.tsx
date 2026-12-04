@@ -10,12 +10,15 @@ interface ConceptQuizProps {
     items: PlayableQuestion[];
     /** 題目上方的小標，例如概念名稱 */
     label?: string;
-    onFinish: (result: RoundResult) => void;
+    /** 每題各自的小標（每日複習跨概念時用）；有給就取代 label */
+    labels?: string[];
+    /** firstTry：每一題是不是第一次就答對 */
+    onFinish: (result: RoundResult, firstTry: boolean[]) => void;
 }
 
 type Phase = 'answering' | 'right' | 'reveal';
 
-export const ConceptQuiz: React.FC<ConceptQuizProps> = ({ items, label, onFinish }) => {
+export const ConceptQuiz: React.FC<ConceptQuizProps> = ({ items, label, labels, onFinish }) => {
     const [index, setIndex] = useState(0);
     const [phase, setPhase] = useState<Phase>('answering');
     const [tries, setTries] = useState(0);
@@ -54,7 +57,7 @@ export const ConceptQuiz: React.FC<ConceptQuizProps> = ({ items, label, onFinish
                 total: items.length,
                 wrongKeys: keys.filter((k, i) => !all[i] && !isGeneratedKey(k)),
                 rightKeys: keys.filter((k, i) => all[i] && !isGeneratedKey(k)),
-            });
+            }, all);
             return;
         }
         setIndex(index + 1);
@@ -70,7 +73,7 @@ export const ConceptQuiz: React.FC<ConceptQuizProps> = ({ items, label, onFinish
     return (
         <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between text-sm font-bold text-slate-500">
-                <span>{label}</span>
+                <span>{labels?.[index] ?? label}</span>
                 <span>
                     第 {index + 1} 題 / {items.length}
                 </span>

@@ -10,6 +10,7 @@ import { PolynomialsPractice } from './PolynomialsPractice';
 import { OthelloPractice } from './OthelloPractice';
 import { EnglishHarbour } from '../../englishHarbour/EnglishHarbour';
 import { ConceptStation } from '../../concepts/ConceptStation';
+import { DailyReview } from '../../concepts/DailyReview';
 import { CONCEPT_SUBJECTS } from '../../concepts/loadConcepts';
 import type { ConceptSubject } from '../../concepts/types';
 
@@ -24,6 +25,8 @@ export const getLearningEmbeddedContent = (item: LearningItem, userId = ''): Rea
     }
 
     switch (item.launcher.target) {
+        case 'concept_review':
+            return <DailyReview userId={userId} />;
         case 'english_harbour':
             return <EnglishHarbour userId={userId} />;
         case 'othello':

@@ -392,6 +392,29 @@ ${text(130, 92, '123', { size: 48, fill: '#fff', extra: 'opacity=".9"' })}`);
   <rect x="570" y="170" width="40" height="36" fill="#E5E7EB"/><rect x="650" y="170" width="40" height="36" fill="#E5E7EB"/>
 </g>`),
 
+    /* 今日複習：日曆頁 + 五科顏色的打勾清單 */
+    concept_review: () => {
+        const rows = [['#F43F5E', true], ['#6366F1', true], ['#14B8A6', true], ['#22C55E', false], ['#F97316', false]];
+        const list = rows
+            .map(([c, done], i) => {
+                const y = 150 + i * 56;
+                return `<circle cx="452" cy="${y}" r="16" fill="${c}"/>
+<rect x="482" y="${y - 9}" width="${done ? 150 : 190}" height="18" rx="9" fill="#E2E8F0"/>
+${done ? `<path d="M650 ${y} l12 12 l24 -26" stroke="#16A34A" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` : ''}`;
+            })
+            .join('\n');
+        return frame('#FDE68A', '#F59E0B', `
+<g filter="url(#sh)" transform="rotate(-5 230 260)">
+  <rect x="110" y="120" width="240" height="250" rx="26" fill="#fff"/>
+  <path d="M110 146 a26 26 0 0 1 26 -26 h188 a26 26 0 0 1 26 26 v44 h-240z" fill="#EF4444"/>
+  <circle cx="170" cy="120" r="10" fill="#7F1D1D"/><circle cx="290" cy="120" r="10" fill="#7F1D1D"/>
+  ${text(230, 158, 'TODAY', { size: 30 })}
+  ${text(230, 280, '5', { size: 150, fill: '#1f2937' })}
+</g>
+<g filter="url(#sh)"><rect x="420" y="110" width="290" height="300" rx="26" fill="#fff"/></g>
+${list}`);
+    },
+
     /* 社會概念站：地球儀 + 地圖釘 */
     concept_social: () =>
         frame('#FED7AA', '#EA580C', `

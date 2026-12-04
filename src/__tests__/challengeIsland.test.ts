@@ -71,15 +71,31 @@ describe('每日任務廣場', () => {
             ['運動怪獸', 'done'],
             ['家事怪獸', 'submitted'],
             ['刷牙怪獸', 'todo'],
+            ['今日複習', 'todo'],
         ]);
         // 與儀表板一致：送出（completed）與確認（verified）都算已完成
         expect(model.stats).toMatchObject({ questsDone: 2, questsTotal: 3 });
     });
 
     it('沒有任務時仍保留廣場', () => {
-        const model = buildIslandModel(baseInput());
+        const model = buildIslandModel(baseInput({ learningItems: LEARNING_ITEMS.filter((i) => i.id !== 'concept_review') }));
         expect(model.islands[0].id).toBe(QUEST_ISLAND_ID);
         expect(model.islands[0].challenges).toHaveLength(0);
+    });
+
+    it('今日複習是廣場上的鐘塔，領過完成獎勵就算今天做過，不算進每日任務', () => {
+        const model = buildIslandModel(
+            baseInput({
+                quests: [quest('a', '運動怪獸')],
+                transactions: [{ game_id: 'concept_review', type: 'earn', amount: 10, created_at: TODAY_0915, description: '今日複習完成：答對 4/5 題' }],
+            }),
+        );
+        const plaza = model.islands.find((i) => i.id === QUEST_ISLAND_ID)!;
+        expect(plaza.challenges.map((c) => c.id)).toEqual(['quest:a', 'concept_review']);
+        expect(find(model, 'concept_review')).toMatchObject({ kind: 'learning', status: 'done', style: 'tower', todayCount: 1 });
+        // 只出現在廣場，不會又依科目落到成語古城
+        expect(model.islands.filter((i) => i.challenges.some((c) => c.id === 'concept_review'))).toHaveLength(1);
+        expect(model.stats).toMatchObject({ questsDone: 0, questsTotal: 1, practicedToday: 1 });
     });
 
     it('完成的任務出現在今日紀錄，依時間排序', () => {

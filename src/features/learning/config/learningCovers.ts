@@ -28,6 +28,7 @@ const ILLUSTRATED_IDS = [
     'concept_math',
     'concept_science',
     'concept_social',
+    'concept_review',
 ];
 
 const COVERS: Record<string, string> = Object.fromEntries([

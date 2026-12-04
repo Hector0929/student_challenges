@@ -115,6 +115,24 @@ export const LANGUAGE_LEARNING_ITEMS: LearningItem[] = [
 // 概念站：各科島上依年級複習概念（docs/specs/CONCEPT_BANK_SPEC.md），熟悉度存在 concept_progress
 export const CONCEPT_STATION_ITEMS: LearningItem[] = [
     {
+        // 跨科的每日複習；放在每日任務廣場（challengeIsland/model.ts），學習書桌歸在國語分頁
+        id: 'concept_review',
+        name: '今日複習',
+        icon: '🗓️',
+        description: '每天 5 題、五科混合・該複習的概念先出現，做完得星幣',
+        subjectId: 'chinese',
+        stageId: 'elementary',
+        order: 0,
+        enabledByDefault: true,
+        status: 'active',
+        launcher: {
+            type: 'react',
+            target: 'concept_review',
+        },
+        accentColorToken: 'yellow',
+        tags: ['五科', '每日複習'],
+    },
+    {
         id: 'concept_chinese',
         name: '國語概念站',
         icon: '📖',

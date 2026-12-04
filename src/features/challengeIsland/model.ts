@@ -158,7 +158,8 @@ const ISLAND_LAYOUT: IslandLayout[] = [
     {
         id: QUEST_ISLAND_ID, name: '每日任務廣場', en: 'Daily Quest Plaza', icon: '🎯',
         axial: [0, -1], style: 'monster', ground: '#e9d8a6', accent: '#db6a41',
-        summary: '每一棟怪獸小屋都是今天的一個任務。完成並經家長確認後，屋頂會出現金幣。',
+        summary: '每一棟怪獸小屋都是今天的一個任務。完成並經家長確認後，屋頂會出現金幣。旁邊的鐘塔是今日複習，每天 5 題。',
+        learning: ['concept_review'],
     },
     {
         id: HARBOR_ISLAND_ID, name: '冒險港', en: 'Adventure Harbour', icon: '⚓',
@@ -231,6 +232,9 @@ const ISLAND_LAYOUT: IslandLayout[] = [
         games: [], // 所有獎勵遊戲都在這座島，才能一起上鎖
     },
 ];
+
+/** 和所在島不同風格的學習建築（每日任務廣場上的今日複習是鐘塔，不是怪獸小屋） */
+const LEARNING_STYLE: Record<string, BuildingStyle> = { concept_review: 'tower' };
 
 const FLOWS: FlowDef[] = [
     { id: 'f1', from: 'akila', to: 'subtraction', label: '加減互逆', note: '減法就是把加法倒過來看。' },
@@ -328,6 +332,7 @@ export function buildIslandModel(input: IslandModelInput): IslandModel {
     const learningChallenge = (item: LearningItem): IslandChallenge => {
         const c = countOf('earn', item.id);
         return {
+            ...(LEARNING_STYLE[item.id] ? { style: LEARNING_STYLE[item.id] } : {}),
             id: item.id,
             kind: 'learning',
             name: item.name,
@@ -380,7 +385,9 @@ export function buildIslandModel(input: IslandModelInput): IslandModel {
         const { learning, games, subject, ...def } = layout;
         let challenges: IslandChallenge[];
         if (def.id === QUEST_ISLAND_ID) {
-            challenges = questChallenges;
+            // 任務小屋在前，今日複習（家長沒關掉的話）排在後面
+            const review = (learning ?? []).map((id) => learningById.get(id)).filter((i): i is LearningItem => !!i);
+            challenges = [...questChallenges, ...review.map(learningChallenge)];
         } else if (def.id === HARBOR_ISLAND_ID || def.id === MONSTER_ISLAND_ID) {
             challenges = (features ?? []).filter((f) => (f.island ?? HARBOR_ISLAND_ID) === def.id).map((f) => ({
                 id: `feature:${f.id}`,
