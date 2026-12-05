@@ -7,7 +7,6 @@ import { earnStars } from '../../lib/stars';
 import { startOfTaipeiDay } from '../englishHarbour/useWordProgress';
 import { ConceptQuiz } from './ConceptQuiz';
 import {
-    banksToLoad,
     buildReviewItems,
     DAILY_REVIEW_ID,
     DAILY_REVIEW_REWARD_PREFIX,
@@ -19,11 +18,11 @@ import {
     type ReviewPick,
     type ReviewReason,
 } from './reviewPicker';
-import { CONCEPT_SUBJECTS, hasGradeContent, loadGradeConcepts, SUBJECT_INFO } from './loadConcepts';
+import { SUBJECT_INFO } from './loadConcepts';
 import { LEVEL_LABELS } from './srs';
-import { CONCEPT_GRADES, type Concept, type ConceptGrade } from './types';
 import { useChildGrade } from './useChildGrade';
 import { useConceptProgress } from './useConceptProgress';
+import { FALLBACK_GRADE, useConceptBanks } from './useConceptBanks';
 
 const REASON: Record<ReviewReason, { text: string; className: string }> = {
     due: { text: '該複習', className: 'bg-amber-100 text-amber-700' },
@@ -65,24 +64,9 @@ export const DailyReview: React.FC<{ userId: string }> = ({ userId }) => {
     const [view, setView] = useState<View>({ kind: 'intro' });
     const [saving, setSaving] = useState(false);
 
-    // 沒設定年級時，用最低一個有題目的年級
-    const grade: ConceptGrade = childGrade.data ?? CONCEPT_GRADES.find((g) => CONCEPT_SUBJECTS.some((s) => hasGradeContent(s, g))) ?? 2;
+    const grade = childGrade.data ?? FALLBACK_GRADE;
     const ready = !progress.isLoading && !childGrade.isLoading;
-    const banks = useMemo(() => banksToLoad(progress.rows, grade), [progress.rows, grade]);
-    const bankKey = banks.map((b) => `${b.subject}.${b.grade}`).sort().join(',');
-
-    const loaded = useQuery({
-        queryKey: ['concept_bank', 'daily_review', bankKey],
-        enabled: ready,
-        staleTime: Infinity,
-        queryFn: async () => {
-            const lists = await Promise.all(banks.map(async (b) => ({ ...b, concepts: await loadGradeConcepts(b.subject, b.grade) })));
-            const byId = new Map<string, Concept>();
-            lists.forEach((l) => l.concepts.forEach((c) => byId.set(c.id, c)));
-            const gradeConcepts = lists.filter((l) => l.grade === grade).flatMap((l) => l.concepts);
-            return { byId, gradeConcepts };
-        },
-    });
+    const loaded = useConceptBanks(progress.rows, grade, ready);
 
     const picks = useMemo(
         () => (loaded.data ? pickReviewConcepts(progress.rows, loaded.data.byId, loaded.data.gradeConcepts, today) : []),

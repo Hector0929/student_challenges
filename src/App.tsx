@@ -7,7 +7,7 @@ import { FamilyOnboarding } from './pages/FamilyOnboarding';
 import { RoleSelection } from './pages/RoleSelection';
 import { HomeButton } from './components/HomeButton';
 import { useRealtimeSubscription } from './hooks/useRealtime';
-import { LogOut, ArrowLeft, Lock, LayoutDashboard, Briefcase, Users, Settings, BookOpen } from 'lucide-react';
+import { LogOut, ArrowLeft, Lock, LayoutDashboard, Briefcase, Users, Settings, BookOpen, ChartColumn } from 'lucide-react';
 import type { Profile } from './types/database';
 import { ForcePinSetup } from './components/ForcePinSetup';
 import { ResetPassword } from './pages/ResetPassword';
@@ -21,6 +21,7 @@ const ParentControl = lazy(() => import('./pages/ParentControl').then((m) => ({ 
 const ParentApproval = lazy(() => import('./pages/ParentApproval').then((m) => ({ default: m.ParentApproval })));
 const ChildManagement = lazy(() => import('./pages/ChildManagement').then((m) => ({ default: m.ChildManagement })));
 const ParentSettings = lazy(() => import('./pages/ParentSettings').then((m) => ({ default: m.ParentSettings })));
+const MasteryReport = lazy(() => import('./features/concepts/MasteryReport').then((m) => ({ default: m.MasteryReport })));
 const ConceptPreview = lazy(() => import('./features/concepts/ConceptPreview').then((m) => ({ default: m.ConceptPreview })));
 
 const PageLoading = () => (
@@ -67,7 +68,7 @@ function AppContent() {
     }
   };
 
-  const [view, setView] = useState<'dashboard' | 'control' | 'children' | 'concepts' | 'settings'>('dashboard');
+  const [view, setView] = useState<'dashboard' | 'control' | 'children' | 'report' | 'concepts' | 'settings'>('dashboard');
   const goView = (next: typeof view) => {
     if (next !== view && !confirmLeaveUnsaved()) return;
     setView(next);
@@ -231,6 +232,13 @@ function AppContent() {
                 管理孩子
               </button>
               <button
+                onClick={() => goView('report')}
+                className={view === 'report' ? 'active' : ''}
+              >
+                <ChartColumn size={16} />
+                學習報表
+              </button>
+              <button
                 onClick={() => goView('concepts')}
                 className={view === 'concepts' ? 'active' : ''}
               >
@@ -256,6 +264,8 @@ function AppContent() {
             <ParentControl />
           ) : view === 'children' ? (
             <ChildManagement />
+          ) : view === 'report' ? (
+            <MasteryReport />
           ) : view === 'concepts' ? (
             <ConceptPreview />
           ) : (
