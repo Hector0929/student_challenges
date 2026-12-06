@@ -5,9 +5,15 @@ import type { Session } from '@supabase/supabase-js';
 import { UserContext } from './UserContextDefinition';
 import { setMonitoringRole } from '../lib/monitoring';
 import { fetchParentPinStatus, lockParentMode, pinFailureMessage, setParentPin, verifyParentPin } from '../lib/pin';
+import { fetchChildUnlockStatus, lockChildSession } from '../lib/childPin';
+import { setVisiting as setVisitFlag } from '../lib/visitMode';
 
 /** 這個分頁目前選的小孩；分頁關掉就消失，所以重新打開網站會回到使用者清單 */
 const CHILD_TAB_KEY = 'questmon-child-tab';
+/** 這個分頁是在「參觀」這個小孩（只能看不能動） */
+const VISIT_TAB_KEY = 'questmon-child-visit';
+/** 孩子畫面開著時，多久跟伺服器確認一次密碼解鎖還在（順便延長） */
+const CHILD_HEARTBEAT_MS = 5 * 60 * 1000;
 /** 這個分頁輸入過家長 PIN；分頁關掉就消失，重新打開要再輸入（伺服器那邊也要還在解鎖期限內） */
 const PARENT_TAB_KEY = 'parent-auth';
 /** 家長模式開著時，多久跟伺服器確認一次（順便延長解鎖） */
@@ -20,6 +26,12 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [loading, setLoading] = useState(true);
     /** 家長還沒設定 PIN（新家庭）：進家長模式後先強制設定 */
     const [parentNeedsPinSetup, setParentNeedsPinSetup] = useState(false);
+    /** 正在參觀別的孩子的家：只能看不能動 */
+    const [visiting, setVisitingState] = useState(false);
+    const setVisiting = (value: boolean) => {
+        setVisitFlag(value);
+        setVisitingState(value);
+    };
 
     // 1. Initialize Supabase Auth Listener
     useEffect(() => {
@@ -100,6 +112,21 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
                             return;
                         }
 
+                        if (data.role === 'child') {
+                            const visit = sessionStorage.getItem(VISIT_TAB_KEY) === data.id;
+                            // 有密碼的孩子：這台裝置的解鎖已經失效（逾時、別人換過人）就回到使用者清單
+                            if (!visit) {
+                                const status = await fetchChildUnlockStatus(data.id).catch(() => null);
+                                if (status && !status.unlocked) {
+                                    localStorage.removeItem('questmon-current-profile-id');
+                                    sessionStorage.removeItem(CHILD_TAB_KEY);
+                                    setUserState(null);
+                                    return;
+                                }
+                            }
+                            setVisiting(visit);
+                        }
+
                         // Security Check: If restoring a Parent profile, require active session auth
                         if (data.role === 'parent') {
                             const tabVerified = sessionStorage.getItem(PARENT_TAB_KEY) === 'verified';
@@ -138,6 +165,11 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         if (newUser?.role === 'child') sessionStorage.setItem(CHILD_TAB_KEY, newUser.id);
         else sessionStorage.removeItem(CHILD_TAB_KEY);
+        if (newUser?.role !== 'child') {
+            sessionStorage.removeItem(VISIT_TAB_KEY);
+            setVisitFlag(false);
+            setVisitingState(false);
+        }
     };
 
     const registerUser = async (userData: Omit<Profile, 'id' | 'created_at' | 'family_id'>) => {
@@ -185,7 +217,14 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
     };
 
-    const loginAsChild = async (childId: string) => {
+    /**
+     * 進孩子的畫面。
+     * - visit：參觀，只能看不能動。
+     * - pinVerified：剛輸對這個孩子的密碼（伺服器已經把這台裝置解鎖給他）。
+     * 其他情況先把這台裝置原本解鎖的孩子鎖回去，換人之後不會沿用上一個孩子的解鎖。
+     */
+    const loginAsChild = async (childId: string, options: { visit?: boolean; pinVerified?: boolean } = {}) => {
+        if (!options.pinVerified) await lockChildSession().catch(() => undefined);
         try {
             const { data, error } = await supabase
                 .from('profiles')
@@ -196,6 +235,10 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
             if (error) throw error;
             if (data) {
+                const visit = options.visit === true;
+                setVisiting(visit);
+                if (visit) sessionStorage.setItem(VISIT_TAB_KEY, data.id);
+                else sessionStorage.removeItem(VISIT_TAB_KEY);
                 setUser(data);
             } else {
                 throw new Error('找不到此孩子的資料');
@@ -247,6 +290,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const logout = async () => {
         await lockParentMode().catch(() => undefined);
+        await lockChildSession().catch(() => undefined);
         sessionStorage.removeItem(PARENT_TAB_KEY);
         await supabase.auth.signOut();
         setUserState(null);
@@ -255,6 +299,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const exitProfile = () => {
+        if (user?.role === 'child') lockChildSession().catch(() => undefined);
         setUser(null);
     };
 
@@ -298,6 +343,31 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
     }, [isParent]);
 
+    // 孩子畫面開著時定期跟伺服器確認：延長密碼解鎖；已經失效就回到使用者清單
+    const activeChildId = user?.role === 'child' && !visiting ? user.id : null;
+    useEffect(() => {
+        if (!activeChildId) return;
+        let cancelled = false;
+        const check = async () => {
+            try {
+                const status = await fetchChildUnlockStatus(activeChildId, true);
+                if (!cancelled && !status.unlocked) setUser(null);
+            } catch {
+                /* 網路暫時不通、或伺服器還沒更新：下次再確認 */
+            }
+        };
+        const timer = window.setInterval(check, CHILD_HEARTBEAT_MS);
+        const onVisible = () => {
+            if (document.visibilityState === 'visible') check();
+        };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            cancelled = true;
+            window.clearInterval(timer);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
+    }, [activeChildId]);
+
     return (
         <UserContext.Provider value={{
             session,
@@ -307,6 +377,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setUser,
             registerUser,
             loginAsChild,
+            visiting,
             loginAsParent,
             parentNeedsPinSetup,
             changeParentPin,

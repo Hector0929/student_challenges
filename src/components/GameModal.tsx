@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { isVisiting, notifyVisitBlocked } from '../lib/visitMode';
 import { createPortal } from 'react-dom';
 import { X, Star, Clock, Play, PauseCircle, ArrowLeft, Home, Square } from 'lucide-react';
 import { RPGDialog } from './RPGDialog';
@@ -539,6 +540,10 @@ export const GameModal: React.FC<GameModalProps> = ({
     const progressPercent = (timeRemaining / GAME_DURATION_SECONDS) * 100;
 
     const handleStartGame = async () => {
+        if (isVisiting()) {
+            notifyVisitBlocked();
+            return;
+        }
         if (budget?.exhausted) {
             setPhase('limit');
             return;
@@ -760,6 +765,10 @@ export const GameModal: React.FC<GameModalProps> = ({
                             {isPractice ? (
                                 <button
                                     onClick={() => {
+                                        if (isVisiting()) {
+                                            notifyVisitBlocked();
+                                            return;
+                                        }
                                         practiceRewardHandledRef.current = false;
                                         setTimeRemaining(GAME_DURATION_SECONDS);
                                         setPhase('playing');

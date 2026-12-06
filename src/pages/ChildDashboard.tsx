@@ -16,6 +16,7 @@ import { computeTodayProgress } from '../lib/todayProgress';
 import { useMountOnFirstOpen } from '../hooks/useMountOnFirstOpen';
 import { ProfileAvatar } from '../features/avatar/ProfileAvatar';
 import { useDailyGameTime, useTrackGameTime } from '../hooks/useDailyGameTime';
+import { notifyVisitBlocked } from '../lib/visitMode';
 
 // 怪獸塔、世界島、商店、3D 群島都是第一次打開時才下載（見 useMountOnFirstOpen）
 const MonsterTowerV4 = lazy(() =>
@@ -53,7 +54,9 @@ const greetingByHour = () => {
  * 平板以上兩欄：左欄任務、右欄學習與入口；全部學習橫跨兩欄。
  */
 export const ChildDashboard: React.FC<ChildDashboardProps> = ({ userId, onGoHome }) => {
-    const { user } = useUser();
+    const { user, visiting } = useUser();
+    /** 參觀別人的家：會改東西的按鈕只跳提示 */
+    const unlessVisiting = (fn: () => void) => () => (visiting ? notifyVisitBlocked() : fn());
     const { data: allQuests, isLoading: questsLoading } = useQuests();
     const quests = allQuests?.filter((quest) => isQuestVisibleToChild(quest, userId)) ?? [];
     const { data: logs, isLoading: logsLoading } = useDailyLogs(userId);
@@ -79,7 +82,7 @@ export const ChildDashboard: React.FC<ChildDashboardProps> = ({ userId, onGoHome
         setIsTowerOpen(false);
         setGameTimeNotice(true);
     }
-    const openTower = () => (gameTime.exhausted ? setGameTimeNotice(true) : setIsTowerOpen(true));
+    const openTower = unlessVisiting(() => (gameTime.exhausted ? setGameTimeNotice(true) : setIsTowerOpen(true)));
     const shopMounted = useMountOnFirstOpen(shopMode !== null);
     const islandMounted = useMountOnFirstOpen(isIslandOpen);
     const [showAllTodo, setShowAllTodo] = useState(false);
@@ -122,6 +125,7 @@ export const ChildDashboard: React.FC<ChildDashboardProps> = ({ userId, onGoHome
 
     const handleQuestClick = (questId: string) => {
         if (isQuestCompleted(questId)) return;
+        if (visiting) return notifyVisitBlocked();
         setSelectedQuestId(questId);
         setConfirmDialogOpen(true);
     };
@@ -269,7 +273,7 @@ export const ChildDashboard: React.FC<ChildDashboardProps> = ({ userId, onGoHome
                                     🎯 今日任務
                                     {todo.length > 0 && <span className="font-body text-sm font-normal ml-2 text-ink-soft">還有 {todo.length} 個</span>}
                                 </h2>
-                                <button type="button" onClick={() => setIsDialogOpen(true)} className="clay-btn py-2 px-3 text-sm cursor-pointer whitespace-nowrap rounded-control">
+                                <button type="button" onClick={unlessVisiting(() => setIsDialogOpen(true))} className="clay-btn py-2 px-3 text-sm cursor-pointer whitespace-nowrap rounded-control">
                                     ✨ 想要新任務
                                 </button>
                             </div>
@@ -326,7 +330,7 @@ export const ChildDashboard: React.FC<ChildDashboardProps> = ({ userId, onGoHome
                             done={progress.completed_quests}
                             total={progress.total_quests}
                             starBalance={starBalance || 0}
-                            onExchange={exchangeEnabled ? () => setIsExchangeDialogOpen(true) : undefined}
+                            onExchange={exchangeEnabled ? unlessVisiting(() => setIsExchangeDialogOpen(true)) : undefined}
                         />
 
                         {recommended && <div className="order-4 lg:order-none">{recommended}</div>}

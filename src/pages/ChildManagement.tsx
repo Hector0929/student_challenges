@@ -7,6 +7,8 @@ import type { Profile } from '../types/database';
 import { useUser } from '../contexts/UserContext';
 import { ProfileAvatar } from '../features/avatar/ProfileAvatar';
 import { AvatarEditor } from '../features/avatar/AvatarEditor';
+import { ChildPinSetting } from '../features/childLock/ChildPinSetting';
+import { fetchFamilyChildLocks } from '../lib/childPin';
 
 const RoomFullScreen = lazy(() => import('../features/room/RoomFullScreen').then((m) => ({ default: m.RoomFullScreen })));
 
@@ -36,6 +38,12 @@ export const ChildManagement: React.FC = () => {
             if (error) throw error;
             return data as Profile[];
         },
+    });
+
+    // 孩子的密碼保護（伺服器還沒更新時當作都沒設定）
+    const { data: childLocks } = useQuery({
+        queryKey: ['child_locks'],
+        queryFn: () => fetchFamilyChildLocks().catch(() => ({ locks: [], unlocked_child: null })),
     });
 
     // Create child mutation
@@ -189,6 +197,7 @@ export const ChildManagement: React.FC = () => {
                                             ))}
                                         </select>
                                     </label>
+                                    <ChildPinSetting child={child} lock={childLocks?.locks.find((l) => l.child_id === child.id)} />
                                 </div>
                                 <button
                                     onClick={() => handleDelete(child)}

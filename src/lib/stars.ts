@@ -51,5 +51,7 @@ export function starErrorMessage(error: unknown): string {
     if (/deposit already matured/.test(msg)) return '定存已經到期，請直接領取';
     if (/deposit not found/.test(msg)) return '找不到定存單';
     if (/invalid amount/.test(msg)) return '金額不正確';
+    if (/child pin required/.test(msg)) return '要先輸入自己的密碼才能用星幣喔，請回到選人畫面重新進來';
+    if (/參觀中/.test(msg)) return '參觀中，只能看不能動喔';
     return '星幣操作失敗，請稍後再試';
 }

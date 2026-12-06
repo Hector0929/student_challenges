@@ -13,6 +13,7 @@ import { ForcePinSetup } from './components/ForcePinSetup';
 import { ResetPassword } from './pages/ResetPassword';
 import { supabase } from './lib/supabase';
 import { ProfileAvatar } from './features/avatar/ProfileAvatar';
+import { VisitBanner, VisitBlockedToast } from './features/childLock/VisitBanner';
 import './index.css';
 
 // 各頁面分開打包：孩子端不會下載家長頁，家長端也不會下載 3D 群島與怪獸塔
@@ -40,7 +41,7 @@ const queryClient = new QueryClient({
 });
 
 function AppContent() {
-  const { session, user, loginAsChild, parentNeedsPinSetup, logout, exitProfile, lockParent, loading } = useUser();
+  const { session, user, loginAsChild, visiting, parentNeedsPinSetup, logout, exitProfile, lockParent, loading } = useUser();
 
   // Enable global realtime updates
   useRealtimeSubscription(user?.id);
@@ -75,8 +76,8 @@ function AppContent() {
   };
   // Handler for child selection
   // 孩子的主首頁是儀表板；群島從儀表板的入口列進去
-  const handleChildSelected = async (child: Profile) => {
-    await loginAsChild(child.id);
+  const handleChildSelected = async (child: Profile, options?: { visit?: boolean; pinVerified?: boolean }) => {
+    await loginAsChild(child.id, options);
   };
 
   // 家長模式：RoleSelection 已經透過 loginAsParent 驗證 PIN 並切換身分，這裡不用再做什麼
@@ -160,7 +161,7 @@ function AppContent() {
             <div className="flex items-center gap-2">
               <ProfileAvatar profile={user} className="w-8 h-8" emojiClassName="text-xl" />
               <span className="font-bold">{user.name}</span>
-              <span className="text-ink-muted text-xs font-body">(小小冒險家)</span>
+              <span className="text-ink-muted text-xs font-body">{visiting ? '(參觀中 👀)' : '(小小冒險家)'}</span>
             </div>
           )}
         </div>
@@ -200,6 +201,9 @@ function AppContent() {
           )}
         </div>
       </div>
+
+      {user.role === 'child' && visiting && <VisitBanner name={user.name} onLeave={exitProfile} />}
+      {user.role === 'child' && <VisitBlockedToast />}
 
       {user.role === 'child' ? (
         <Suspense fallback={<PageLoading />}>

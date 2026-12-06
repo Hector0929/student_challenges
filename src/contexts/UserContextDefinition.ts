@@ -9,7 +9,10 @@ export interface UserContextType {
     loading: boolean;
     setUser: (user: Profile | null) => void;
     registerUser: (userData: Omit<Profile, 'id' | 'created_at' | 'family_id'>) => Promise<void>;
-    loginAsChild: (childId: string) => Promise<void>;
+    /** visit：參觀（只能看不能動）；pinVerified：剛輸對這個孩子的密碼 */
+    loginAsChild: (childId: string, options?: { visit?: boolean; pinVerified?: boolean }) => Promise<void>;
+    /** 正在參觀別的孩子的家 */
+    visiting: boolean;
     loginAsParent: (pin?: string) => Promise<void>;
     /** 家長還沒設定 PIN：進家長模式後先強制設定 */
     parentNeedsPinSetup: boolean;

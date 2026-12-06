@@ -9,9 +9,12 @@ import { isQuestVisibleToChild, useDailyLogs, useQuests, useStarBalance } from '
 import { computeTodayProgress } from '../lib/todayProgress';
 import { formatStars } from '../lib/formatStars';
 import { ProfileAvatar } from '../features/avatar/ProfileAvatar';
+import { fetchFamilyChildLocks, type ChildLock } from '../lib/childPin';
+import { ChildPinDialog } from '../features/childLock/ChildPinDialog';
 
 interface RoleSelectionProps {
-    onChildSelected: (child: Profile) => void;
+    /** visit：只是參觀；pinVerified：剛輸對孩子的密碼 */
+    onChildSelected: (child: Profile, options?: { visit?: boolean; pinVerified?: boolean }) => void;
     onParentAuthenticated: () => void;
 }
 
@@ -30,6 +33,19 @@ export const RoleSelection: React.FC<RoleSelectionProps> = ({ onChildSelected, o
     const [showParentDialog, setShowParentDialog] = useState(false);
     const [parentPassword, setParentPassword] = useState('');
     const [error, setError] = useState('');
+    /** 點了有密碼保護的孩子：先問密碼或參觀 */
+    const [pinFor, setPinFor] = useState<{ child: Profile; lock: ChildLock } | null>(null);
+    // 伺服器還沒更新（沒有這個函式）時當作大家都沒設定密碼
+    const { data: childLocks } = useQuery({
+        queryKey: ['child_locks'],
+        queryFn: () => fetchFamilyChildLocks().catch(() => ({ locks: [], unlocked_child: null })),
+    });
+    const lockOf = (childId: string) => childLocks?.locks.find((l) => l.child_id === childId);
+    const selectChild = (child: Profile) => {
+        const lock = lockOf(child.id);
+        if (lock) setPinFor({ child, lock });
+        else onChildSelected(child);
+    };
 
     const { data: wordFeed } = useFamilyWordFeed();
     const { data: children, isLoading } = useQuery({
@@ -143,7 +159,7 @@ export const RoleSelection: React.FC<RoleSelectionProps> = ({ onChildSelected, o
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
                         {children && children.length > 0 ? (
                             children.map((child, i) => (
-                                <ChildCard key={child.id} child={child} colors={ISLAND_COLORS[i % ISLAND_COLORS.length]} onSelect={() => onChildSelected(child)} />
+                                <ChildCard key={child.id} child={child} colors={ISLAND_COLORS[i % ISLAND_COLORS.length]} locked={!!lockOf(child.id)} onSelect={() => selectChild(child)} />
                             ))
                         ) : (
                             <div className="col-span-full text-center py-8 text-ink-muted">
@@ -171,6 +187,22 @@ export const RoleSelection: React.FC<RoleSelectionProps> = ({ onChildSelected, o
                     )}
                 </div>
             </div>
+
+            {pinFor && (
+                <ChildPinDialog
+                    child={pinFor.child}
+                    kind={pinFor.lock.kind}
+                    onUnlocked={() => {
+                        setPinFor(null);
+                        onChildSelected(pinFor.child, { pinVerified: true });
+                    }}
+                    onVisit={() => {
+                        setPinFor(null);
+                        onChildSelected(pinFor.child, { visit: true });
+                    }}
+                    onCancel={() => setPinFor(null)}
+                />
+            )}
 
             {/* Parent Password Dialog */}
             {showParentDialog && (
@@ -262,7 +294,7 @@ export const RoleSelection: React.FC<RoleSelectionProps> = ({ onChildSelected, o
 const HEX = 'polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%)';
 
 /** 一張孩子卡＝一個點擊目標；卡上顯示今天還差幾個任務和星幣，兼當家庭總覽 */
-function ChildCard({ child, colors, onSelect }: { child: Profile; colors: [string, string]; onSelect: () => void }) {
+function ChildCard({ child, colors, locked, onSelect }: { child: Profile; colors: [string, string]; locked: boolean; onSelect: () => void }) {
     const [ground, sea] = colors;
     const { data: quests, isLoading: questsLoading } = useQuests('active', child.family_id);
     const { data: logs, isLoading: logsLoading } = useDailyLogs(child.id);
@@ -281,7 +313,7 @@ function ChildCard({ child, colors, onSelect }: { child: Profile; colors: [strin
             onClick={onSelect}
             className="group clay-card p-4 flex flex-col items-center gap-1.5 min-w-0 cursor-pointer hover:-translate-y-1 transition-transform"
             style={{ borderRadius: '20px', background: `linear-gradient(180deg, #ffffff 0%, ${sea} 100%)` }}
-            title={`${child.name} 的首頁`}
+            title={locked ? `${child.name} 的首頁（有密碼保護）` : `${child.name} 的首頁`}
             data-testid={`child-dashboard-${child.id}`}
         >
             {/* 小島頭像＋今日進度環（以解鎖遊戲的門檻為滿） */}
@@ -310,6 +342,7 @@ function ChildCard({ child, colors, onSelect }: { child: Profile; colors: [strin
             </div>
             <span className="font-heading font-bold text-base sm:text-lg leading-tight truncate max-w-full text-ink">
                 {child.name}
+                {locked && <span className="ml-1 text-sm" aria-label="有密碼保護">🔒</span>}
             </span>
             <span className="font-body text-xs font-bold" style={{ color: p.total === 0 ? 'var(--color-text-muted)' : p.allDone || p.unlocked ? 'var(--color-primary-dark)' : '#B45309' }}>
                 {loading ? '　' : p.total === 0 ? '今天還沒有任務' : p.allDone ? '今天完成了 🎉' : p.unlocked ? '遊戲時間解鎖 🎮' : `還差 ${p.left} 個任務`}
