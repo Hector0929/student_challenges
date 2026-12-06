@@ -63,6 +63,7 @@ export const SCHEMA_FILES = [
     'secure_star_economy',
     'add_child_pins',
     'secure_child_writes',
+    'add_delete_child',
 ];
 
 export interface LocalSupabase {

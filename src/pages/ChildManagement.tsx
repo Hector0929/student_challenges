@@ -75,21 +75,25 @@ export const ChildManagement: React.FC = () => {
     // Delete child mutation
     const deleteChildMutation = useMutation({
         mutationFn: async (childId: string) => {
-            const { error } = await supabase
-                .from('profiles')
-                .delete()
-                .eq('id', childId);
-
+            // 伺服器函式：限家長模式、限自己家的孩子，孩子的紀錄會一起刪掉
+            const { error } = await supabase.rpc('delete_family_child', { p_child_id: childId });
             if (error) throw error;
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['children'] });
+            queryClient.invalidateQueries({ queryKey: ['child_locks'] });
             alert('刪除成功！');
         },
         onError: (error) => {
             console.error('刪除失敗:', error);
             const msg = error instanceof Error ? error.message : String(error);
-            alert(`刪除失敗：${msg}\n\n請確認：\n1. 孩子是否有相關的任務紀錄\n2. 資料庫權限設定是否正確`);
+            alert(
+                /delete_family_child|schema cache/.test(msg)
+                    ? '刪除失敗：請先在 Supabase SQL Editor 執行 supabase/add_delete_child.sql。'
+                    : /parent pin required/.test(msg)
+                      ? '刪除失敗：請先輸入家長 PIN 進入家長模式。'
+                      : `刪除失敗：${msg}`,
+            );
         },
     });
 
@@ -115,7 +119,7 @@ export const ChildManagement: React.FC = () => {
     };
 
     const handleDelete = (child: Profile) => {
-        if (confirm(`確定要刪除 ${child.name} 的帳號嗎？\n\n注意：這將會刪除所有相關的任務紀錄。`)) {
+        if (confirm(`確定要刪除 ${child.name} 的帳號嗎？\n\n注意：${child.name}的星幣、任務紀錄、學習進度和遊戲存檔都會一起刪除，無法復原。`)) {
             deleteChildMutation.mutate(child.id);
         }
     };
