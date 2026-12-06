@@ -25,6 +25,7 @@ const MonsterTowerV4 = lazy(() =>
     })),
 );
 const ShopModal = lazy(() => import('../components/ShopModal').then((m) => ({ default: m.ShopModal })));
+const RoomVisit = lazy(() => import('../features/room/RoomVisit').then((m) => ({ default: m.RoomVisit })));
 const RoomFullScreen = lazy(() => import('../features/room/RoomFullScreen').then((m) => ({ default: m.RoomFullScreen })));
 const ChallengeIslandFullScreen = lazy(() =>
     import('../features/challengeIsland/ChallengeIslandFullScreen').then((m) => ({
@@ -376,7 +377,12 @@ export const ChildDashboard: React.FC<ChildDashboardProps> = ({ userId, onGoHome
                     <ExchangeRequestDialog isOpen={isExchangeDialogOpen} onClose={() => setIsExchangeDialogOpen(false)} />
                     {isRoomOpen && user && (
                         <Suspense fallback={null}>
-                            <RoomFullScreen isOpen onClose={() => setIsRoomOpen(false)} profile={user} />
+                            {visiting ? (
+                                // 參觀別人的家：房間只能看，不能佈置
+                                <RoomVisit host={user} others={[]} onVisit={() => undefined} onBack={() => setIsRoomOpen(false)} backLabel="離開房間" />
+                            ) : (
+                                <RoomFullScreen isOpen onClose={() => setIsRoomOpen(false)} profile={user} />
+                            )}
                         </Suspense>
                     )}
 

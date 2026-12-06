@@ -27,9 +27,11 @@ interface RoomVisitProps {
     others: VisitProfile[];
     onVisit: (p: VisitProfile) => void;
     onBack: () => void;
+    /** 返回按鈕的文字（從自己的房間來是「回我的房間」） */
+    backLabel?: string;
 }
 
-export const RoomVisit: React.FC<RoomVisitProps> = ({ host, others, onVisit, onBack }) => {
+export const RoomVisit: React.FC<RoomVisitProps> = ({ host, others, onVisit, onBack, backLabel = '回我的房間' }) => {
     const size = roomSizeFromOwned(normalizeOwned(host.owned_cosmetics));
     const saved = normalizeRoom(host.room_config, size);
     const room = saved ?? normalizeRoom(DEFAULT_ROOM, size) ?? DEFAULT_ROOM;
@@ -56,7 +58,7 @@ export const RoomVisit: React.FC<RoomVisitProps> = ({ host, others, onVisit, onB
         <div className="fixed inset-0 z-[60] flex flex-col bg-[#FFF8EE]" role="dialog" aria-modal="true" aria-label={`參觀 ${host.name} 的房間`}>
             <header className="flex items-center gap-2 px-3 py-2 border-b-[3px] border-line bg-white">
                 <button type="button" onClick={onBack} className="flex items-center gap-1 px-3 py-2 rounded-control border-2 border-line bg-white font-heading text-sm text-ink cursor-pointer hover:bg-surface">
-                    <ArrowLeft size={16} /> 回我的房間
+                    <ArrowLeft size={16} /> {backLabel}
                 </button>
                 <h1 className="font-heading text-lg font-bold text-ink truncate flex-1 text-center">🚪 {host.name} 的房間</h1>
                 <span className="hidden sm:inline px-2.5 py-1 rounded-full bg-sky-50 border-2 border-sky-200 font-heading text-xs text-sky-800">參觀中・只能看</span>

@@ -62,6 +62,7 @@ export const SCHEMA_FILES = [
     'add_account_self_service',
     'secure_star_economy',
     'add_child_pins',
+    'secure_child_writes',
 ];
 
 export interface LocalSupabase {

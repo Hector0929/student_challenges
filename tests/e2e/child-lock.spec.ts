@@ -94,6 +94,63 @@ test('伺服器：有密碼的孩子要解鎖才能動星幣、任務和兌換�
     expect((await tablet.rpc('earn_stars', { p_user_id: an.id, p_amount: 5, p_game_id: 'g' })).error).toBeNull();
 });
 
+test('伺服器（第二步）：學習進度、存檔、怪獸塔、遊戲時間、捏臉、房間、許願也要解鎖', async () => {
+    const f = await createFamily([
+        { name: '小安', stars: 0 },
+        { name: '小樂', stars: 0 },
+    ]);
+    const [an, le] = f.children;
+    await setParentPin(f, PARENT_PIN);
+    const parent = await protect(f, an.id, 'digits', KID_PIN);
+    const wish = (await f.admin.from('quests').insert({ title: '想去公園', status: 'pending', created_by: f.parentId }).select('id').single()).data!;
+
+    const writes = (c: SupabaseClient, kid: string) => ({
+        concept: () => c.from('concept_progress').upsert({ user_id: kid, concept_id: 'math.g3.add-4digit', level: 4 }, { onConflict: 'user_id,concept_id' }),
+        word: () => c.from('word_progress').upsert({ user_id: kid, word: 'apple', level: 4 }, { onConflict: 'user_id,word' }),
+        save: () => c.from('game_saves').upsert({ user_id: kid, game_id: 'word_quest', data: { hacked: true } }, { onConflict: 'user_id,game_id' }),
+        avatar: () => c.rpc('set_avatar_config', { p_profile_id: kid, p_config: { hair: 'twin' } }),
+        room: () => c.rpc('set_room_config', { p_profile_id: kid, p_config: { v: 1, items: [] } }),
+        time: () => c.rpc('add_game_time', { p_profile_id: kid, p_seconds: 60 }),
+        wish: () => c.from('quest_assignments').insert({ quest_id: wish.id, child_id: kid }),
+    });
+
+    const tablet = await device(f);
+    // 參觀：打開怪獸塔會建立預設進度，這沒關係；但不能往上爬
+    expect((await tablet.rpc('get_tower_progress', { p_user_id: an.id })).error).toBeNull();
+    expect((await tablet.rpc('update_tower_progress', { p_user_id: an.id, p_current_floor: 50, p_dice_count: 99 })).data).toMatchObject({ success: false });
+    expect((await tablet.rpc('reset_tower_progress', { p_user_id: an.id })).error?.message).toContain('child pin required');
+    for (const [name, run] of Object.entries(writes(tablet, an.id))) {
+        expect((await run()).error, name).not.toBeNull();
+    }
+    const tower = (await f.admin.from('tower_progress').select('current_floor, dice_count').eq('user_id', an.id).single()).data!;
+    expect(tower).toEqual({ current_floor: 1, dice_count: 3 });
+    expect((await f.admin.from('concept_progress').select('user_id').eq('user_id', an.id)).data).toEqual([]);
+    expect((await f.admin.from('word_progress').select('user_id').eq('user_id', an.id)).data).toEqual([]);
+    expect((await f.admin.from('game_saves').select('user_id').eq('user_id', an.id)).data).toEqual([]);
+    expect((await f.admin.from('game_time_daily').select('user_id').eq('user_id', an.id)).data).toEqual([]);
+    expect((await f.admin.from('quest_assignments').select('child_id').eq('child_id', an.id)).data).toEqual([]);
+    const look = (await f.admin.from('profiles').select('avatar_config, room_config').eq('id', an.id).single()).data!;
+    expect(look).toEqual({ avatar_config: null, room_config: null });
+
+    // 小樂沒有密碼：照舊
+    for (const [name, run] of Object.entries(writes(tablet, le.id))) {
+        expect((await run()).error, name).toBeNull();
+    }
+
+    // 解鎖小安之後都可以
+    expect((await tablet.rpc('verify_child_pin', { p_child_id: an.id, p_pin: KID_PIN })).data).toEqual({ ok: true });
+    for (const [name, run] of Object.entries(writes(tablet, an.id))) {
+        expect((await run()).error, name).toBeNull();
+    }
+    expect((await tablet.rpc('update_tower_progress', { p_user_id: an.id, p_current_floor: 2 })).data).toMatchObject({ success: true });
+
+    // 家長模式幫忙捏臉、佈置照常
+    expect((await tablet.rpc('lock_child_session')).error).toBeNull();
+    expect((await parent.rpc('set_avatar_config', { p_profile_id: an.id, p_config: { hair: 'short' } })).error).toBeNull();
+    expect((await parent.rpc('set_room_config', { p_profile_id: an.id, p_config: { v: 1, items: [] } })).error).toBeNull();
+
+});
+
 test('伺服器：輸錯 5 次鎖 5 分鐘；圖案密碼', async () => {
     const f = await createFamily([{ name: '小安', stars: 0 }]);
     const an = f.children[0];
@@ -167,6 +224,10 @@ test('畫面：家長設定密碼；其他孩子只能參觀；輸對密碼才�
     await expect(page.getByText(/你正在參觀 小安 的家/)).toBeVisible();
     await page.getByRole('button', { name: /怪獸塔/ }).click();
     await expect(page.getByRole('alert').filter({ hasText: '參觀中，只能看不能動喔' })).toBeVisible();
+    // 房間只能看
+    await page.getByRole('button', { name: '我的房間' }).click();
+    await expect(page.getByRole('dialog', { name: '參觀 小安 的房間' })).toBeVisible();
+    await page.getByRole('button', { name: '離開房間' }).click();
 
     // 換回選人畫面，輸錯再輸對
     await page.getByRole('button', { name: '回去選自己' }).click();
