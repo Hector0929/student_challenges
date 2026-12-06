@@ -11,10 +11,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# 固定 Ubuntu 版本：ubuntu-latest 換新版時，Playwright 還不一定支援，安裝瀏覽器會失敗
 jobs:
   check:
     name: 型別、lint、單元測試、打包
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -30,7 +31,7 @@ jobs:
   e2e:
     name: 端對端測試（本機測試資料庫）
     needs: check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
