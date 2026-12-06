@@ -42,5 +42,10 @@ export default defineConfig({
     setupFiles: './src/test/setup.ts',
     // tests/ 是 Playwright 的瀏覽器測試（npx playwright test），不給 vitest 跑
     exclude: [...configDefaults.exclude, 'tests/**'],
+    // 單元測試不連任何資料庫：給假的網址和金鑰，GitHub 上沒有 .env 也能建立 supabase 用戶端
+    env: {
+      VITE_SUPABASE_URL: 'http://127.0.0.1:54321',
+      VITE_SUPABASE_ANON_KEY: 'unit-test-anon-key',
+    },
   },
 })
