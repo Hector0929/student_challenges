@@ -137,44 +137,46 @@ describe('SentenceHero 存檔結構與 game_saves 相容性', () => {
   });
 });
 
-describe('三段式關卡與出題生成器', () => {
-  it('從例句自動抽取實詞並略過常見虛詞', () => {
+describe('三段式關卡與全例句排列組合出題生成器', () => {
+  it('從英文例句正確切分單字', () => {
     const words = extractContentWords('The happy dog runs in the park.');
-    expect(words).toEqual(['happy', 'dog', 'runs', 'park']);
+    expect(words).toEqual(['The', 'happy', 'dog', 'runs', 'in', 'the', 'park']);
   });
 
-  it('Stage 1 生成生字 4 選 1，且包含唯一正確答案與 4 個不重複選項', () => {
+  it('Stage 1 生成純淨例句積木重組（0 個干擾詞）', () => {
     const rng = makeSeqRng([0.1, 0.4, 0.7, 0.2]);
     const qs = generateStageQuestions('stage1_monster', SAMPLE_SENTENCES, rng);
     expect(qs).toHaveLength(4);
     for (const q of qs) {
-      expect(q.kind).toBe('vocab_choice');
-      expect(q.options).toHaveLength(4);
-      expect(new Set(q.options).size).toBe(4);
-      expect(q.options).toContain(q.answer);
+      expect(q.kind).toBe('scramble');
+      expect(Array.isArray(q.answer)).toBe(true);
+      expect(q.tiles?.length).toBe((q.answer as string[]).length);
+      expect(q.tiles).not.toEqual(q.answer);
     }
   });
 
-  it('Stage 2 生成關鍵字克漏字與單字積木重組', () => {
+  it('Stage 2 生成含 1 個干擾詞的例句積木重組', () => {
     const rng = makeSeqRng([0.2, 0.6, 0.3, 0.8]);
     const qs = generateStageQuestions('stage2_elite', SAMPLE_SENTENCES, rng);
-    expect(qs[0].kind).toBe('cloze');
-    expect(qs[0].prompt).toContain('_____');
-    expect(qs[0].options).toContain(qs[0].answer);
-
-    expect(qs[1].kind).toBe('scramble');
-    expect(Array.isArray(qs[1].answer)).toBe(true);
-    expect(qs[1].tiles?.length).toBe((qs[1].answer as string[]).length);
-    expect(qs[1].tiles).not.toEqual(qs[1].answer);
+    for (const q of qs) {
+      expect(q.kind).toBe('scramble');
+      expect(q.tiles?.length).toBe((q.answer as string[]).length + 1);
+      for (const word of q.answer as string[]) {
+        expect(q.tiles).toContain(word);
+      }
+    }
   });
 
-  it('Stage 3 生成混合例句重組與聽英選中', () => {
+  it('Stage 3 生成含 2 個干擾詞的例句積木重組', () => {
     const rng = makeSeqRng([0.3, 0.5, 0.9, 0.1]);
     const qs = generateStageQuestions('stage3_boss', SAMPLE_SENTENCES, rng);
-    expect(qs[0].kind).toBe('scramble');
-    expect(qs[1].kind).toBe('listen_zh');
-    expect(qs[1].options).toHaveLength(4);
-    expect(qs[1].options).toContain(qs[1].answer);
+    for (const q of qs) {
+      expect(q.kind).toBe('scramble');
+      expect(q.tiles?.length).toBe((q.answer as string[]).length + 2);
+      for (const word of q.answer as string[]) {
+        expect(q.tiles).toContain(word);
+      }
+    }
   });
 });
 
@@ -225,19 +227,18 @@ describe('戰鬥引擎：護盾破防與主動技能', () => {
     expect(state.enemy.hp).toBeLessThan(state.enemy.maxHp);
   });
 
-  it('主動技能：提示卷軸可排除 2 個錯誤選項或揭示重組單字，治癒藥水恢復 40% Max HP', () => {
+  it('主動技能：提示卷軸可揭示重組下一個單字位置，治癒藥水恢復 40% Max HP', () => {
     const qs = generateStageQuestions('stage2_elite', SAMPLE_SENTENCES, makeSeqRng([0.1, 0.5]));
     const hero = getHeroStats(createDefaultSentenceHeroSave()); // Max HP = 100
     let state = createBattleState('stage2_elite', hero, qs);
 
-    // 克漏字題使用提示卷軸：排除 2 個錯誤選項
+    // 例句重組題使用提示卷軸：揭示第 1 個正確單字位置
     state = useHintSkill(state);
     expect(state.hintsRemaining).toBe(1);
-    expect(state.eliminatedOptions).toHaveLength(2);
-    expect(state.eliminatedOptions).not.toContain(state.questions[0].answer);
+    expect(state.revealedTileCount).toBe(1);
 
     // 故意答錯扣血後使用治癒藥水
-    state = submitAnswer(state, 'wrong_word');
+    state = submitAnswer(state, ['wrong', 'order']);
     const hpAfterHit = state.heroHp;
     expect(hpAfterHit).toBe(80);
 

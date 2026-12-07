@@ -39,6 +39,13 @@ const WEAPON_ICON: Record<WeaponId, string> = {
   legendary_sword: '🗡️',
 };
 
+const WEAPON_PROJECTILE: Record<WeaponId, string> = {
+  wooden_sword: '💨',
+  bronze_sword: '⚔️',
+  star_wand: '✨',
+  legendary_sword: '⚡',
+};
+
 export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
   battle,
   eventSeq,
@@ -61,8 +68,20 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
   const comboPct = Math.min(100, battle.combo * 20);
 
   const last = battle.lastEvent;
-  const heroAttacked = eventSeq > 0 && last && (last.type === 'hit' || last.type === 'crit' || last.type === 'shield_hit' || last.type === 'shield_broken');
+  const heroAttacked =
+    eventSeq > 0 &&
+    Boolean(last && (last.type === 'hit' || last.type === 'crit' || last.type === 'shield_hit' || last.type === 'shield_broken'));
   const enemyAttacked = eventSeq > 0 && last?.type === 'miss';
+  const partnerComboAttack = heroAttacked && battle.combo >= 2;
+  const isUltimate = heroAttacked && (last?.type === 'crit' || last?.type === 'shield_broken' || battle.combo >= 3);
+
+  const moveBannerText = last?.type === 'shield_broken'
+    ? '💥 護盾粉碎！SHIELD BREAK!'
+    : last?.type === 'crit' || battle.combo >= 3
+      ? '🔥 究極例句奧義！'
+      : partnerComboAttack
+        ? `🐾 ${partner.name}合體連擊！`
+        : '⚔️ 語序斬擊！';
 
   return (
     <div
@@ -72,6 +91,20 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
       }`}
       style={{ background: STAGE_BG[battle.stage] }}
     >
+      {/* 必殺技／受擊全場閃光 */}
+      {isUltimate && (
+        <div
+          key={`uflash-${eventSeq}`}
+          className="sh-ultimate-flash absolute inset-0 bg-amber-300/40 pointer-events-none z-20"
+        />
+      )}
+      {enemyAttacked && (
+        <div
+          key={`mflash-${eventSeq}`}
+          className="sh-ultimate-flash absolute inset-0 bg-rose-600/35 pointer-events-none z-20"
+        />
+      )}
+
       {/* 舞台地板格線與遠景光暈 */}
       <div className="absolute top-8 left-1/2 -translate-x-1/2 w-28 h-28 rounded-full bg-white/15 blur-xl pointer-events-none" />
       <div
@@ -144,19 +177,23 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
         </div>
       </div>
 
-      {/* 爆擊／破盾大招斜切字卡 */}
-      {eventSeq > 0 && (last?.type === 'crit' || last?.type === 'shield_broken') && (
+      {/* 招式名稱斜切字卡（每次命中都演出不同招式） */}
+      {heroAttacked && (
         <div
           key={`banner-${eventSeq}`}
-          className="sh-slash-banner absolute top-20 left-1/2 z-30 px-5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 border-2 border-white text-white font-black text-xs sm:text-sm tracking-wider shadow-xl pointer-events-none"
+          className={`sh-slash-banner absolute top-20 left-1/2 z-30 px-5 py-1.5 rounded-xl border-2 border-white text-white font-black text-xs sm:text-sm tracking-wider shadow-xl pointer-events-none ${
+            isUltimate
+              ? 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500'
+              : 'bg-gradient-to-r from-sky-600 to-indigo-600'
+          }`}
         >
-          {last.type === 'shield_broken' ? '💥 SHIELD BREAK!' : '⚡ SENTENCE SLASH!'}
+          {moveBannerText}
         </div>
       )}
 
       {/* 角色對峙區 */}
       <div className="absolute inset-x-0 bottom-10 flex items-end justify-between px-5 sm:px-14 z-10">
-        {/* 左側我方：房間全身造型主角 + 武器 + 怪獸夥伴 */}
+        {/* 左側我方：房間全身造型主角 + 武器 + 怪獸夥伴合擊 */}
         <div
           key={`hero-${eventSeq}`}
           className={`relative flex items-end ${
@@ -174,7 +211,11 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
             <div className="w-16 h-2.5 bg-black/40 rounded-full blur-[1px] -mt-2" />
           </div>
 
-          <div className="flex flex-col items-center -ml-4">
+          <div
+            className={`flex flex-col items-center -ml-4 ${
+              partnerComboAttack ? 'sh-partner-dash' : ''
+            }`}
+          >
             <img
               src={partner.image}
               alt={partner.name}
@@ -196,14 +237,22 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
           )}
         </div>
 
-        {/* 中央打擊火花 */}
+        {/* 武器劍氣 / 魔法飛彈 & 中央火花 */}
         {heroAttacked && (
-          <div
-            key={`spark-${eventSeq}`}
-            className="sh-spark-pop absolute left-1/2 bottom-16 text-4xl sm:text-5xl pointer-events-none z-20"
-          >
-            {last?.type === 'crit' ? '⚡' : '💥'}
-          </div>
+          <>
+            <div
+              key={`proj-${eventSeq}`}
+              className="sh-projectile-fly absolute left-1/2 bottom-16 text-3xl sm:text-4xl pointer-events-none z-20"
+            >
+              {WEAPON_PROJECTILE[weaponId]}
+            </div>
+            <div
+              key={`spark-${eventSeq}`}
+              className="sh-spark-pop absolute left-1/2 bottom-16 text-4xl sm:text-5xl pointer-events-none z-20"
+            >
+              {isUltimate ? '🔥' : '💥'}
+            </div>
+          </>
         )}
 
         {/* 右側敵方：怪獸圖鑑對手 */}

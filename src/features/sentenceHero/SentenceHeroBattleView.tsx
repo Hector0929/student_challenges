@@ -23,10 +23,10 @@ interface SentenceHeroBattleViewProps {
 }
 
 const KIND_BADGE: Record<string, string> = {
-  vocab_choice: '生字 4 選 1（1.0×）',
-  cloze: '克漏字填空（1.2×）',
-  scramble: '例句積木重組（1.5×）',
-  listen_zh: '聽英選中（1.0×）',
+  vocab_choice: '例句重組',
+  cloze: '例句重組',
+  scramble: '例句排列組合（1.5×）',
+  listen_zh: '例句重組',
 };
 
 export const SentenceHeroBattleView: React.FC<SentenceHeroBattleViewProps> = ({
@@ -76,11 +76,14 @@ export const SentenceHeroBattleView: React.FC<SentenceHeroBattleViewProps> = ({
 
   if (!question) return null;
 
+  const expectedCount = Array.isArray(question.answer) ? question.answer.length : 0;
+
   const handleToggleTile = (tileIdx: number) => {
     if (revealedTileIndices.includes(tileIdx)) return;
     if (userTileIndices.includes(tileIdx)) {
       setUserTileIndices((prev) => prev.filter((i) => i !== tileIdx));
     } else {
+      if (expectedCount > 0 && selectedTileIndices.length >= expectedCount) return;
       const word = question.tiles?.[tileIdx];
       if (word) speak(word);
       setUserTileIndices((prev) => [...prev, tileIdx]);
@@ -166,9 +169,22 @@ export const SentenceHeroBattleView: React.FC<SentenceHeroBattleViewProps> = ({
           </div>
         )}
 
+        {/* 答錯時顯示正確例句提示幫助記憶 */}
+        {battle.lastEvent?.type === 'miss' && (
+          <div className="px-3.5 py-2 rounded-2xl bg-rose-50 border-2 border-rose-200 text-rose-800 text-xs sm:text-sm font-bold">
+            💢 受到反擊！再試一次，正確語序參考：<span className="underline">{question.speechText}</span>
+          </div>
+        )}
+
         {/* 例句積木重組模式（scramble） */}
         {question.tiles && (
           <div className="space-y-3 pt-1">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+              <span>已選擇：{selectedTileIndices.length} / {expectedCount} 個單字</span>
+              {question.tiles.length > expectedCount && (
+                <span className="text-amber-700">⚠️ 內含 {question.tiles.length - expectedCount} 個干擾詞</span>
+              )}
+            </div>
             <div className="min-h-[52px] p-2.5 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/40 flex flex-wrap gap-1.5 items-center">
               {selectedTileIndices.length === 0 ? (
                 <span className="text-xs sm:text-sm text-slate-400">依序點擊下方單字積木拼出例句…</span>
@@ -217,7 +233,7 @@ export const SentenceHeroBattleView: React.FC<SentenceHeroBattleViewProps> = ({
               </button>
               <button
                 type="button"
-                disabled={selectedTileIndices.length !== question.tiles.length}
+                disabled={selectedTileIndices.length !== expectedCount}
                 onClick={handleSubmitScramble}
                 className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-bold text-xs sm:text-sm cursor-pointer disabled:cursor-not-allowed"
               >
