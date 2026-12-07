@@ -9,7 +9,7 @@ export const NOTEBOOK_SENTENCES: SentenceItem[] = [
   { id: 'nb-04', en: 'Tie your shoes.', zh: '綁好鞋帶。' },
   { id: 'nb-05', en: 'Zip up your jacket.', zh: '拉上夾克拉鏈。' },
   { id: 'nb-06', en: 'Zip up your pants.', zh: '拉上褲子拉鏈。' },
-  { id: 'nb-07', en: 'You wear your clothes inside out.', zh: '你的衣服穿反了。' },
+  { id: 'nb-07', en: "You're wearing your clothes inside out.", zh: '你的衣服穿反了。' },
 
   // 第 2 頁：自己穿衣與上學準備
   { id: 'nb-08', en: 'Put it on. Remember to buckle up.', zh: '穿上吧。記得扣好釦子喔。' },
@@ -37,11 +37,11 @@ export const NOTEBOOK_SENTENCES: SentenceItem[] = [
 
   // 第 4 頁：親子刷牙對話
   { id: 'nb-28', en: 'Dad, I just brushed my teeth. Look!', zh: '爸爸，我剛剛刷好牙了。你看！' },
-  { id: 'nb-29', en: 'Good job! Now you have white and clean teeth.', zh: '做得好！現在你的牙齒潔白又乾淨了啊。' },
+  { id: 'nb-29', en: 'Good job! Now you have clean and white teeth.', zh: '做得好！現在你的牙齒潔白又乾淨了啊。' },
   { id: 'nb-30', en: 'But I feel something stuck between my teeth.', zh: '但我覺得有東西卡在牙縫裡面耶。' },
   { id: 'nb-31', en: "Oh! I see it. Let's get it out.", zh: '噢！我看到了。我們把它弄出來吧。' },
   { id: 'nb-32', en: 'How can we do it?', zh: '要怎麼做呢？' },
-  { id: 'nb-33', en: 'We need to use a floss.', zh: '我們得用牙線。' },
+  { id: 'nb-33', en: 'We need to use floss.', zh: '我們得用牙線。' },
 
   // 第 5 頁：正確刷牙步驟
   { id: 'nb-34', en: 'Good. Look how I brush my teeth.', zh: '好。看看我是怎麼刷牙的。' },
