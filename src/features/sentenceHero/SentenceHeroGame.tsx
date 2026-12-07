@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Swords, Trophy, ShieldAlert } from 'lucide-react';
+import { Swords, Trophy } from 'lucide-react';
 import { useUser } from '../../contexts/UserContext';
 import { useCustomSentences } from '../../hooks/useCustomSentences';
 import { ProfileAvatar } from '../avatar/ProfileAvatar';
@@ -7,6 +7,7 @@ import { unlockSpeech } from '../englishHarbour/speech';
 import { playArcadeSfx } from './arcadeSfx';
 import { applyHealSkill, applyHintSkill, createBattleState, submitAnswer } from './battleEngine';
 import { HERO_PARTNERS, getPartnerById, pickMonsterSquadForStage } from './monsterRoster';
+import { NOTEBOOK_SENTENCES } from './notebookSentences';
 import { generateStageQuestions } from './questionGenerator';
 import { WEAPONS, expToNextLevel } from './rpgMath';
 import { getHeroStats } from './saveStore';
@@ -14,13 +15,7 @@ import { SentenceHeroBattleView } from './SentenceHeroBattleView';
 import { useSentenceHeroSave } from './useSentenceHeroSave';
 import type { BattleState, SentenceItem, StageType, WeaponId } from './types';
 
-/** 家庭尚未設定自訂例句時的入門題庫 */
-const DEFAULT_STARTER_SENTENCES: SentenceItem[] = [
-  { id: 'starter-1', en: 'The happy dog runs in the park.', zh: '快樂的狗在公園裡跑步。' },
-  { id: 'starter-2', en: 'My teacher reads a yellow book.', zh: '我的老師正在讀一本黃色的書。' },
-  { id: 'starter-3', en: 'We eat fresh apples at school.', zh: '我們在學校吃新鮮的蘋果。' },
-  { id: 'starter-4', en: 'She plays music with her friend.', zh: '她和她的朋友一起玩音樂。' },
-];
+type DeckSource = 'all' | 'notebook' | 'custom';
 
 const STAGE_META: Array<{
   stage: StageType;
@@ -75,14 +70,29 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
   const { save, loading, equipWeapon, selectPartner, recordBattleResult } = useSentenceHeroSave(userId);
 
   const [battle, setBattle] = useState<BattleState | null>(null);
+  const [deckSource, setDeckSource] = useState<DeckSource>('all');
   const [eventSeq, setEventSeq] = useState(0);
   const [muted, setMuted] = useState(false);
   const [summary, setSummary] = useState<BattleSummary | null>(null);
 
-  const activeSentences = useMemo(
-    () => (customSentences.length > 0 ? customSentences : DEFAULT_STARTER_SENTENCES),
-    [customSentences],
-  );
+  const mergedAllSentences = useMemo(() => {
+    const seen = new Set<string>();
+    const list: SentenceItem[] = [];
+    for (const s of [...customSentences, ...NOTEBOOK_SENTENCES]) {
+      const key = s.en.trim().toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(s);
+      }
+    }
+    return list;
+  }, [customSentences]);
+
+  const activeSentences = useMemo(() => {
+    if (deckSource === 'notebook') return NOTEBOOK_SENTENCES;
+    if (deckSource === 'custom' && customSentences.length > 0) return customSentences;
+    return mergedAllSentences;
+  }, [customSentences, deckSource, mergedAllSentences]);
   const heroStats = useMemo(() => getHeroStats(save), [save]);
   const partner = useMemo(() => getPartnerById(save.partnerId), [save.partnerId]);
   const needExp = expToNextLevel(save.level);
@@ -298,16 +308,40 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
           </div>
         </section>
 
-        {/* 題庫來源提示 */}
-        <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-white border-2 border-slate-200 text-xs font-bold text-slate-600">
-          <span>
-            📚 目前題庫：{customSentences.length > 0 ? `家長自訂每週例句（${customSentences.length} 句）` : `內建入門例句（${DEFAULT_STARTER_SENTENCES.length} 句）`}
-          </span>
-          {customSentences.length === 0 && (
-            <span className="inline-flex items-center gap-1 text-amber-700">
-              <ShieldAlert size={14} /> 家長可在「句子重組設定」新增每週例句
-            </span>
-          )}
+        {/* 題庫來源切換 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-2xl bg-white border-2 border-slate-200 text-xs font-bold text-slate-600">
+          <span>📚 目前出題題庫（共 {activeSentences.length} 句）</span>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setDeckSource('all')}
+              className={`px-3 py-1 rounded-xl border cursor-pointer ${
+                deckSource === 'all' ? 'bg-amber-500 border-amber-600 text-white' : 'bg-slate-50 border-slate-200 text-slate-600'
+              }`}
+            >
+              全部例句 ({mergedAllSentences.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeckSource('notebook')}
+              className={`px-3 py-1 rounded-xl border cursor-pointer ${
+                deckSource === 'notebook' ? 'bg-amber-500 border-amber-600 text-white' : 'bg-slate-50 border-slate-200 text-slate-600'
+              }`}
+            >
+              筆記本課文 ({NOTEBOOK_SENTENCES.length})
+            </button>
+            {customSentences.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setDeckSource('custom')}
+                className={`px-3 py-1 rounded-xl border cursor-pointer ${
+                  deckSource === 'custom' ? 'bg-amber-500 border-amber-600 text-white' : 'bg-slate-50 border-slate-200 text-slate-600'
+                }`}
+              >
+                家長自訂 ({customSentences.length})
+              </button>
+            )}
+          </div>
         </div>
 
         {/* 三段式關卡卡片 */}

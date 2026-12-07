@@ -42,7 +42,9 @@ describe('SentenceHeroGame UI 整合測試', () => {
     render(<SentenceHeroGame userId="child-1" />);
 
     expect(await screen.findByText(/小光 Lv\.1/)).toBeInTheDocument();
-    expect(screen.getByText(/家長自訂每週例句（2 句）/)).toBeInTheDocument();
+    expect(screen.getByText(/目前出題題庫（共 41 句）/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /筆記本課文 \(39\)/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /家長自訂 \(2\)/ })).toBeInTheDocument();
     expect(screen.getByText(/Stage 1・草叢小怪雙人組/)).toBeInTheDocument();
     expect(screen.getByText(/Stage 2・圖鑑菁英雙煞/)).toBeInTheDocument();
     expect(screen.getByText(/Stage 3・魔王軍團 3 連戰/)).toBeInTheDocument();

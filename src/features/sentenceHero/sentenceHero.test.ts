@@ -14,6 +14,7 @@ import {
   extractContentWords,
   generateStageQuestions,
   getHeroStats,
+  NOTEBOOK_SENTENCES,
   normalizeSentenceHeroSave,
   SENTENCE_HERO_GAME_ID,
   submitAnswer,
@@ -182,6 +183,15 @@ describe('三段式關卡與全例句排列組合出題生成器', () => {
       for (const word of q.answer as string[]) {
         expect(q.tiles).toContain(word);
       }
+    }
+  });
+
+  it('手寫筆記本 39 句例句皆可正常生成三段式關卡題目', () => {
+    expect(NOTEBOOK_SENTENCES).toHaveLength(39);
+    const qs = generateStageQuestions('stage3_boss', NOTEBOOK_SENTENCES, makeSeqRng([0.2, 0.7]));
+    expect(qs).toHaveLength(39);
+    for (const q of qs) {
+      expect((q.answer as string[]).length).toBeGreaterThan(0);
     }
   });
 });
