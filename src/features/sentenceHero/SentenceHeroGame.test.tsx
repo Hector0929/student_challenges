@@ -3,7 +3,15 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { SentenceHeroGame } from './SentenceHeroGame';
 
 vi.mock('../../contexts/UserContext', () => ({
-  useUser: () => ({ user: { id: 'child-1', family_id: 'fam-1', name: '小光', role: 'child' } }),
+  useUser: () => ({
+    user: {
+      id: 'child-1',
+      family_id: 'fam-1',
+      name: '小光',
+      role: 'child',
+      avatar_config: { face: 'round', hair: 'short', outfit: 'cape', faceAcc: 'glasses' },
+    },
+  }),
 }));
 
 vi.mock('../../hooks/useCustomSentences', () => ({
@@ -30,20 +38,24 @@ describe('SentenceHeroGame UI 整合測試', () => {
     localStorage.clear();
   });
 
-  it('顯示勇者營地、自訂例句數量與三段式關卡，並可進入 Stage 1 戰鬥與使用技能', async () => {
+  it('顯示勇者營地、夥伴選擇與三段式關卡，並可進入街機對戰與使用技能', async () => {
     render(<SentenceHeroGame userId="child-1" />);
 
-    expect(await screen.findByText(/英文例句勇者 Lv\.1/)).toBeInTheDocument();
+    expect(await screen.findByText(/小光 Lv\.1/)).toBeInTheDocument();
     expect(screen.getByText(/家長自訂每週例句（2 句）/)).toBeInTheDocument();
-    expect(screen.getByText(/Stage 1・字彙史萊姆/)).toBeInTheDocument();
-    expect(screen.getByText(/Stage 2・句型騎士/)).toBeInTheDocument();
-    expect(screen.getByText(/Stage 3・週考暗黑龍王/)).toBeInTheDocument();
+    expect(screen.getByText(/Stage 1・草叢小怪/)).toBeInTheDocument();
+    expect(screen.getByText(/Stage 2・圖鑑菁英/)).toBeInTheDocument();
+    expect(screen.getByText(/Stage 3・週考大魔王/)).toBeInTheDocument();
+
+    // 切換夥伴為火鳳雛
+    fireEvent.click(screen.getByRole('button', { name: /火鳳雛/ }));
 
     // 進入 Stage 1 戰鬥
     const startButtons = screen.getAllByRole('button', { name: /開始挑戰/ });
     fireEvent.click(startButtons[0]);
 
-    expect(screen.getByText(/字彙史萊姆/)).toBeInTheDocument();
+    expect(screen.getByText('VS')).toBeInTheDocument();
+    expect(screen.getByText(/夥伴：火鳳雛/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /提示卷軸 \(2\)/ })).toBeInTheDocument();
 
     // 使用提示卷軸

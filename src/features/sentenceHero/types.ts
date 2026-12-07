@@ -39,6 +39,8 @@ export interface SentenceHeroSave {
   level: number;
   exp: number;
   weaponId: WeaponId;
+  /** 出戰的怪獸圖鑑夥伴 ID */
+  partnerId?: string;
   unlockedWeapons: WeaponId[];
   clearedWeeks: string[];
   totalWins: number;

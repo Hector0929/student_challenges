@@ -96,6 +96,13 @@ export function useSentenceHeroSave(userId: string) {
     [persist, save],
   );
 
+  const selectPartner = useCallback(
+    (partnerId: string) => {
+      persist({ ...save, partnerId });
+    },
+    [persist, save],
+  );
+
   const recordBattleResult = useCallback(
     (params: { victory: boolean; gainedExp: number; correctCount: number }) => {
       const expRes = applyHeroExp(save, params.gainedExp);
@@ -120,6 +127,7 @@ export function useSentenceHeroSave(userId: string) {
     save,
     loading,
     equipWeapon,
+    selectPartner,
     recordBattleResult,
   };
 }

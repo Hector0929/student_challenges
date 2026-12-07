@@ -2,8 +2,11 @@ import React, { useMemo, useState } from 'react';
 import { Swords, Trophy, ShieldAlert } from 'lucide-react';
 import { useUser } from '../../contexts/UserContext';
 import { useCustomSentences } from '../../hooks/useCustomSentences';
+import { ProfileAvatar } from '../avatar/ProfileAvatar';
 import { unlockSpeech } from '../englishHarbour/speech';
+import { playArcadeSfx } from './arcadeSfx';
 import { applyHealSkill, applyHintSkill, createBattleState, submitAnswer } from './battleEngine';
+import { HERO_PARTNERS, getPartnerById, pickMonsterForStage, type MonsterAppearance } from './monsterRoster';
 import { generateStageQuestions } from './questionGenerator';
 import { WEAPONS, expToNextLevel } from './rpgMath';
 import { getHeroStats } from './saveStore';
@@ -29,7 +32,7 @@ const STAGE_META: Array<{
 }> = [
   {
     stage: 'stage1_monster',
-    title: 'Stage 1・字彙史萊姆',
+    title: 'Stage 1・草叢小怪',
     subtitle: '生字 4 選 1（自動抽取例句實詞）',
     rewardExp: 35,
     badge: '1.0× 暖身',
@@ -37,7 +40,7 @@ const STAGE_META: Array<{
   },
   {
     stage: 'stage2_elite',
-    title: 'Stage 2・句型騎士',
+    title: 'Stage 2・圖鑑菁英',
     subtitle: '關鍵字克漏字＋單字積木重組',
     rewardExp: 60,
     badge: '1.2× / 1.5×',
@@ -45,7 +48,7 @@ const STAGE_META: Array<{
   },
   {
     stage: 'stage3_boss',
-    title: 'Stage 3・週考暗黑龍王',
+    title: 'Stage 3・週考大魔王',
     subtitle: '2 層護盾需連續答對破防・例句重組＋聽英選中',
     rewardExp: 100,
     badge: 'Boss 挑戰',
@@ -62,14 +65,19 @@ interface BattleSummary {
   nextLevel: number;
   leveledUp: boolean;
   newlyUnlocked: WeaponId[];
+  enemyName: string;
+  enemyImage: string;
 }
 
 export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
   const { user } = useUser();
   const { data: customSentences = [] } = useCustomSentences(user?.family_id);
-  const { save, loading, equipWeapon, recordBattleResult } = useSentenceHeroSave(userId);
+  const { save, loading, equipWeapon, selectPartner, recordBattleResult } = useSentenceHeroSave(userId);
 
   const [battle, setBattle] = useState<BattleState | null>(null);
+  const [enemyAppearance, setEnemyAppearance] = useState<MonsterAppearance | null>(null);
+  const [eventSeq, setEventSeq] = useState(0);
+  const [muted, setMuted] = useState(false);
   const [summary, setSummary] = useState<BattleSummary | null>(null);
 
   const activeSentences = useMemo(
@@ -77,17 +85,37 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
     [customSentences],
   );
   const heroStats = useMemo(() => getHeroStats(save), [save]);
+  const partner = useMemo(() => getPartnerById(save.partnerId), [save.partnerId]);
   const needExp = expToNextLevel(save.level);
   const expPct = needExp > 0 ? Math.min(100, Math.round((save.exp / needExp) * 100)) : 100;
 
   const startStage = (stage: StageType) => {
     unlockSpeech();
     const questions = generateStageQuestions(stage, activeSentences);
+    const pickedEnemy = pickMonsterForStage(stage);
     setSummary(null);
+    setEventSeq(0);
+    setEnemyAppearance(pickedEnemy);
     setBattle(createBattleState(stage, heroStats, questions));
   };
 
+  const triggerSfxForState = (next: BattleState) => {
+    if (next.status === 'victory') {
+      playArcadeSfx('ko', muted);
+      return;
+    }
+    const ev = next.lastEvent?.type;
+    if (ev === 'crit') playArcadeSfx('crit', muted);
+    else if (ev === 'hit') playArcadeSfx('hit', muted);
+    else if (ev === 'shield_hit' || ev === 'shield_broken') playArcadeSfx('shield', muted);
+    else if (ev === 'miss') playArcadeSfx('miss', muted);
+    else if (ev === 'heal') playArcadeSfx('heal', muted);
+  };
+
   const handleBattleUpdate = (next: BattleState) => {
+    setEventSeq((s) => s + 1);
+    triggerSfxForState(next);
+
     if (next.status !== 'ongoing') {
       const stageMeta = STAGE_META.find((m) => m.stage === next.stage);
       const victory = next.status === 'victory';
@@ -103,6 +131,8 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
         gainedExp,
         correctCount: next.correctCount,
         maxCombo: next.maxCombo,
+        enemyName: enemyAppearance?.name ?? next.enemy.name,
+        enemyImage: enemyAppearance?.image ?? '/images/monsters/cutout/boss_dragon.png',
         ...result,
       });
       return;
@@ -118,15 +148,32 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
     );
   }
 
-  if (battle) {
+  if (battle && enemyAppearance) {
     return (
-      <div className="h-full overflow-y-auto bg-gradient-to-b from-sky-50 to-amber-50/40">
+      <div className="h-full overflow-y-auto bg-gradient-to-b from-slate-100 to-sky-50">
         <SentenceHeroBattleView
           key={`${battle.currentQuestionIndex}-${battle.questions[battle.currentQuestionIndex]?.id ?? ''}`}
           battle={battle}
+          eventSeq={eventSeq}
+          heroName={user?.name || '英文勇者'}
+          heroLevel={save.level}
+          weaponId={save.weaponId}
+          avatarProfile={user}
+          partner={partner}
+          enemyAppearance={enemyAppearance}
+          muted={muted}
+          onToggleMute={() => setMuted((m) => !m)}
           onSubmitAnswer={(ans) => handleBattleUpdate(submitAnswer(battle, ans))}
-          onUseHint={() => setBattle(applyHintSkill(battle))}
-          onUseHeal={() => setBattle(applyHealSkill(battle))}
+          onUseHint={() => {
+            setEventSeq((s) => s + 1);
+            setBattle(applyHintSkill(battle));
+          }}
+          onUseHeal={() => {
+            const next = applyHealSkill(battle);
+            setEventSeq((s) => s + 1);
+            triggerSfxForState(next);
+            setBattle(next);
+          }}
           onExit={() => setBattle(null)}
         />
       </div>
@@ -137,9 +184,9 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
     return (
       <div className="h-full overflow-y-auto bg-gradient-to-b from-sky-50 to-amber-50/40 flex items-center justify-center p-6">
         <div className="max-w-md w-full rounded-3xl border-2 border-amber-200 bg-white p-6 text-center shadow-md space-y-4">
-          <div className="text-5xl">{summary.victory ? '🏆' : '🛡️'}</div>
+          <img src={summary.enemyImage} alt={summary.enemyName} className="w-24 h-24 mx-auto object-contain" />
           <h2 className="font-heading text-2xl font-bold text-slate-900">
-            {summary.victory ? '關卡勝利！' : '勇者暫時撤退'}
+            {summary.victory ? `K.O.！擊敗 ${summary.enemyName}！` : '勇者暫時撤退'}
           </h2>
           <p className="text-sm text-slate-600">
             答對 {summary.correctCount} 題 ・ 最高連擊 {summary.maxCombo} ・ 獲得 {summary.gainedExp} EXP
@@ -169,19 +216,19 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
   return (
     <div className="h-full overflow-y-auto bg-gradient-to-b from-sky-50 to-amber-50/40 p-4 sm:p-6">
       <div className="max-w-4xl mx-auto space-y-5">
-        {/* 勇者資訊與經驗條 */}
+        {/* 勇者資訊、武器庫與夥伴選擇 */}
         <section className="rounded-3xl border-2 border-amber-200 bg-white p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <span className="w-12 h-12 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-2xl">
-                🗡️
-              </span>
+              <div className="w-14 h-14 rounded-2xl bg-amber-100 border-2 border-amber-300 overflow-hidden flex items-center justify-center">
+                <ProfileAvatar profile={user} className="w-full h-full" />
+              </div>
               <div>
                 <h2 className="font-heading text-xl font-bold text-slate-900">
-                  英文例句勇者 Lv.{save.level}
+                  {user?.name || '英文例句勇者'} Lv.{save.level}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Max HP {heroStats.maxHp} ・ ATK {heroStats.atk}（裝備：{WEAPONS[save.weaponId].name}）
+                  Max HP {heroStats.maxHp} ・ ATK {heroStats.atk}（{WEAPONS[save.weaponId].name} ＋ {partner.name}）
                 </p>
               </div>
             </div>
@@ -201,28 +248,56 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
           </div>
 
           {/* 武器庫 */}
-          <div className="flex flex-wrap gap-2 pt-1">
-            {Object.values(WEAPONS).map((w) => {
-              const unlocked = save.unlockedWeapons.includes(w.id);
-              const equipped = save.weaponId === w.id;
-              return (
-                <button
-                  key={w.id}
-                  type="button"
-                  disabled={!unlocked}
-                  onClick={() => equipWeapon(w.id)}
-                  className={`px-3 py-1.5 rounded-xl border-2 text-xs font-bold transition-all cursor-pointer disabled:cursor-not-allowed ${
-                    equipped
-                      ? 'bg-amber-500 border-amber-600 text-white'
-                      : unlocked
-                        ? 'bg-white border-slate-200 text-slate-700 hover:bg-amber-50'
-                        : 'bg-slate-100 border-slate-200 text-slate-400'
-                  }`}
-                >
-                  {w.name} (+{w.atkBonus}) {!unlocked && `・Lv.${w.unlockLevel}`}
-                </button>
-              );
-            })}
+          <div className="space-y-1.5">
+            <p className="text-xs font-bold text-slate-500">裝備武器</p>
+            <div className="flex flex-wrap gap-2">
+              {Object.values(WEAPONS).map((w) => {
+                const unlocked = save.unlockedWeapons.includes(w.id);
+                const equipped = save.weaponId === w.id;
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    disabled={!unlocked}
+                    onClick={() => equipWeapon(w.id)}
+                    className={`px-3 py-1.5 rounded-xl border-2 text-xs font-bold transition-all cursor-pointer disabled:cursor-not-allowed ${
+                      equipped
+                        ? 'bg-amber-500 border-amber-600 text-white'
+                        : unlocked
+                          ? 'bg-white border-slate-200 text-slate-700 hover:bg-amber-50'
+                          : 'bg-slate-100 border-slate-200 text-slate-400'
+                    }`}
+                  >
+                    {w.name} (+{w.atkBonus}) {!unlocked && `・Lv.${w.unlockLevel}`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 圖鑑夥伴選擇 */}
+          <div className="space-y-1.5">
+            <p className="text-xs font-bold text-slate-500">出戰怪獸夥伴</p>
+            <div className="flex flex-wrap gap-2">
+              {HERO_PARTNERS.map((p) => {
+                const active = partner.id === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => selectPartner(p.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 text-xs font-bold transition-all cursor-pointer ${
+                      active
+                        ? 'bg-sky-600 border-sky-700 text-white'
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-sky-50'
+                    }`}
+                  >
+                    <img src={p.image} alt={p.name} className="w-5 h-5 object-contain" />
+                    {p.name}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </section>
 

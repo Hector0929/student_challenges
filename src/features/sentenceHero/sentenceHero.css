@@ -1,0 +1,61 @@
+/* KOF 街機對戰舞台動畫 */
+@keyframes shIdleFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes shHeroDash {
+  0% { transform: translateX(0) scale(1); }
+  35% { transform: translateX(68px) scale(1.08); }
+  100% { transform: translateX(0) scale(1); }
+}
+
+@keyframes shEnemyLunge {
+  0% { transform: translateX(0) scale(1); }
+  35% { transform: translateX(-68px) scale(1.08); }
+  100% { transform: translateX(0) scale(1); }
+}
+
+@keyframes shHitShake {
+  0%, 100% { transform: translateX(0); filter: brightness(1); }
+  20% { transform: translateX(10px); filter: brightness(2.1) saturate(0.25); }
+  45% { transform: translateX(-8px); filter: brightness(1.7); }
+  70% { transform: translateX(6px); }
+}
+
+@keyframes shArenaShake {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-5px, 3px); }
+  50% { transform: translate(5px, -3px); }
+  75% { transform: translate(-3px, -2px); }
+}
+
+@keyframes shSparkPop {
+  0% { transform: translate(-50%, -50%) scale(0.35) rotate(0deg); opacity: 1; }
+  50% { transform: translate(-50%, -50%) scale(1.3) rotate(16deg); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1.65) rotate(28deg); opacity: 0; }
+}
+
+@keyframes shFloatDmg {
+  0% { transform: translate(-50%, 0) scale(0.75); opacity: 0; }
+  20% { transform: translate(-50%, -14px) scale(1.15); opacity: 1; }
+  100% { transform: translate(-50%, -44px) scale(1); opacity: 0; }
+}
+
+@keyframes shSlashBanner {
+  0% { transform: translate(-50%, 0) scale(0.7) skewX(-10deg); opacity: 0; }
+  20% { transform: translate(-50%, 0) scale(1.08) skewX(-10deg); opacity: 1; }
+  80% { transform: translate(-50%, 0) scale(1) skewX(-10deg); opacity: 1; }
+  100% { transform: translate(-50%, -8px) scale(0.95) skewX(-10deg); opacity: 0; }
+}
+
+.sh-idle-float { animation: shIdleFloat 2.4s ease-in-out infinite; }
+.sh-hero-dash { animation: shHeroDash 0.46s cubic-bezier(0.22, 1, 0.36, 1); }
+.sh-enemy-lunge { animation: shEnemyLunge 0.46s cubic-bezier(0.22, 1, 0.36, 1); }
+.sh-hit-shake { animation: shHitShake 0.42s ease-out; }
+.sh-arena-shake { animation: shArenaShake 0.3s ease-out; }
+.sh-spark-pop { animation: shSparkPop 0.45s ease-out forwards; }
+.sh-float-dmg { animation: shFloatDmg 0.9s ease-out forwards; }
+.sh-slash-banner { animation: shSlashBanner 0.85s ease-out forwards; }
+.sh-skew-left { transform: skewX(-18deg); }
+.sh-skew-right { transform: skewX(18deg); }
