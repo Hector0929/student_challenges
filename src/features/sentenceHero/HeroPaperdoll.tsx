@@ -24,7 +24,8 @@ export const HeroPaperdoll: React.FC<HeroPaperdollProps> = ({
 }) => {
   const fullBodySvg = useMemo(() => {
     const config = normalizeAvatar(avatarProfile?.avatar_config) ?? DEFAULT_AVATAR;
-    return renderAvatarSvg(config, { background: false, frame: { x: -40, y: -76, size: 80 } });
+    // 不傳 frame 讓底層 SVG 以 width:100%;height:100% 填滿容器，與外層裝備 SVG 的 viewBox="0 0 200 200" 精準對齊
+    return renderAvatarSvg(config, { background: false });
   }, [avatarProfile?.avatar_config]);
 
   return (
@@ -77,11 +78,11 @@ export const HeroPaperdoll: React.FC<HeroPaperdollProps> = ({
           </g>
         )}
 
-        {/* 2. 飾品層（戴在頭部／胸口） */}
+        {/* 2. 飾品層（戴在額頭／胸口／頭頂） */}
         {accessoryId === 'scout_headband' && (
           <g>
-            <path d="M68 38 Q100 31 132 38 L131 45 Q100 38 69 45 Z" fill="#10B981" stroke="#065F46" strokeWidth="2" />
-            <path d="M130 39 L144 34 L140 43 Z" fill="#059669" />
+            <path d="M69 32 Q100 25 131 32 L130 39 Q100 32 70 39 Z" fill="#10B981" stroke="#065F46" strokeWidth="2" />
+            <path d="M129 33 L143 28 L139 37 Z" fill="#059669" />
           </g>
         )}
 
