@@ -1,7 +1,7 @@
-import { computeDamage } from './rpgMath';
-import type { BattleState, EnemyState, GeneratedQuestion, HeroStats, StageType } from './types';
+import { computeDamage, computeIncomingDamage } from './rpgMath';
+import type { BattleState, EnemyState, GeneratedQuestion, HeroStats, StageType, WorldId } from './types';
 
-/** 各階段敵人小隊預設數值（一次打多隻怪） */
+/** 各階段敵人小隊預設數值（供單元測試與未指定世界關卡時使用） */
 const STAGE_SQUAD_PRESET: Record<StageType, Array<Omit<EnemyState, 'stage'>>> = {
   stage1_monster: [
     { name: '字彙史萊姆', hp: 65, maxHp: 65, atk: 12, shield: 0, maxShield: 0 },
@@ -21,11 +21,17 @@ const STAGE_SQUAD_PRESET: Record<StageType, Array<Omit<EnemyState, 'stage'>>> = 
 export interface BattleInitOptions {
   hints?: number;
   potions?: number;
-  /** 可選：從怪獸圖鑑傳入的外觀資訊，依序套用到小隊成員 */
+  smallPotions?: number;
+  largePotions?: number;
+  worldId?: WorldId;
+  stageNodeId?: string;
+  /** 可選：直接指定小隊敵人（含 HP / ATK / 護盾 / 立繪） */
+  customEnemies?: Array<Omit<EnemyState, 'stage'>>;
+  /** 可選：從怪獸圖鑑傳入的外觀資訊 */
   enemyAppearances?: Array<{ id: string; name: string; image: string }>;
 }
 
-/** 建立一場新的勇者戰鬥狀態（支援一次對戰多隻怪獸小隊） */
+/** 建立一場新的勇者戰鬥狀態（支援多怪獸小隊、防禦力減傷、閃避與主題世界） */
 export function createBattleState(
   stage: StageType,
   heroStats: HeroStats,
@@ -36,28 +42,35 @@ export function createBattleState(
     throw new Error('戰鬥至少需要 1 道題目');
   }
 
-  const presets = STAGE_SQUAD_PRESET[stage];
-  const enemies: EnemyState[] = presets.map((preset, idx) => {
+  const baseList = options.customEnemies ?? STAGE_SQUAD_PRESET[stage];
+  const enemies: EnemyState[] = baseList.map((preset, idx) => {
     const appearance = options.enemyAppearances?.[idx];
     return {
       ...preset,
-      id: appearance?.id,
+      id: appearance?.id ?? preset.id,
       name: appearance?.name ?? preset.name,
-      image: appearance?.image,
+      image: appearance?.image ?? preset.image,
       stage,
     };
   });
 
   return {
     stage,
+    worldId: options.worldId,
+    stageNodeId: options.stageNodeId,
     status: 'ongoing',
     heroHp: heroStats.maxHp,
     heroMaxHp: heroStats.maxHp,
     heroAtk: heroStats.atk,
+    heroDef: heroStats.def,
+    heroCritBonus: heroStats.critBonus,
+    heroDodgeChance: heroStats.dodgeChance,
     combo: 0,
     maxCombo: 0,
     hintsRemaining: options.hints ?? 2,
     potionsRemaining: options.potions ?? 2,
+    smallPotionsRemaining: options.smallPotions ?? options.potions ?? 2,
+    largePotionsRemaining: options.largePotions ?? 1,
     eliminatedOptions: [],
     revealedTileCount: 0,
     enemy: enemies[0],
@@ -85,8 +98,8 @@ export function isAnswerCorrect(question: GeneratedQuestion, submitted: string |
 
 /**
  * 提交答案並推進戰鬥狀態
- * - 有護盾的怪獸：答對扣 1 層護盾；未破盾前答錯，護盾恢復滿層（需連續答對破盾）
- * - 擊敗目前鎖定的怪獸後，若小隊仍有下一隻怪獸，自動切換下一隻上場；全滅才算勝利
+ * - 答對：扣護盾或扣敵人 HP；擊敗目前怪獸後自動切換下一隻上場
+ * - 答錯：先判定夥伴閃避，未閃避時以 max(2, 敵人ATK - 主角DEF) 扣血
  */
 export function submitAnswer(
   state: BattleState,
@@ -102,7 +115,6 @@ export function submitAnswer(
     const nextCombo = state.combo + 1;
     const nextMaxCombo = Math.max(state.maxCombo, nextCombo);
 
-    // 先處理敵人護盾
     if (state.enemy.shield > 0) {
       const nextShield = state.enemy.shield - 1;
       const shieldBroken = nextShield === 0;
@@ -130,11 +142,11 @@ export function submitAnswer(
       };
     }
 
-    // 護盾為 0：計算勇者攻擊傷害
     const { damage, isCrit } = computeDamage({
       atk: state.heroAtk,
       questionKind: currentQuestion.kind,
       combo: state.combo,
+      critBonus: state.heroCritBonus,
       rng,
     });
 
@@ -175,8 +187,15 @@ export function submitAnswer(
     };
   }
 
-  // 答錯：連擊歸零，若護盾尚未歸零則恢復為 maxShield（需連續答對破盾），並承受敵人反擊
-  const nextHeroHp = Math.max(0, state.heroHp - state.enemy.atk);
+  // 答錯：連擊歸零，護盾未破時重置，並依閃避率與 DEF 計算受傷
+  const incoming = computeIncomingDamage({
+    enemyAtk: state.enemy.atk,
+    heroDef: state.heroDef,
+    dodgeChance: state.heroDodgeChance,
+    rng,
+  });
+
+  const nextHeroHp = Math.max(0, state.heroHp - incoming.damage);
   const defeat = nextHeroHp === 0;
   const restoredShield = state.enemy.shield > 0 ? state.enemy.maxShield : 0;
   const updatedEnemy: EnemyState = { ...state.enemy, shield: restoredShield };
@@ -191,18 +210,16 @@ export function submitAnswer(
     enemy: updatedEnemy,
     enemies: updatedEnemies,
     lastEvent: {
-      type: 'miss',
+      type: incoming.dodged ? 'dodged' : 'miss',
       damageDealt: 0,
-      damageTaken: state.enemy.atk,
+      damageTaken: incoming.damage,
       healedHp: 0,
       shieldBroken: false,
     },
   };
 }
 
-/**
- * 主動技能：提示卷軸（Hint）
- */
+/** 主動技能：提示卷軸 */
 export function applyHintSkill(state: BattleState): BattleState {
   if (state.status !== 'ongoing' || state.hintsRemaining <= 0) return state;
 
@@ -244,9 +261,7 @@ export function applyHintSkill(state: BattleState): BattleState {
   };
 }
 
-/**
- * 主動技能：治癒藥水（Heal 40% Max HP）
- */
+/** 主動技能：治癒藥水（+40% Max HP，保留相容舊版測試） */
 export function applyHealSkill(state: BattleState): BattleState {
   if (state.status !== 'ongoing' || state.potionsRemaining <= 0) return state;
 
@@ -256,6 +271,31 @@ export function applyHealSkill(state: BattleState): BattleState {
   return {
     ...state,
     potionsRemaining: state.potionsRemaining - 1,
+    heroHp: nextHp,
+    lastEvent: {
+      type: 'heal',
+      damageDealt: 0,
+      damageTaken: 0,
+      healedHp: nextHp - state.heroHp,
+      shieldBroken: false,
+    },
+  };
+}
+
+/** 主動技能：小紅藥水 (+30% Max HP) / 大治癒藥水 (+60% Max HP) */
+export function applyPotionByKind(state: BattleState, kind: 'small_potion' | 'large_potion'): BattleState {
+  if (state.status !== 'ongoing') return state;
+  if (kind === 'small_potion' && state.smallPotionsRemaining <= 0) return state;
+  if (kind === 'large_potion' && state.largePotionsRemaining <= 0) return state;
+
+  const ratio = kind === 'small_potion' ? 0.3 : 0.6;
+  const healAmount = Math.round(state.heroMaxHp * ratio);
+  const nextHp = Math.min(state.heroMaxHp, state.heroHp + healAmount);
+
+  return {
+    ...state,
+    smallPotionsRemaining: kind === 'small_potion' ? state.smallPotionsRemaining - 1 : state.smallPotionsRemaining,
+    largePotionsRemaining: kind === 'large_potion' ? state.largePotionsRemaining - 1 : state.largePotionsRemaining,
     heroHp: nextHp,
     lastEvent: {
       type: 'heal',

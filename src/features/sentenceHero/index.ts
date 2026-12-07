@@ -4,3 +4,4 @@ export * from './saveStore';
 export * from './questionGenerator';
 export * from './battleEngine';
 export * from './notebookSentences';
+export * from './worldMap';

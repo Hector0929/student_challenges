@@ -1,10 +1,9 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { Shield, Volume2, VolumeX } from 'lucide-react';
-import { DEFAULT_AVATAR, normalizeAvatar, renderAvatarSvg } from '../avatar/avatarParts';
 import { ProfileAvatar } from '../avatar/ProfileAvatar';
-import { WEAPONS } from './rpgMath';
+import { HeroPaperdoll } from './HeroPaperdoll';
 import type { MonsterAppearance } from './monsterRoster';
-import type { BattleState, StageType, WeaponId } from './types';
+import type { AccessoryId, ArmorId, BattleState, StageType, WeaponId, WorldId } from './types';
 import './sentenceHero.css';
 
 interface SentenceHeroArenaProps {
@@ -13,30 +12,35 @@ interface SentenceHeroArenaProps {
   heroName: string;
   heroLevel: number;
   weaponId: WeaponId;
+  armorId: ArmorId;
+  accessoryId: AccessoryId;
   avatarProfile: { avatar_url?: string | null; avatar_config?: unknown } | null | undefined;
   partner: MonsterAppearance;
+  partnerLevel: number;
   muted: boolean;
   onToggleMute: () => void;
 }
 
-const STAGE_BG: Record<StageType, string> = {
-  stage1_monster: 'linear-gradient(180deg, #0284c7 0%, #38bdf8 46%, #86efac 70%, #365314 70%, #1a2e05 100%)',
-  stage2_elite: 'linear-gradient(180deg, #431407 0%, #9a3412 46%, #f97316 70%, #292524 70%, #1c1917 100%)',
-  stage3_boss: 'linear-gradient(180deg, #1e1b4b 0%, #312e81 48%, #581c87 70%, #1c1917 70%, #09090b 100%)',
+const WORLD_BG: Record<WorldId, string> = {
+  forest: 'linear-gradient(180deg, #0284c7 0%, #38bdf8 46%, #86efac 70%, #365314 70%, #1a2e05 100%)',
+  volcano: 'linear-gradient(180deg, #431407 0%, #9a3412 46%, #f97316 70%, #292524 70%, #1c1917 100%)',
+  sky: 'linear-gradient(180deg, #0369a1 0%, #0ea5e9 46%, #bae6fd 70%, #334155 70%, #1e293b 100%)',
+  abyss: 'linear-gradient(180deg, #1e1b4b 0%, #312e81 48%, #581c87 70%, #1c1917 70%, #09090b 100%)',
 };
 
-const WEAPON_ICON: Record<WeaponId, string> = {
-  wooden_sword: '🪵',
-  bronze_sword: '⚔️',
-  star_wand: '🪄',
-  legendary_sword: '🗡️',
+const STAGE_FALLBACK_WORLD: Record<StageType, WorldId> = {
+  stage1_monster: 'forest',
+  stage2_elite: 'volcano',
+  stage3_boss: 'abyss',
 };
 
 const WEAPON_PROJECTILE: Record<WeaponId, string> = {
   wooden_sword: '💨',
   bronze_sword: '⚔️',
   star_wand: '✨',
-  legendary_sword: '⚡',
+  flame_blade: '🔥',
+  legendary_sword: '🗡️',
+  abyss_excalibur: '⚡',
 };
 
 export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
@@ -45,25 +49,24 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
   heroName,
   heroLevel,
   weaponId,
+  armorId,
+  accessoryId,
   avatarProfile,
   partner,
+  partnerLevel,
   muted,
   onToggleMute,
 }) => {
-  const fullBodySvg = useMemo(() => {
-    const config = normalizeAvatar(avatarProfile?.avatar_config) ?? DEFAULT_AVATAR;
-    return renderAvatarSvg(config, { background: false, frame: { x: -40, y: -76, size: 80 } });
-  }, [avatarProfile?.avatar_config]);
-
   const heroHpPct = Math.max(0, Math.min(100, Math.round((battle.heroHp / battle.heroMaxHp) * 100)));
   const enemyHpPct = Math.max(0, Math.min(100, Math.round((battle.enemy.hp / battle.enemy.maxHp) * 100)));
   const comboPct = Math.min(100, battle.combo * 20);
+  const worldKey: WorldId = battle.worldId ?? STAGE_FALLBACK_WORLD[battle.stage];
 
   const last = battle.lastEvent;
   const heroAttacked =
     eventSeq > 0 &&
     Boolean(last && (last.type === 'hit' || last.type === 'crit' || last.type === 'shield_hit' || last.type === 'shield_broken'));
-  const enemyAttacked = eventSeq > 0 && last?.type === 'miss';
+  const enemyAttacked = eventSeq > 0 && (last?.type === 'miss' || last?.type === 'dodged');
   const partnerComboAttack = heroAttacked && battle.combo >= 2;
   const isUltimate = heroAttacked && (last?.type === 'crit' || last?.type === 'shield_broken' || battle.combo >= 3);
 
@@ -85,29 +88,35 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
       className={`relative h-[300px] sm:h-[340px] rounded-3xl border-2 border-slate-800 overflow-hidden select-none shadow-lg ${
         heroAttacked ? 'sh-arena-shake' : ''
       }`}
-      style={{ background: STAGE_BG[battle.stage] }}
+      style={{ background: WORLD_BG[worldKey] }}
     >
-      {/* 依關卡變化的遠景裝飾 */}
-      {battle.stage === 'stage1_monster' && (
+      {/* 依主題世界變化的遠景裝飾 */}
+      {worldKey === 'forest' && (
         <>
           <div className="absolute top-20 left-12 w-20 h-6 rounded-full bg-white/35 blur-[1px] pointer-events-none" />
-          <div className="absolute top-24 right-20 w-24 h-7 rounded-full bg-white/30 blur-[1px] pointer-events-none" />
           <div className="absolute bottom-[30%] left-8 text-3xl opacity-45 pointer-events-none">🌲</div>
           <div className="absolute bottom-[30%] right-1/3 text-2xl opacity-40 pointer-events-none">🌳</div>
         </>
       )}
-      {battle.stage === 'stage2_elite' && (
+      {worldKey === 'volcano' && (
         <>
           <div className="absolute top-16 left-1/2 -translate-x-1/2 w-28 h-28 rounded-full bg-amber-400/25 blur-xl pointer-events-none" />
           <div className="absolute bottom-[30%] left-10 text-3xl opacity-45 pointer-events-none">🌋</div>
           <div className="absolute bottom-[32%] right-28 text-xl opacity-60 animate-pulse pointer-events-none">🔥</div>
         </>
       )}
-      {battle.stage === 'stage3_boss' && (
+      {worldKey === 'sky' && (
+        <>
+          <div className="absolute top-16 left-1/4 w-24 h-7 rounded-full bg-white/45 blur-[1px] pointer-events-none" />
+          <div className="absolute top-24 right-1/4 text-xl opacity-65 animate-pulse pointer-events-none">⚡</div>
+          <div className="absolute bottom-[30%] left-10 text-3xl opacity-40 pointer-events-none">☁️</div>
+        </>
+      )}
+      {worldKey === 'abyss' && (
         <>
           <div className="absolute top-14 left-1/2 -translate-x-1/2 w-24 h-24 rounded-full bg-amber-200/20 blur-md pointer-events-none" />
           <div className="absolute bottom-[30%] left-8 text-3xl opacity-40 pointer-events-none">🏰</div>
-          <div className="absolute top-24 right-1/4 text-xl opacity-55 animate-pulse pointer-events-none">⚡</div>
+          <div className="absolute top-24 right-1/4 text-xl opacity-55 animate-pulse pointer-events-none">🌌</div>
         </>
       )}
 
@@ -118,7 +127,7 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
           className="sh-ultimate-flash absolute inset-0 bg-amber-300/40 pointer-events-none z-20"
         />
       )}
-      {enemyAttacked && (
+      {last?.type === 'miss' && (
         <div
           key={`mflash-${eventSeq}`}
           className="sh-ultimate-flash absolute inset-0 bg-rose-600/35 pointer-events-none z-20"
@@ -135,9 +144,8 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
         }}
       />
 
-      {/* 頂部 KOF 街機血條 HUD（修正手機版寬度，不與數字重疊） */}
+      {/* 頂部 KOF 街機血條 HUD */}
       <div className="relative z-20 px-2.5 sm:px-3 pt-2.5 flex items-start justify-between gap-2">
-        {/* 左側：我方頭像與斜切血條 */}
         <div className="flex-1 flex items-center gap-1.5 sm:gap-2 min-w-0">
           <div className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-xl border-2 border-amber-300 bg-sky-900/90 overflow-hidden flex items-center justify-center shadow">
             <ProfileAvatar profile={avatarProfile} className="w-full h-full" />
@@ -154,7 +162,7 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
               />
             </div>
             <div className="text-[10px] sm:text-xs font-bold text-amber-100 drop-shadow mt-1 truncate">
-              {WEAPON_ICON[weaponId]} {WEAPONS[weaponId].name}・{partner.name}
+              ATK {battle.heroAtk}・DEF {battle.heroDef}・{partner.name} Lv.{partnerLevel}
             </div>
           </div>
         </div>
@@ -167,7 +175,7 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
           <span className="text-base sm:text-xl font-black text-white drop-shadow leading-tight mt-0.5">VS</span>
         </div>
 
-        {/* 右側：怪獸小隊頭像與斜切血條 */}
+        {/* 右側怪獸小隊 HUD */}
         <div className="flex-1 flex items-center gap-1.5 sm:gap-2 flex-row-reverse min-w-0">
           <div className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-xl border-2 border-rose-400 bg-purple-950/90 overflow-hidden flex items-center justify-center shadow">
             <img src={enemyImg} alt={battle.enemy.name} className="w-9 h-9 sm:w-10 sm:h-10 object-contain" />
@@ -183,7 +191,6 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
                 style={{ width: `${enemyHpPct}%` }}
               />
             </div>
-            {/* 怪獸小隊剩餘圖示 + 護盾 */}
             <div className="mt-1 flex items-center justify-end gap-1.5">
               {battle.enemy.maxShield > 0 && (
                 <span className="inline-flex items-center gap-0.5 text-[10px] sm:text-xs font-bold text-indigo-100">
@@ -235,25 +242,25 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
 
       {/* 角色對峙區 */}
       <div className="absolute inset-x-0 bottom-10 flex items-end justify-between px-4 sm:px-12 z-10">
-        {/* 左側我方：房間全身造型主角 + 武器 + 怪獸夥伴合擊 */}
+        {/* 左側我方：穿戴裝備的主角紙娃娃 + 怪獸夥伴 */}
         <div
           key={`hero-${eventSeq}`}
           className={`relative flex items-end ${
-            heroAttacked ? 'sh-hero-dash' : enemyAttacked ? 'sh-hit-shake' : 'sh-idle-float'
+            heroAttacked ? 'sh-hero-dash' : last?.type === 'miss' ? 'sh-hit-shake' : 'sh-idle-float'
           }`}
         >
           <div className="relative flex flex-col items-center">
-            <div
+            <HeroPaperdoll
+              avatarProfile={avatarProfile}
+              weaponId={weaponId}
+              armorId={armorId}
+              accessoryId={accessoryId}
               className="w-20 h-20 sm:w-24 sm:h-24 drop-shadow-[0_6px_8px_rgba(0,0,0,0.45)]"
-              dangerouslySetInnerHTML={{ __html: fullBodySvg }}
             />
-            <span className="absolute right-0 bottom-4 text-xl sm:text-2xl drop-shadow" aria-hidden="true">
-              {WEAPON_ICON[weaponId]}
-            </span>
             <div className="w-16 h-2.5 bg-black/40 rounded-full blur-[1px] -mt-2" />
           </div>
 
-          <div className={`flex flex-col items-center -ml-4 ${partnerComboAttack ? 'sh-partner-dash' : ''}`}>
+          <div className={`flex flex-col items-center -ml-3 ${partnerComboAttack ? 'sh-partner-dash' : ''}`}>
             <img
               src={partner.image}
               alt={partner.name}
@@ -262,15 +269,23 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
             <div className="w-12 h-2 bg-black/40 rounded-full blur-[1px] -mt-1" />
           </div>
 
-          {/* 我方受擊／回血浮動數字 */}
-          {eventSeq > 0 && (last?.type === 'miss' || last?.type === 'heal') && (
+          {/* 我方受擊／閃避／回血浮動數字 */}
+          {eventSeq > 0 && (last?.type === 'miss' || last?.type === 'dodged' || last?.type === 'heal') && (
             <div
               key={`hdmg-${eventSeq}`}
               className={`sh-float-dmg absolute -top-6 left-1/2 font-black text-base sm:text-lg whitespace-nowrap drop-shadow pointer-events-none ${
-                last.type === 'heal' ? 'text-emerald-300' : 'text-rose-400'
+                last.type === 'heal'
+                  ? 'text-emerald-300'
+                  : last.type === 'dodged'
+                    ? 'text-sky-300'
+                    : 'text-rose-400'
               }`}
             >
-              {last.type === 'heal' ? `+${last.healedHp} HP` : `💢 -${last.damageTaken}`}
+              {last.type === 'heal'
+                ? `+${last.healedHp} HP`
+                : last.type === 'dodged'
+                  ? '💨 閃避成功！'
+                  : `💢 -${last.damageTaken}`}
             </div>
           )}
         </div>
@@ -328,7 +343,6 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
                 />
                 <div className="w-16 h-2.5 bg-black/45 rounded-full blur-[2px] -mt-2" />
 
-                {/* 當前鎖定敵人受擊浮動數字 */}
                 {isTarget && heroAttacked && last && (
                   <div
                     key={`edmg-${eventSeq}`}

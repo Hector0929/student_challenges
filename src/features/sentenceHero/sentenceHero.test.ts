@@ -1,19 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyHeroExp,
+  applyPartnerExp,
   buildSaveLoadMessage,
   buildSaveWriteMessage,
   computeComboMultiplier,
   computeCritChance,
   computeDamage,
   computeHeroAtk,
+  computeIncomingDamage,
   computeMaxHp,
+  computePartnerBonus,
+  craftWeaponFromShards,
   createBattleState,
   createDefaultSentenceHeroSave,
   expToNextLevel,
   extractContentWords,
+  findStageNode,
   generateStageQuestions,
   getHeroStats,
+  isStageUnlocked,
   NOTEBOOK_SENTENCES,
   normalizeSentenceHeroSave,
   SENTENCE_HERO_GAME_ID,
@@ -124,6 +130,7 @@ describe('SentenceHero 存檔結構與 game_saves 相容性', () => {
     const stats = getHeroStats(normalized);
     expect(stats.maxHp).toBe(145);
     expect(stats.atk).toBe(18 + 3 * 4 + 18);
+    expect(stats.def).toBe(4); // 預設企鵝騎士 Lv.1 提供 +4 DEF
 
     expect(buildSaveLoadMessage('req-1')).toEqual({
       type: 'QUESTMON_SAVE_LOAD',
@@ -238,7 +245,7 @@ describe('戰鬥引擎：護盾破防與主動技能', () => {
     state = submitAnswer(state, '錯誤答案', () => 0.99);
     expect(state.enemy.shield).toBe(2);
     expect(state.combo).toBe(0);
-    expect(state.heroHp).toBe(hero.maxHp - state.enemy.atk);
+    expect(state.heroHp).toBe(hero.maxHp - Math.max(2, state.enemy.atk - hero.def));
 
     // 連續答對 2 題破盾
     state = submitAnswer(state, state.questions[state.currentQuestionIndex].answer, () => 0.99);
@@ -262,15 +269,58 @@ describe('戰鬥引擎：護盾破防與主動技能', () => {
     expect(state.hintsRemaining).toBe(1);
     expect(state.revealedTileCount).toBe(1);
 
-    // 故意答錯扣血後使用治癒藥水（Stage 2 菁英 ATK = 18，100 - 18 = 82）
-    state = submitAnswer(state, ['wrong', 'order']);
+    // 故意答錯扣血後使用治癒藥水（Stage 2 菁英 ATK = 18，預設企鵝騎士 DEF = 4，受傷 14 -> 86）
+    state = submitAnswer(state, ['wrong', 'order'], () => 0.99);
     const hpAfterHit = state.heroHp;
-    expect(hpAfterHit).toBe(82);
+    expect(hpAfterHit).toBe(86);
 
     // 使用一次藥水恢復 40% Max HP (40)，但不超過 100
     state = useHealSkill(state);
     expect(state.potionsRemaining).toBe(1);
     expect(state.heroHp).toBe(100);
-    expect(state.lastEvent?.healedHp).toBe(18);
+    expect(state.lastEvent?.healedHp).toBe(14);
+  });
+
+  it('防禦力減傷、夥伴閃避、夥伴升級、世界關卡解鎖與稀有武器碎片合成', () => {
+    // 1. DEF 減傷與最低 2 點傷害
+    expect(computeIncomingDamage({ enemyAtk: 20, heroDef: 12, dodgeChance: 0, rng: () => 0.99 })).toEqual({
+      damage: 8,
+      dodged: false,
+    });
+    expect(computeIncomingDamage({ enemyAtk: 10, heroDef: 30, dodgeChance: 0, rng: () => 0.99 })).toEqual({
+      damage: 2,
+      dodged: false,
+    });
+    // 閃避觸發
+    expect(computeIncomingDamage({ enemyAtk: 20, heroDef: 0, dodgeChance: 0.2, rng: () => 0.05 })).toEqual({
+      damage: 0,
+      dodged: true,
+    });
+
+    // 2. 夥伴累積 EXP 升級與屬性成長
+    const pLv1 = computePartnerBonus('moon_bunny', 1);
+    const pUp = applyPartnerExp({ level: 1, exp: 0 }, 35); // Lv.1->2 需 30
+    expect(pUp.leveledUp).toBe(true);
+    expect(pUp.next.level).toBe(2);
+    const pLv2 = computePartnerBonus('moon_bunny', pUp.next.level);
+    expect(pLv2.dodgeBonus).toBeGreaterThan(pLv1.dodgeBonus);
+
+    // 3. 打完小兵才解鎖魔王
+    const forest1 = findStageNode('forest-1')!;
+    const forestBoss = findStageNode('forest-boss')!;
+    expect(isStageUnlocked(forest1, [])).toBe(true);
+    expect(isStageUnlocked(forestBoss, ['forest-1'])).toBe(false);
+    expect(isStageUnlocked(forestBoss, ['forest-1', 'forest-2'])).toBe(true);
+
+    // 4. 稀有武器碎片合成
+    const save = {
+      ...createDefaultSentenceHeroSave(),
+      weaponShards: { flame_blade: 3 },
+    };
+    const crafted = craftWeaponFromShards(save, 'flame_blade');
+    expect(crafted.crafted).toBe(true);
+    expect(crafted.nextSave.unlockedWeapons).toContain('flame_blade');
+    expect(crafted.nextSave.weaponId).toBe('flame_blade');
+    expect(crafted.nextSave.weaponShards.flame_blade).toBe(0);
   });
 });

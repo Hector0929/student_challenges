@@ -23,6 +23,10 @@ vi.mock('../../hooks/useCustomSentences', () => ({
   }),
 }));
 
+vi.mock('../../hooks/useQuests', () => ({
+  useStarBalance: () => ({ data: 50 }),
+}));
+
 vi.mock('../../hooks/useGameSaveBridge', () => ({
   loadGameData: vi.fn().mockResolvedValue({ ok: true, data: null }),
   saveGameData: vi.fn().mockResolvedValue(true),
@@ -38,27 +42,28 @@ describe('SentenceHeroGame UI 整合測試', () => {
     localStorage.clear();
   });
 
-  it('顯示勇者營地、夥伴選擇與三段式關卡，並可進入街機對戰與使用技能', async () => {
+  it('顯示四大主題世界地圖、裝備室入口，並可進入 1-1 森林巡邏小兵對戰', async () => {
     render(<SentenceHeroGame userId="child-1" />);
 
     expect(await screen.findByText(/小光 Lv\.1/)).toBeInTheDocument();
     expect(screen.getByText(/目前出題題庫（共 41 句）/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /筆記本課文 \(39\)/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /家長自訂 \(2\)/ })).toBeInTheDocument();
-    expect(screen.getByText(/Stage 1・草叢小怪雙人組/)).toBeInTheDocument();
-    expect(screen.getByText(/Stage 2・圖鑑菁英雙煞/)).toBeInTheDocument();
-    expect(screen.getByText(/Stage 3・魔王軍團 3 連戰/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /翡翠森林/ })).toBeInTheDocument();
+    expect(screen.getByText(/1-1 森林巡邏小兵/)).toBeInTheDocument();
+    expect(screen.getByText(/1-BOSS 森之史萊姆王/)).toBeInTheDocument();
 
-    // 切換夥伴為火鳳雛
-    fireEvent.click(screen.getByRole('button', { name: /火鳳雛/ }));
+    // 進入裝備室並切換夥伴
+    fireEvent.click(screen.getByRole('button', { name: /裝備室/ }));
+    expect(screen.getByText(/主角裝備室/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /怪獸夥伴/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: /選擇出戰/ })[0]);
+    fireEvent.click(screen.getByRole('button', { name: /返回冒險地圖/ }));
 
-    // 進入 Stage 1 戰鬥
-    const startButtons = screen.getAllByRole('button', { name: /開始挑戰/ });
+    // 進入已解鎖的 1-1 森林巡邏小兵
+    const startButtons = screen.getAllByRole('button', { name: /挑戰 \(\+35 EXP\)/ });
     fireEvent.click(startButtons[0]);
 
     expect(screen.getByText('VS')).toBeInTheDocument();
     expect(screen.getByText(/1\/2 怪/)).toBeInTheDocument();
-    expect(screen.getByText(/火鳳雛/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /播放英文發音/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /提示卷軸 \(2\)/ })).toBeInTheDocument();
 
