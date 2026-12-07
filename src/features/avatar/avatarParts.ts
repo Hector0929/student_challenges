@@ -534,12 +534,18 @@ export function renderAvatarSvg(
         background = true,
         frame,
         crop = 'full',
+        includeBody = true,
+        includeHat = true,
     }: {
         background?: boolean;
         /** 放進另一張 SVG 裡時的位置和大小 */
         frame?: { x: number; y: number; size: number };
         /** full：全身；portrait：只取頭和肩膀（圓形大頭貼、臉部部件的縮圖用） */
         crop?: 'full' | 'portrait';
+        /** false 時略過原本的房間衣服與腿部，方便 RPG 紙娃娃替換整套盔甲身體 */
+        includeBody?: boolean;
+        /** false 時略過房間原本的帽子，避免與 RPG 頭飾／王冠重疊 */
+        includeHat?: boolean;
     } = {},
 ): string {
     const c = normalizeAvatar(raw) ?? DEFAULT_AVATAR;
@@ -563,9 +569,9 @@ export function renderAvatarSvg(
     const viewBox = crop === 'portrait' ? PORTRAIT_VIEWBOX : '0 0 200 200';
     return `<svg viewBox="${viewBox}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" ${box}>${bgLayer}${
         hair.back ? `<path d="${hair.back}" fill="${hairDk}"/>` : ''
-    }${fullBodyOutfitSvg(c.outfit, CLOTH[c.outfitColor], skin)}<polygon points="92,75 108,75 108,86 92,86" fill="${skinDk}"/><circle cx="${100 - face.ear}" cy="54" r="7" fill="${skin}"/><circle cx="${100 + face.ear}" cy="54" r="7" fill="${skinDk}"/><path d="${face.d}" fill="${skin}"/><path d="${face.shadeD}" fill="${skinDk}" opacity=".55"/>${byId(CHEEKS, c.cheek).svg()}${byId(EYES, c.eyes).svg()}${byId(MOUTHS, c.mouth).svg()}<path d="${hair.front}" fill="${hairCol}"/>${
+    }${includeBody ? fullBodyOutfitSvg(c.outfit, CLOTH[c.outfitColor], skin) : ''}<polygon points="92,75 108,75 108,86 92,86" fill="${skinDk}"/><circle cx="${100 - face.ear}" cy="54" r="7" fill="${skin}"/><circle cx="${100 + face.ear}" cy="54" r="7" fill="${skinDk}"/><path d="${face.d}" fill="${skin}"/><path d="${face.shadeD}" fill="${skinDk}" opacity=".55"/>${byId(CHEEKS, c.cheek).svg()}${byId(EYES, c.eyes).svg()}${byId(MOUTHS, c.mouth).svg()}<path d="${hair.front}" fill="${hairCol}"/>${
         hair.shade ? `<path d="${hair.shade}" fill="${hairDk}"/>` : ''
-    }${shine}${hair.tie ? `<circle cx="${hair.tie[0]}" cy="${hair.tie[1]}" r="4.5" fill="${CLOTH[0]}"/>` : ''}${faceAccSvg(c.faceAcc)}${hatSvg(c.hat, CLOTH[c.hatColor])}</svg>`;
+    }${shine}${hair.tie ? `<circle cx="${hair.tie[0]}" cy="${hair.tie[1]}" r="4.5" fill="${CLOTH[0]}"/>` : ''}${faceAccSvg(c.faceAcc)}${includeHat ? hatSvg(c.hat, CLOTH[c.hatColor]) : ''}</svg>`;
 }
 
 /* ---------- 編輯器用的分類 ---------- */
