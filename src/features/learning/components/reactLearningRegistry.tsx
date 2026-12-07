@@ -9,6 +9,7 @@ import { LinearEquationPractice } from './LinearEquationPractice';
 import { PolynomialsPractice } from './PolynomialsPractice';
 import { OthelloPractice } from './OthelloPractice';
 import { EnglishHarbour } from '../../englishHarbour/EnglishHarbour';
+import { SentenceHeroGame } from '../../sentenceHero/SentenceHeroGame';
 import { ConceptStation } from '../../concepts/ConceptStation';
 import { DailyReview } from '../../concepts/DailyReview';
 import { CONCEPT_SUBJECTS } from '../../concepts/loadConcepts';
@@ -29,6 +30,8 @@ export const getLearningEmbeddedContent = (item: LearningItem, userId = ''): Rea
             return <DailyReview userId={userId} />;
         case 'english_harbour':
             return <EnglishHarbour userId={userId} />;
+        case 'sentence_hero':
+            return <SentenceHeroGame userId={userId} />;
         case 'othello':
             return <OthelloPractice />;
         case 'fractions':

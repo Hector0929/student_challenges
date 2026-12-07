@@ -196,7 +196,7 @@ export function submitAnswer(
  * - 選擇題／克漏字／聽英選中：排除最多 2 個錯誤選項
  * - 例句重組：揭示下 1 個正確單字位置
  */
-export function useHintSkill(state: BattleState): BattleState {
+export function applyHintSkill(state: BattleState): BattleState {
   if (state.status !== 'ongoing' || state.hintsRemaining <= 0) return state;
 
   const q = state.questions[state.currentQuestionIndex];
@@ -240,7 +240,7 @@ export function useHintSkill(state: BattleState): BattleState {
 /**
  * 主動技能：治癒藥水（Heal 40% Max HP）
  */
-export function useHealSkill(state: BattleState): BattleState {
+export function applyHealSkill(state: BattleState): BattleState {
   if (state.status !== 'ongoing' || state.potionsRemaining <= 0) return state;
 
   const healAmount = Math.round(state.heroMaxHp * 0.4);
@@ -259,6 +259,9 @@ export function useHealSkill(state: BattleState): BattleState {
     },
   };
 }
+
+export const useHintSkill = applyHintSkill;
+export const useHealSkill = applyHealSkill;
 
 function advanceQuestionIndex(current: number, total: number): number {
   return (current + 1) % total;

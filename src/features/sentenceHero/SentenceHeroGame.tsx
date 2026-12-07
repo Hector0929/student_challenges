@@ -1,0 +1,268 @@
+import React, { useMemo, useState } from 'react';
+import { Swords, Trophy, ShieldAlert } from 'lucide-react';
+import { useUser } from '../../contexts/UserContext';
+import { useCustomSentences } from '../../hooks/useCustomSentences';
+import { unlockSpeech } from '../englishHarbour/speech';
+import { applyHealSkill, applyHintSkill, createBattleState, submitAnswer } from './battleEngine';
+import { generateStageQuestions } from './questionGenerator';
+import { WEAPONS, expToNextLevel } from './rpgMath';
+import { getHeroStats } from './saveStore';
+import { SentenceHeroBattleView } from './SentenceHeroBattleView';
+import { useSentenceHeroSave } from './useSentenceHeroSave';
+import type { BattleState, SentenceItem, StageType, WeaponId } from './types';
+
+/** 家庭尚未設定自訂例句時的入門題庫 */
+const DEFAULT_STARTER_SENTENCES: SentenceItem[] = [
+  { id: 'starter-1', en: 'The happy dog runs in the park.', zh: '快樂的狗在公園裡跑步。' },
+  { id: 'starter-2', en: 'My teacher reads a yellow book.', zh: '我的老師正在讀一本黃色的書。' },
+  { id: 'starter-3', en: 'We eat fresh apples at school.', zh: '我們在學校吃新鮮的蘋果。' },
+  { id: 'starter-4', en: 'She plays music with her friend.', zh: '她和她的朋友一起玩音樂。' },
+];
+
+const STAGE_META: Array<{
+  stage: StageType;
+  title: string;
+  subtitle: string;
+  rewardExp: number;
+  badge: string;
+  tone: string;
+}> = [
+  {
+    stage: 'stage1_monster',
+    title: 'Stage 1・字彙史萊姆',
+    subtitle: '生字 4 選 1（自動抽取例句實詞）',
+    rewardExp: 35,
+    badge: '1.0× 暖身',
+    tone: 'border-emerald-200 bg-emerald-50/70',
+  },
+  {
+    stage: 'stage2_elite',
+    title: 'Stage 2・句型騎士',
+    subtitle: '關鍵字克漏字＋單字積木重組',
+    rewardExp: 60,
+    badge: '1.2× / 1.5×',
+    tone: 'border-sky-200 bg-sky-50/70',
+  },
+  {
+    stage: 'stage3_boss',
+    title: 'Stage 3・週考暗黑龍王',
+    subtitle: '2 層護盾需連續答對破防・例句重組＋聽英選中',
+    rewardExp: 100,
+    badge: 'Boss 挑戰',
+    tone: 'border-purple-200 bg-purple-50/70',
+  },
+];
+
+interface BattleSummary {
+  victory: boolean;
+  gainedExp: number;
+  correctCount: number;
+  maxCombo: number;
+  prevLevel: number;
+  nextLevel: number;
+  leveledUp: boolean;
+  newlyUnlocked: WeaponId[];
+}
+
+export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
+  const { user } = useUser();
+  const { data: customSentences = [] } = useCustomSentences(user?.family_id);
+  const { save, loading, equipWeapon, recordBattleResult } = useSentenceHeroSave(userId);
+
+  const [battle, setBattle] = useState<BattleState | null>(null);
+  const [summary, setSummary] = useState<BattleSummary | null>(null);
+
+  const activeSentences = useMemo(
+    () => (customSentences.length > 0 ? customSentences : DEFAULT_STARTER_SENTENCES),
+    [customSentences],
+  );
+  const heroStats = useMemo(() => getHeroStats(save), [save]);
+  const needExp = expToNextLevel(save.level);
+  const expPct = needExp > 0 ? Math.min(100, Math.round((save.exp / needExp) * 100)) : 100;
+
+  const startStage = (stage: StageType) => {
+    unlockSpeech();
+    const questions = generateStageQuestions(stage, activeSentences);
+    setSummary(null);
+    setBattle(createBattleState(stage, heroStats, questions));
+  };
+
+  const handleBattleUpdate = (next: BattleState) => {
+    if (next.status !== 'ongoing') {
+      const stageMeta = STAGE_META.find((m) => m.stage === next.stage);
+      const victory = next.status === 'victory';
+      const gainedExp = victory ? (stageMeta?.rewardExp ?? 35) : Math.max(10, next.correctCount * 8);
+      const result = recordBattleResult({
+        victory,
+        gainedExp,
+        correctCount: next.correctCount,
+      });
+      setBattle(null);
+      setSummary({
+        victory,
+        gainedExp,
+        correctCount: next.correctCount,
+        maxCombo: next.maxCombo,
+        ...result,
+      });
+      return;
+    }
+    setBattle(next);
+  };
+
+  if (loading) {
+    return (
+      <div className="h-full flex items-center justify-center p-8 text-slate-500 font-bold">
+        載入勇者存檔中…
+      </div>
+    );
+  }
+
+  if (battle) {
+    return (
+      <div className="h-full overflow-y-auto bg-gradient-to-b from-sky-50 to-amber-50/40">
+        <SentenceHeroBattleView
+          key={`${battle.currentQuestionIndex}-${battle.questions[battle.currentQuestionIndex]?.id ?? ''}`}
+          battle={battle}
+          onSubmitAnswer={(ans) => handleBattleUpdate(submitAnswer(battle, ans))}
+          onUseHint={() => setBattle(applyHintSkill(battle))}
+          onUseHeal={() => setBattle(applyHealSkill(battle))}
+          onExit={() => setBattle(null)}
+        />
+      </div>
+    );
+  }
+
+  if (summary) {
+    return (
+      <div className="h-full overflow-y-auto bg-gradient-to-b from-sky-50 to-amber-50/40 flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-3xl border-2 border-amber-200 bg-white p-6 text-center shadow-md space-y-4">
+          <div className="text-5xl">{summary.victory ? '🏆' : '🛡️'}</div>
+          <h2 className="font-heading text-2xl font-bold text-slate-900">
+            {summary.victory ? '關卡勝利！' : '勇者暫時撤退'}
+          </h2>
+          <p className="text-sm text-slate-600">
+            答對 {summary.correctCount} 題 ・ 最高連擊 {summary.maxCombo} ・ 獲得 {summary.gainedExp} EXP
+          </p>
+          {summary.leveledUp && (
+            <div className="p-3 rounded-2xl bg-amber-50 border-2 border-amber-200 text-amber-900 font-bold text-sm">
+              🎉 勇者升級了！Lv.{summary.prevLevel} → Lv.{summary.nextLevel}
+            </div>
+          )}
+          {summary.newlyUnlocked.length > 0 && (
+            <div className="p-3 rounded-2xl bg-purple-50 border-2 border-purple-200 text-purple-900 font-bold text-sm">
+              🗡️ 解鎖新武器：{summary.newlyUnlocked.map((id) => WEAPONS[id].name).join('、')}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setSummary(null)}
+            className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-bold cursor-pointer"
+          >
+            回到勇者營地
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-full overflow-y-auto bg-gradient-to-b from-sky-50 to-amber-50/40 p-4 sm:p-6">
+      <div className="max-w-4xl mx-auto space-y-5">
+        {/* 勇者資訊與經驗條 */}
+        <section className="rounded-3xl border-2 border-amber-200 bg-white p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="w-12 h-12 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-2xl">
+                🗡️
+              </span>
+              <div>
+                <h2 className="font-heading text-xl font-bold text-slate-900">
+                  英文例句勇者 Lv.{save.level}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Max HP {heroStats.maxHp} ・ ATK {heroStats.atk}（裝備：{WEAPONS[save.weaponId].name}）
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
+              <Trophy size={14} /> 勝場 {save.totalWins}
+            </span>
+          </div>
+
+          <div>
+            <div className="flex justify-between text-xs font-bold text-slate-500 mb-1">
+              <span>經驗值 EXP</span>
+              <span>{needExp > 0 ? `${save.exp} / ${needExp}` : 'MAX Lv.99'}</span>
+            </div>
+            <div className="h-3 rounded-full bg-slate-100 border border-slate-200 overflow-hidden">
+              <div className="h-full bg-amber-500 transition-all" style={{ width: `${expPct}%` }} />
+            </div>
+          </div>
+
+          {/* 武器庫 */}
+          <div className="flex flex-wrap gap-2 pt-1">
+            {Object.values(WEAPONS).map((w) => {
+              const unlocked = save.unlockedWeapons.includes(w.id);
+              const equipped = save.weaponId === w.id;
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  disabled={!unlocked}
+                  onClick={() => equipWeapon(w.id)}
+                  className={`px-3 py-1.5 rounded-xl border-2 text-xs font-bold transition-all cursor-pointer disabled:cursor-not-allowed ${
+                    equipped
+                      ? 'bg-amber-500 border-amber-600 text-white'
+                      : unlocked
+                        ? 'bg-white border-slate-200 text-slate-700 hover:bg-amber-50'
+                        : 'bg-slate-100 border-slate-200 text-slate-400'
+                  }`}
+                >
+                  {w.name} (+{w.atkBonus}) {!unlocked && `・Lv.${w.unlockLevel}`}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 題庫來源提示 */}
+        <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-white border-2 border-slate-200 text-xs font-bold text-slate-600">
+          <span>
+            📚 目前題庫：{customSentences.length > 0 ? `家長自訂每週例句（${customSentences.length} 句）` : `內建入門例句（${DEFAULT_STARTER_SENTENCES.length} 句）`}
+          </span>
+          {customSentences.length === 0 && (
+            <span className="inline-flex items-center gap-1 text-amber-700">
+              <ShieldAlert size={14} /> 家長可在「句子重組設定」新增每週例句
+            </span>
+          )}
+        </div>
+
+        {/* 三段式關卡卡片 */}
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {STAGE_META.map((item) => (
+            <div
+              key={item.stage}
+              className={`rounded-3xl border-2 p-5 flex flex-col justify-between gap-4 ${item.tone}`}
+            >
+              <div className="space-y-2">
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/90 border border-slate-200 text-xs font-bold text-slate-700">
+                  {item.badge}
+                </span>
+                <h3 className="font-heading text-lg font-bold text-slate-900">{item.title}</h3>
+                <p className="text-sm text-slate-600">{item.subtitle}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => startStage(item.stage)}
+                className="w-full py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Swords size={16} /> 開始挑戰 (+{item.rewardExp} EXP)
+              </button>
+            </div>
+          ))}
+        </section>
+      </div>
+    </div>
+  );
+};

@@ -93,6 +93,23 @@ export const LANGUAGE_LEARNING_ITEMS: LearningItem[] = [
         tags: ['英文', '單字', '拼字', '句型'],
     },
     {
+        id: 'sentence_hero',
+        name: '英文例句勇者',
+        icon: '🗡️',
+        description: '例句與生字 RPG・升級勇者打敗週魔王',
+        subjectId: 'english',
+        stageId: 'general',
+        order: 5,
+        enabledByDefault: true,
+        status: 'active',
+        launcher: {
+            type: 'react',
+            target: 'sentence_hero',
+        },
+        accentColorToken: 'amber',
+        tags: ['英文', '例句', 'RPG'],
+    },
+    {
         id: 'idiom',
         name: '成語大挑戰',
         icon: '📜',
