@@ -38,8 +38,10 @@ export function generateStageQuestions(
 
   const allWords = collectAllWords(sentences);
   const distractorCount = stage === 'stage1_monster' ? 0 : stage === 'stage2_elite' ? 1 : 2;
+  // 每場戰鬥都重新洗牌例句順序，避免每次都從第一句開始重複問同一題
+  const shuffledSentences = shuffleArray(sentences, rng);
 
-  return sentences.map((sentence, idx) =>
+  return shuffledSentences.map((sentence, idx) =>
     buildScrambleQuestion(sentence, idx, rng, distractorCount, allWords),
   );
 }

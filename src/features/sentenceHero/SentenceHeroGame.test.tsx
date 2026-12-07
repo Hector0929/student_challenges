@@ -43,9 +43,9 @@ describe('SentenceHeroGame UI 整合測試', () => {
 
     expect(await screen.findByText(/小光 Lv\.1/)).toBeInTheDocument();
     expect(screen.getByText(/家長自訂每週例句（2 句）/)).toBeInTheDocument();
-    expect(screen.getByText(/Stage 1・草叢小怪/)).toBeInTheDocument();
-    expect(screen.getByText(/Stage 2・圖鑑菁英/)).toBeInTheDocument();
-    expect(screen.getByText(/Stage 3・週考大魔王/)).toBeInTheDocument();
+    expect(screen.getByText(/Stage 1・草叢小怪雙人組/)).toBeInTheDocument();
+    expect(screen.getByText(/Stage 2・圖鑑菁英雙煞/)).toBeInTheDocument();
+    expect(screen.getByText(/Stage 3・魔王軍團 3 連戰/)).toBeInTheDocument();
 
     // 切換夥伴為火鳳雛
     fireEvent.click(screen.getByRole('button', { name: /火鳳雛/ }));
@@ -55,7 +55,9 @@ describe('SentenceHeroGame UI 整合測試', () => {
     fireEvent.click(startButtons[0]);
 
     expect(screen.getByText('VS')).toBeInTheDocument();
-    expect(screen.getByText(/夥伴：火鳳雛/)).toBeInTheDocument();
+    expect(screen.getByText(/1\/2 怪/)).toBeInTheDocument();
+    expect(screen.getByText(/火鳳雛/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /播放英文發音/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /提示卷軸 \(2\)/ })).toBeInTheDocument();
 
     // 使用提示卷軸

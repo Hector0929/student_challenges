@@ -70,7 +70,9 @@ export interface GeneratedQuestion {
 
 /** 敵人狀態 */
 export interface EnemyState {
+  id?: string;
   name: string;
+  image?: string;
   stage: StageType;
   hp: number;
   maxHp: number;
@@ -93,7 +95,11 @@ export interface BattleState {
   /** 當前題目已透過提示排除的選項或揭示的積木索引 */
   eliminatedOptions: string[];
   revealedTileCount: number;
+  /** 當前鎖定攻擊的敵人 */
   enemy: EnemyState;
+  /** 本場關卡的所有敵人小隊（一次打多隻怪） */
+  enemies: EnemyState[];
+  activeEnemyIndex: number;
   questions: GeneratedQuestion[];
   currentQuestionIndex: number;
   correctCount: number;
@@ -108,4 +114,5 @@ export interface BattleEvent {
   damageTaken: number;
   healedHp: number;
   shieldBroken: boolean;
+  enemyDefeated?: boolean;
 }

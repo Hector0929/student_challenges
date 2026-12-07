@@ -1,40 +1,31 @@
 import { computeDamage } from './rpgMath';
 import type { BattleState, EnemyState, GeneratedQuestion, HeroStats, StageType } from './types';
 
-/** 各階段敵人預設數值 */
-const STAGE_ENEMY_PRESET: Record<StageType, Omit<EnemyState, 'stage'>> = {
-  stage1_monster: {
-    name: '字彙史萊姆',
-    hp: 90,
-    maxHp: 90,
-    atk: 14,
-    shield: 0,
-    maxShield: 0,
-  },
-  stage2_elite: {
-    name: '句型騎士',
-    hp: 150,
-    maxHp: 150,
-    atk: 20,
-    shield: 0,
-    maxShield: 0,
-  },
-  stage3_boss: {
-    name: '週考暗黑龍王',
-    hp: 220,
-    maxHp: 220,
-    atk: 26,
-    shield: 2,
-    maxShield: 2,
-  },
+/** 各階段敵人小隊預設數值（一次打多隻怪） */
+const STAGE_SQUAD_PRESET: Record<StageType, Array<Omit<EnemyState, 'stage'>>> = {
+  stage1_monster: [
+    { name: '字彙史萊姆', hp: 65, maxHp: 65, atk: 12, shield: 0, maxShield: 0 },
+    { name: '草叢小怪', hp: 75, maxHp: 75, atk: 14, shield: 0, maxShield: 0 },
+  ],
+  stage2_elite: [
+    { name: '句型騎士', hp: 105, maxHp: 105, atk: 18, shield: 0, maxShield: 0 },
+    { name: '圖鑑菁英', hp: 120, maxHp: 120, atk: 20, shield: 0, maxShield: 0 },
+  ],
+  stage3_boss: [
+    { name: '週考暗黑龍王', hp: 165, maxHp: 165, atk: 24, shield: 2, maxShield: 2 },
+    { name: '親衛菁英 A', hp: 95, maxHp: 95, atk: 18, shield: 1, maxShield: 1 },
+    { name: '親衛菁英 B', hp: 105, maxHp: 105, atk: 20, shield: 1, maxShield: 1 },
+  ],
 };
 
 export interface BattleInitOptions {
   hints?: number;
   potions?: number;
+  /** 可選：從怪獸圖鑑傳入的外觀資訊，依序套用到小隊成員 */
+  enemyAppearances?: Array<{ id: string; name: string; image: string }>;
 }
 
-/** 建立一場新的勇者戰鬥狀態 */
+/** 建立一場新的勇者戰鬥狀態（支援一次對戰多隻怪獸小隊） */
 export function createBattleState(
   stage: StageType,
   heroStats: HeroStats,
@@ -45,7 +36,17 @@ export function createBattleState(
     throw new Error('戰鬥至少需要 1 道題目');
   }
 
-  const preset = STAGE_ENEMY_PRESET[stage];
+  const presets = STAGE_SQUAD_PRESET[stage];
+  const enemies: EnemyState[] = presets.map((preset, idx) => {
+    const appearance = options.enemyAppearances?.[idx];
+    return {
+      ...preset,
+      id: appearance?.id,
+      name: appearance?.name ?? preset.name,
+      image: appearance?.image,
+      stage,
+    };
+  });
 
   return {
     stage,
@@ -59,10 +60,9 @@ export function createBattleState(
     potionsRemaining: options.potions ?? 2,
     eliminatedOptions: [],
     revealedTileCount: 0,
-    enemy: {
-      ...preset,
-      stage,
-    },
+    enemy: enemies[0],
+    enemies,
+    activeEnemyIndex: 0,
     questions,
     currentQuestionIndex: 0,
     correctCount: 0,
@@ -85,7 +85,8 @@ export function isAnswerCorrect(question: GeneratedQuestion, submitted: string |
 
 /**
  * 提交答案並推進戰鬥狀態
- * - 週魔王若有護盾：答對扣 1 層護盾；若未破盾前答錯，護盾恢復滿層（需連續答對破盾）
+ * - 有護盾的怪獸：答對扣 1 層護盾；未破盾前答錯，護盾恢復滿層（需連續答對破盾）
+ * - 擊敗目前鎖定的怪獸後，若小隊仍有下一隻怪獸，自動切換下一隻上場；全滅才算勝利
  */
 export function submitAnswer(
   state: BattleState,
@@ -105,6 +106,8 @@ export function submitAnswer(
     if (state.enemy.shield > 0) {
       const nextShield = state.enemy.shield - 1;
       const shieldBroken = nextShield === 0;
+      const updatedEnemy: EnemyState = { ...state.enemy, shield: nextShield };
+      const updatedEnemies = state.enemies.map((e, idx) => (idx === state.activeEnemyIndex ? updatedEnemy : e));
       const nextIndex = advanceQuestionIndex(state.currentQuestionIndex, state.questions.length);
 
       return {
@@ -115,10 +118,8 @@ export function submitAnswer(
         currentQuestionIndex: nextIndex,
         eliminatedOptions: [],
         revealedTileCount: 0,
-        enemy: {
-          ...state.enemy,
-          shield: nextShield,
-        },
+        enemy: updatedEnemy,
+        enemies: updatedEnemies,
         lastEvent: {
           type: shieldBroken ? 'shield_broken' : 'shield_hit',
           damageDealt: 0,
@@ -138,7 +139,15 @@ export function submitAnswer(
     });
 
     const nextEnemyHp = Math.max(0, state.enemy.hp - damage);
-    const victory = nextEnemyHp === 0;
+    const enemyDefeated = nextEnemyHp === 0;
+    const updatedEnemy: EnemyState = { ...state.enemy, hp: nextEnemyHp };
+    const updatedEnemies = state.enemies.map((e, idx) => (idx === state.activeEnemyIndex ? updatedEnemy : e));
+
+    const hasNextEnemy = enemyDefeated && state.activeEnemyIndex + 1 < updatedEnemies.length;
+    const nextActiveIdx = hasNextEnemy ? state.activeEnemyIndex + 1 : state.activeEnemyIndex;
+    const nextTargetEnemy = updatedEnemies[nextActiveIdx];
+    const victory = enemyDefeated && !hasNextEnemy;
+
     const nextIndex = victory
       ? state.currentQuestionIndex
       : advanceQuestionIndex(state.currentQuestionIndex, state.questions.length);
@@ -152,16 +161,16 @@ export function submitAnswer(
       currentQuestionIndex: nextIndex,
       eliminatedOptions: [],
       revealedTileCount: 0,
-      enemy: {
-        ...state.enemy,
-        hp: nextEnemyHp,
-      },
+      enemy: nextTargetEnemy,
+      enemies: updatedEnemies,
+      activeEnemyIndex: nextActiveIdx,
       lastEvent: {
         type: isCrit ? 'crit' : 'hit',
         damageDealt: damage,
         damageTaken: 0,
         healedHp: 0,
         shieldBroken: false,
+        enemyDefeated,
       },
     };
   }
@@ -170,6 +179,8 @@ export function submitAnswer(
   const nextHeroHp = Math.max(0, state.heroHp - state.enemy.atk);
   const defeat = nextHeroHp === 0;
   const restoredShield = state.enemy.shield > 0 ? state.enemy.maxShield : 0;
+  const updatedEnemy: EnemyState = { ...state.enemy, shield: restoredShield };
+  const updatedEnemies = state.enemies.map((e, idx) => (idx === state.activeEnemyIndex ? updatedEnemy : e));
 
   return {
     ...state,
@@ -177,10 +188,8 @@ export function submitAnswer(
     heroHp: nextHeroHp,
     combo: 0,
     wrongCount: state.wrongCount + 1,
-    enemy: {
-      ...state.enemy,
-      shield: restoredShield,
-    },
+    enemy: updatedEnemy,
+    enemies: updatedEnemies,
     lastEvent: {
       type: 'miss',
       damageDealt: 0,
@@ -193,8 +202,6 @@ export function submitAnswer(
 
 /**
  * 主動技能：提示卷軸（Hint）
- * - 選擇題／克漏字／聽英選中：排除最多 2 個錯誤選項
- * - 例句重組：揭示下 1 個正確單字位置
  */
 export function applyHintSkill(state: BattleState): BattleState {
   if (state.status !== 'ongoing' || state.hintsRemaining <= 0) return state;

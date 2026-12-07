@@ -46,6 +46,29 @@ export function pickMonsterForStage(stage: StageType, rng: () => number = Math.r
   return pool[Math.floor(rng() * pool.length)] ?? pool[0];
 }
 
+/** 依關卡隨機抽選一組多怪獸小隊（Stage 1/2 兩隻、Stage 3 三隻） */
+export function pickMonsterSquadForStage(stage: StageType, rng: () => number = Math.random): MonsterAppearance[] {
+  const pickDistinct = (pool: MonsterAppearance[], count: number): MonsterAppearance[] => {
+    const copy = [...pool];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy.slice(0, count);
+  };
+
+  if (stage === 'stage1_monster') {
+    return pickDistinct(STAGE_MONSTER_POOL.stage1_monster, 2);
+  }
+  if (stage === 'stage2_elite') {
+    return pickDistinct(STAGE_MONSTER_POOL.stage2_elite, 2);
+  }
+  // Stage 3：1 隻週考大魔王領軍 + 2 隻圖鑑菁英護衛
+  const boss = pickDistinct(STAGE_MONSTER_POOL.stage3_boss, 1);
+  const guards = pickDistinct(STAGE_MONSTER_POOL.stage2_elite, 2);
+  return [...boss, ...guards];
+}
+
 /** 依 ID 取得夥伴資訊 */
 export function getPartnerById(id?: string): MonsterAppearance {
   return HERO_PARTNERS.find((p) => p.id === id) ?? HERO_PARTNERS[0];

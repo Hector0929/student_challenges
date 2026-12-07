@@ -155,6 +155,12 @@ describe('三段式關卡與全例句排列組合出題生成器', () => {
     }
   });
 
+  it('Stage 1 每次生成都會隨機洗牌例句順序，避免重複從同一題開始', () => {
+    const qsA = generateStageQuestions('stage1_monster', SAMPLE_SENTENCES, makeSeqRng([0.1, 0.9, 0.2, 0.8]));
+    const qsB = generateStageQuestions('stage1_monster', SAMPLE_SENTENCES, makeSeqRng([0.8, 0.2, 0.9, 0.1]));
+    expect(qsA.map((q) => q.sentenceId)).not.toEqual(qsB.map((q) => q.sentenceId));
+  });
+
   it('Stage 2 生成含 1 個干擾詞的例句積木重組', () => {
     const rng = makeSeqRng([0.2, 0.6, 0.3, 0.8]);
     const qs = generateStageQuestions('stage2_elite', SAMPLE_SENTENCES, rng);
@@ -181,18 +187,27 @@ describe('三段式關卡與全例句排列組合出題生成器', () => {
 });
 
 describe('戰鬥引擎：護盾破防與主動技能', () => {
-  it('Stage 1 答對造成傷害並可擊敗敵人', () => {
+  it('Stage 1 答對造成傷害，擊敗第 1 隻怪獸後自動切換第 2 隻怪獸，全滅才勝利', () => {
     const qs = generateStageQuestions('stage1_monster', SAMPLE_SENTENCES, makeSeqRng([0.2, 0.5]));
     const hero = getHeroStats({ ...createDefaultSentenceHeroSave(), level: 5, weaponId: 'legendary_sword' });
     let state = createBattleState('stage1_monster', hero, qs);
 
+    expect(state.enemies).toHaveLength(2);
+    expect(state.activeEnemyIndex).toBe(0);
+
+    // 擊敗第 1 隻後應切換到第 2 隻且戰鬥持續
+    let sawRelay = false;
     while (state.status === 'ongoing') {
       const q = state.questions[state.currentQuestionIndex];
       state = submitAnswer(state, q.answer, () => 0.99);
+      if (state.activeEnemyIndex === 1 && state.status === 'ongoing') {
+        sawRelay = true;
+      }
     }
 
+    expect(sawRelay).toBe(true);
     expect(state.status).toBe('victory');
-    expect(state.enemy.hp).toBe(0);
+    expect(state.enemies.every((e) => e.hp === 0)).toBe(true);
     expect(state.correctCount).toBeGreaterThan(0);
   });
 
@@ -237,15 +252,15 @@ describe('戰鬥引擎：護盾破防與主動技能', () => {
     expect(state.hintsRemaining).toBe(1);
     expect(state.revealedTileCount).toBe(1);
 
-    // 故意答錯扣血後使用治癒藥水
+    // 故意答錯扣血後使用治癒藥水（Stage 2 菁英 ATK = 18，100 - 18 = 82）
     state = submitAnswer(state, ['wrong', 'order']);
     const hpAfterHit = state.heroHp;
-    expect(hpAfterHit).toBe(80);
+    expect(hpAfterHit).toBe(82);
 
     // 使用一次藥水恢復 40% Max HP (40)，但不超過 100
     state = useHealSkill(state);
     expect(state.potionsRemaining).toBe(1);
     expect(state.heroHp).toBe(100);
-    expect(state.lastEvent?.healedHp).toBe(20);
+    expect(state.lastEvent?.healedHp).toBe(18);
   });
 });

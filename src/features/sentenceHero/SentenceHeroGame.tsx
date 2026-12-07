@@ -6,7 +6,7 @@ import { ProfileAvatar } from '../avatar/ProfileAvatar';
 import { unlockSpeech } from '../englishHarbour/speech';
 import { playArcadeSfx } from './arcadeSfx';
 import { applyHealSkill, applyHintSkill, createBattleState, submitAnswer } from './battleEngine';
-import { HERO_PARTNERS, getPartnerById, pickMonsterForStage, type MonsterAppearance } from './monsterRoster';
+import { HERO_PARTNERS, getPartnerById, pickMonsterSquadForStage } from './monsterRoster';
 import { generateStageQuestions } from './questionGenerator';
 import { WEAPONS, expToNextLevel } from './rpgMath';
 import { getHeroStats } from './saveStore';
@@ -32,26 +32,26 @@ const STAGE_META: Array<{
 }> = [
   {
     stage: 'stage1_monster',
-    title: 'Stage 1・草叢小怪',
-    subtitle: '例句積木排列組合（基礎熱身・無干擾詞）',
+    title: 'Stage 1・草叢小怪雙人組',
+    subtitle: '一次對戰 2 隻怪獸・聽音排句無干擾詞',
     rewardExp: 35,
-    badge: '1.5× 例句重組',
+    badge: '2 隻聯手',
     tone: 'border-emerald-200 bg-emerald-50/70',
   },
   {
     stage: 'stage2_elite',
-    title: 'Stage 2・圖鑑菁英',
-    subtitle: '例句積木排列組合（進階挑戰・含 1 個干擾詞）',
+    title: 'Stage 2・圖鑑菁英雙煞',
+    subtitle: '一次對戰 2 隻菁英怪・含 1 個干擾詞',
     rewardExp: 60,
-    badge: '1.5× 含干擾詞',
+    badge: '2 隻菁英',
     tone: 'border-sky-200 bg-sky-50/70',
   },
   {
     stage: 'stage3_boss',
-    title: 'Stage 3・週考大魔王',
-    subtitle: '2 層護盾需連續答對破防・例句重組含 2 個干擾詞',
+    title: 'Stage 3・魔王軍團 3 連戰',
+    subtitle: '週考大魔王 + 2 護衛菁英・護盾戰含 2 干擾詞',
     rewardExp: 100,
-    badge: 'Boss 護盾戰',
+    badge: '3 隻魔王軍',
     tone: 'border-purple-200 bg-purple-50/70',
   },
 ];
@@ -75,7 +75,6 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
   const { save, loading, equipWeapon, selectPartner, recordBattleResult } = useSentenceHeroSave(userId);
 
   const [battle, setBattle] = useState<BattleState | null>(null);
-  const [enemyAppearance, setEnemyAppearance] = useState<MonsterAppearance | null>(null);
   const [eventSeq, setEventSeq] = useState(0);
   const [muted, setMuted] = useState(false);
   const [summary, setSummary] = useState<BattleSummary | null>(null);
@@ -92,11 +91,10 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
   const startStage = (stage: StageType) => {
     unlockSpeech();
     const questions = generateStageQuestions(stage, activeSentences);
-    const pickedEnemy = pickMonsterForStage(stage);
+    const squad = pickMonsterSquadForStage(stage);
     setSummary(null);
     setEventSeq(0);
-    setEnemyAppearance(pickedEnemy);
-    setBattle(createBattleState(stage, heroStats, questions));
+    setBattle(createBattleState(stage, heroStats, questions, { enemyAppearances: squad }));
   };
 
   const triggerSfxForState = (next: BattleState) => {
@@ -131,8 +129,8 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
         gainedExp,
         correctCount: next.correctCount,
         maxCombo: next.maxCombo,
-        enemyName: enemyAppearance?.name ?? next.enemy.name,
-        enemyImage: enemyAppearance?.image ?? '/images/monsters/cutout/boss_dragon.png',
+        enemyName: next.enemies[0]?.name ?? next.enemy.name,
+        enemyImage: next.enemies[0]?.image ?? '/images/monsters/cutout/boss_dragon.png',
         ...result,
       });
       return;
@@ -148,7 +146,7 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
     );
   }
 
-  if (battle && enemyAppearance) {
+  if (battle) {
     return (
       <div className="h-full overflow-y-auto bg-gradient-to-b from-slate-100 to-sky-50">
         <SentenceHeroBattleView
@@ -160,7 +158,6 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
           weaponId={save.weaponId}
           avatarProfile={user}
           partner={partner}
-          enemyAppearance={enemyAppearance}
           muted={muted}
           onToggleMute={() => setMuted((m) => !m)}
           onSubmitAnswer={(ans) => handleBattleUpdate(submitAnswer(battle, ans))}
