@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Check, Hammer, Shield, Sparkles, Star, Swords } from 'lucide-react';
+import { ArrowLeft, Check, Hammer, Lock, Shield, Sparkles, Star, Swords } from 'lucide-react';
+import { EquipmentIcon } from './EquipmentIcon';
 import { HeroPaperdoll } from './HeroPaperdoll';
 import { HERO_PARTNERS, getPartnerById } from './monsterRoster';
 import {
@@ -88,6 +89,20 @@ export const SentenceHeroArmory: React.FC<SentenceHeroArmoryProps> = ({
     setNotice(res.message);
     setBuying(false);
   };
+
+  // 只顯示「已獲得」或「已有碎片進度」的裝備，未獲得的不劇透
+  const unlockedWeapons = Object.values(WEAPONS).filter((w) => save.unlockedWeapons.includes(w.id));
+  const shardWeaponsInProgress = Object.values(WEAPONS).filter(
+    (w) => !save.unlockedWeapons.includes(w.id) && w.shardsRequired && (save.weaponShards[w.id] ?? 0) > 0,
+  );
+  const hiddenWeaponCount =
+    Object.values(WEAPONS).length - unlockedWeapons.length - shardWeaponsInProgress.length;
+
+  const unlockedArmors = Object.values(ARMORS).filter((a) => save.unlockedArmors.includes(a.id));
+  const hiddenArmorCount = Object.values(ARMORS).length - unlockedArmors.length;
+
+  const unlockedAccessories = Object.values(ACCESSORIES).filter((acc) => save.unlockedAccessories.includes(acc.id));
+  const hiddenAccessoryCount = Object.values(ACCESSORIES).length - unlockedAccessories.length;
 
   return (
     <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-4">
@@ -194,178 +209,188 @@ export const SentenceHeroArmory: React.FC<SentenceHeroArmoryProps> = ({
         ))}
       </div>
 
-      {/* 武器分頁（含稀有碎片合成） */}
+      {/* 武器分頁：只顯示已擁有與已發現碎片的神秘武器 */}
       {tab === 'weapon' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {Object.values(WEAPONS).map((w) => {
-            const unlocked = save.unlockedWeapons.includes(w.id);
-            const equipped = save.weaponId === w.id;
-            const shards = save.weaponShards[w.id] ?? 0;
-            const canCraft = !unlocked && w.shardsRequired && shards >= w.shardsRequired;
-
-            return (
-              <div
-                key={w.id}
-                onMouseEnter={() => setPreviewWeapon(w.id)}
-                onMouseLeave={() => setPreviewWeapon(null)}
-                className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-3 bg-white ${
-                  equipped ? 'border-amber-500 ring-2 ring-amber-200' : 'border-slate-200'
-                }`}
-              >
-                <div className="space-y-1">
-                  <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                    <span>{w.icon}</span>
-                    <span>{w.name}</span>
-                    {w.shardsRequired && (
-                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-purple-100 text-purple-800">稀有合成</span>
-                    )}
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {unlockedWeapons.map((w) => {
+              const equipped = save.weaponId === w.id;
+              return (
+                <div
+                  key={w.id}
+                  onMouseEnter={() => setPreviewWeapon(w.id)}
+                  onMouseLeave={() => setPreviewWeapon(null)}
+                  className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-3 bg-white ${
+                    equipped ? 'border-amber-500 ring-2 ring-amber-200' : 'border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <EquipmentIcon kind="weapon" id={w.id} className="w-12 h-12 rounded-xl bg-amber-50 p-1.5 border border-amber-200" />
+                    <div>
+                      <div className="font-bold text-slate-900">{w.name}</div>
+                      <p className="text-xs text-slate-500">攻擊力 +{w.atkBonus}</p>
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-500">攻擊力 +{w.atkBonus}</p>
-                  {!unlocked && w.shardsRequired && (
-                    <p className="text-xs font-bold text-purple-700">
-                      碎片進度：{shards} / {w.shardsRequired}
-                    </p>
-                  )}
-                  {!unlocked && !w.shardsRequired && (
-                    <p className="text-xs text-slate-400">Lv.{w.unlockLevel} 自動解鎖</p>
+                  {equipped ? (
+                    <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-100 text-amber-800 text-xs font-bold">
+                      <Check size={14} /> 裝備中
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onEquipWeapon(w.id)}
+                      className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                    >
+                      穿戴
+                    </button>
                   )}
                 </div>
+              );
+            })}
 
-                {equipped ? (
-                  <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-100 text-amber-800 text-xs font-bold">
-                    <Check size={14} /> 裝備中
-                  </span>
-                ) : unlocked ? (
-                  <button
-                    type="button"
-                    onClick={() => onEquipWeapon(w.id)}
-                    className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
-                  >
-                    穿戴
-                  </button>
-                ) : canCraft ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (onCraftWeapon(w.id)) setNotice(`✨ 成功合成「${w.name}」並已裝備！`);
-                    }}
-                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer"
-                  >
-                    <Hammer size={14} /> 合成武器
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setPreviewWeapon(w.id)}
-                    className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-bold cursor-pointer"
-                  >
-                    試穿比較
-                  </button>
-                )}
-              </div>
-            );
-          })}
+            {shardWeaponsInProgress.map((w, idx) => {
+              const shards = save.weaponShards[w.id] ?? 0;
+              const need = w.shardsRequired ?? 3;
+              const canCraft = shards >= need;
+
+              return (
+                <div
+                  key={w.id}
+                  className="rounded-2xl border-2 border-dashed border-purple-300 bg-purple-50/50 p-4 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-xl bg-purple-100 border border-purple-200 flex items-center justify-center text-xl">
+                      ❓
+                    </div>
+                    <div>
+                      <div className="font-bold text-purple-900">神秘武器碎片 #{idx + 1}</div>
+                      <p className="text-xs font-bold text-purple-700">收集進度：{shards} / {need}</p>
+                    </div>
+                  </div>
+                  {canCraft ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onCraftWeapon(w.id)) setNotice(`✨ 神秘碎片合成成功！獲得「${w.name}」(ATK +${w.atkBonus})！`);
+                      }}
+                      className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <Hammer size={14} /> 立即合成
+                    </button>
+                  ) : (
+                    <span className="text-xs font-bold text-purple-600">打怪掉碎片</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {hiddenWeaponCount > 0 && (
+            <div className="px-4 py-3 rounded-2xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-500 flex items-center gap-2">
+              <Lock size={14} /> 還有 {hiddenWeaponCount} 把未知武器或碎片尚未發現，快去挑戰關卡打倒怪獸吧！
+            </div>
+          )}
         </div>
       )}
 
-      {/* 防具分頁 */}
+      {/* 防具分頁：只顯示已解鎖防具 */}
       {tab === 'armor' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {Object.values(ARMORS).map((a) => {
-            const unlocked = save.unlockedArmors.includes(a.id);
-            const equipped = save.armorId === a.id;
-            return (
-              <div
-                key={a.id}
-                onMouseEnter={() => setPreviewArmor(a.id)}
-                onMouseLeave={() => setPreviewArmor(null)}
-                className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-3 bg-white ${
-                  equipped ? 'border-sky-500 ring-2 ring-sky-200' : 'border-slate-200'
-                }`}
-              >
-                <div>
-                  <div className="font-bold text-slate-900">{a.icon} {a.name}</div>
-                  <p className="text-xs text-slate-500 mt-0.5">防禦 +{a.defBonus} ・ Max HP +{a.hpBonus}</p>
-                  {!unlocked && <p className="text-xs text-amber-700 mt-1">打倒菁英／魔王關卡解鎖</p>}
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {unlockedArmors.map((a) => {
+              const equipped = save.armorId === a.id;
+              return (
+                <div
+                  key={a.id}
+                  onMouseEnter={() => setPreviewArmor(a.id)}
+                  onMouseLeave={() => setPreviewArmor(null)}
+                  className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-3 bg-white ${
+                    equipped ? 'border-sky-500 ring-2 ring-sky-200' : 'border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <EquipmentIcon kind="armor" id={a.id} className="w-12 h-12 rounded-xl bg-sky-50 p-1.5 border border-sky-200" />
+                    <div>
+                      <div className="font-bold text-slate-900">{a.name}</div>
+                      <p className="text-xs text-slate-500 mt-0.5">防禦 +{a.defBonus} ・ Max HP +{a.hpBonus}</p>
+                    </div>
+                  </div>
+                  {equipped ? (
+                    <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sky-100 text-sky-800 text-xs font-bold">
+                      <Check size={14} /> 裝備中
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onEquipArmor(a.id)}
+                      className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                    >
+                      穿戴
+                    </button>
+                  )}
                 </div>
-                {equipped ? (
-                  <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sky-100 text-sky-800 text-xs font-bold">
-                    <Check size={14} /> 裝備中
-                  </span>
-                ) : unlocked ? (
-                  <button
-                    type="button"
-                    onClick={() => onEquipArmor(a.id)}
-                    className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
-                  >
-                    穿戴
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setPreviewArmor(a.id)}
-                    className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-bold cursor-pointer"
-                  >
-                    試穿比較
-                  </button>
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+          {hiddenArmorCount > 0 && (
+            <div className="px-4 py-3 rounded-2xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-500 flex items-center gap-2">
+              <Lock size={14} /> 還有 {hiddenArmorCount} 件未知防具藏在各世界關卡中，打倒怪獸後解鎖！
+            </div>
+          )}
         </div>
       )}
 
-      {/* 飾品分頁 */}
+      {/* 飾品分頁：只顯示已解鎖飾品 */}
       {tab === 'accessory' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {Object.values(ACCESSORIES).map((acc) => {
-            const unlocked = save.unlockedAccessories.includes(acc.id);
-            const equipped = save.accessoryId === acc.id;
-            return (
-              <div
-                key={acc.id}
-                onMouseEnter={() => setPreviewAccessory(acc.id)}
-                onMouseLeave={() => setPreviewAccessory(null)}
-                className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-3 bg-white ${
-                  equipped ? 'border-purple-500 ring-2 ring-purple-200' : 'border-slate-200'
-                }`}
-              >
-                <div>
-                  <div className="font-bold text-slate-900">{acc.icon} {acc.name}</div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    攻擊 +{acc.atkBonus}・防禦 +{acc.defBonus}・爆擊 +{Math.round(acc.critBonus * 100)}%
-                    {acc.expBonus > 0 ? `・EXP +${Math.round(acc.expBonus * 100)}%` : ''}
-                  </p>
-                  {!unlocked && <p className="text-xs text-amber-700 mt-1">打倒世界魔王首次通關掉落</p>}
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {unlockedAccessories.map((acc) => {
+              const equipped = save.accessoryId === acc.id;
+              return (
+                <div
+                  key={acc.id}
+                  onMouseEnter={() => setPreviewAccessory(acc.id)}
+                  onMouseLeave={() => setPreviewAccessory(null)}
+                  className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-3 bg-white ${
+                    equipped ? 'border-purple-500 ring-2 ring-purple-200' : 'border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <EquipmentIcon kind="accessory" id={acc.id} className="w-12 h-12 rounded-xl bg-purple-50 p-1.5 border border-purple-200" />
+                    <div>
+                      <div className="font-bold text-slate-900">{acc.name}</div>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        攻擊 +{acc.atkBonus}・防禦 +{acc.defBonus}・爆擊 +{Math.round(acc.critBonus * 100)}%
+                        {acc.expBonus > 0 ? `・EXP +${Math.round(acc.expBonus * 100)}%` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  {equipped ? (
+                    <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-purple-100 text-purple-800 text-xs font-bold">
+                      <Check size={14} /> 裝備中
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onEquipAccessory(acc.id)}
+                      className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                    >
+                      穿戴
+                    </button>
+                  )}
                 </div>
-                {equipped ? (
-                  <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-purple-100 text-purple-800 text-xs font-bold">
-                    <Check size={14} /> 裝備中
-                  </span>
-                ) : unlocked ? (
-                  <button
-                    type="button"
-                    onClick={() => onEquipAccessory(acc.id)}
-                    className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
-                  >
-                    穿戴
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setPreviewAccessory(acc.id)}
-                    className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-bold cursor-pointer"
-                  >
-                    試穿比較
-                  </button>
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+          {hiddenAccessoryCount > 0 && (
+            <div className="px-4 py-3 rounded-2xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-500 flex items-center gap-2">
+              <Lock size={14} /> 還有 {hiddenAccessoryCount} 件神秘飾品等待打敗世界魔王掉落！
+            </div>
+          )}
         </div>
       )}
 
-      {/* 怪獸夥伴分頁（隨出戰升級並提供功能加成） */}
+      {/* 怪獸夥伴分頁 */}
       {tab === 'partner' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {HERO_PARTNERS.map((p) => {
@@ -417,7 +442,7 @@ export const SentenceHeroArmory: React.FC<SentenceHeroArmoryProps> = ({
         </div>
       )}
 
-      {/* 藥水補給分頁（唯一可用星幣購買的道具） */}
+      {/* 藥水補給分頁 */}
       {tab === 'potion' && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {Object.values(CONSUMABLE_SHOP).map((item) => {

@@ -8,6 +8,7 @@ import { playArcadeSfx } from './arcadeSfx';
 import { applyHintSkill, applyPotionByKind, createBattleState, submitAnswer } from './battleEngine';
 import { HeroPaperdoll } from './HeroPaperdoll';
 import { getPartnerById } from './monsterRoster';
+import { COMMON_SENTENCES } from './commonSentences';
 import { NOTEBOOK_SENTENCES } from './notebookSentences';
 import { generateStageQuestions } from './questionGenerator';
 import { WEAPONS, expToNextLevel } from './rpgMath';
@@ -18,7 +19,7 @@ import { useSentenceHeroSave } from './useSentenceHeroSave';
 import { WORLD_MAP, findStageNode, isStageUnlocked, type StageNodeDef } from './worldMap';
 import type { BattleState, SentenceItem, WeaponId } from './types';
 
-type DeckSource = 'all' | 'notebook' | 'custom';
+type DeckSource = 'all' | 'common' | 'notebook' | 'custom';
 
 interface BattleSummary {
   victory: boolean;
@@ -65,7 +66,7 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
   const mergedAllSentences = useMemo(() => {
     const seen = new Set<string>();
     const list: SentenceItem[] = [];
-    for (const s of [...customSentences, ...NOTEBOOK_SENTENCES]) {
+    for (const s of [...customSentences, ...NOTEBOOK_SENTENCES, ...COMMON_SENTENCES]) {
       const key = s.en.trim().toLowerCase();
       if (!seen.has(key)) {
         seen.add(key);
@@ -76,6 +77,7 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
   }, [customSentences]);
 
   const activeSentences = useMemo(() => {
+    if (deckSource === 'common') return COMMON_SENTENCES;
     if (deckSource === 'notebook') return NOTEBOOK_SENTENCES;
     if (deckSource === 'custom' && customSentences.length > 0) return customSentences;
     return mergedAllSentences;
@@ -248,7 +250,7 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
           )}
           {summary.droppedShard && (
             <div className="p-3 rounded-2xl bg-fuchsia-50 border-2 border-fuchsia-200 text-fuchsia-900 font-bold text-sm">
-              💎 獲得稀有碎片：{WEAPONS[summary.droppedShard.weaponId].name}碎片 ×{summary.droppedShard.count}
+              💎 獲得神秘武器碎片 ×{summary.droppedShard.count}！（快去裝備室看看收集進度）
             </div>
           )}
           {(summary.droppedArmorName || summary.droppedAccessoryName || summary.droppedPotionName) && (
@@ -338,6 +340,15 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
               }`}
             >
               全部例句 ({mergedAllSentences.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeckSource('common')}
+              className={`px-3 py-1 rounded-xl border cursor-pointer ${
+                deckSource === 'common' ? 'bg-amber-500 border-amber-600 text-white' : 'bg-slate-50 border-slate-200 text-slate-600'
+              }`}
+            >
+              常用句型 ({COMMON_SENTENCES.length})
             </button>
             <button
               type="button"

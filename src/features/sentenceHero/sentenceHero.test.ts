@@ -4,6 +4,7 @@ import {
   applyPartnerExp,
   buildSaveLoadMessage,
   buildSaveWriteMessage,
+  COMMON_SENTENCES,
   computeComboMultiplier,
   computeCritChance,
   computeDamage,
@@ -193,10 +194,11 @@ describe('三段式關卡與全例句排列組合出題生成器', () => {
     }
   });
 
-  it('手寫筆記本 39 句例句皆可正常生成三段式關卡題目', () => {
+  it('手寫筆記本 39 句與常用句型 100 句皆可正常生成三段式關卡題目', () => {
     expect(NOTEBOOK_SENTENCES).toHaveLength(39);
-    const qs = generateStageQuestions('stage3_boss', NOTEBOOK_SENTENCES, makeSeqRng([0.2, 0.7]));
-    expect(qs).toHaveLength(39);
+    expect(COMMON_SENTENCES).toHaveLength(100);
+    const qs = generateStageQuestions('stage3_boss', [...NOTEBOOK_SENTENCES, ...COMMON_SENTENCES], makeSeqRng([0.2, 0.7]));
+    expect(qs).toHaveLength(139);
     for (const q of qs) {
       expect((q.answer as string[]).length).toBeGreaterThan(0);
     }

@@ -603,10 +603,10 @@ export const GameModal: React.FC<GameModalProps> = ({
                     )}
 
                     {/* Game Area */}
-                    <div className="flex-1 bg-gray-900 relative">
+                    <div className="flex-1 min-h-0 overflow-hidden bg-gray-900 relative">
                         {embeddedContent ? (
                             <div
-                                className="w-full h-full"
+                                className="w-full h-full overflow-y-auto"
                                 style={{ pointerEvents: phase === 'playing' ? 'auto' : 'none' }}
                             >
                                 {embeddedContent}

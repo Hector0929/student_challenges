@@ -46,14 +46,17 @@ describe('SentenceHeroGame UI 整合測試', () => {
     render(<SentenceHeroGame userId="child-1" />);
 
     expect(await screen.findByText(/小光 Lv\.1/)).toBeInTheDocument();
-    expect(screen.getByText(/目前出題題庫（共 41 句）/)).toBeInTheDocument();
+    expect(screen.getByText(/目前出題題庫（共 141 句）/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /常用句型 \(100\)/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /翡翠森林/ })).toBeInTheDocument();
     expect(screen.getByText(/1-1 森林巡邏小兵/)).toBeInTheDocument();
     expect(screen.getByText(/1-BOSS 森之史萊姆王/)).toBeInTheDocument();
 
-    // 進入裝備室並切換夥伴
+    // 進入裝備室：未獲得的武器應隱藏，顯示未知武器提示
     fireEvent.click(screen.getByRole('button', { name: /裝備室/ }));
     expect(screen.getByText(/主角裝備室/)).toBeInTheDocument();
+    expect(screen.getByText(/未知武器或碎片尚未發現/)).toBeInTheDocument();
+    expect(screen.queryByText(/深淵聖劍/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /怪獸夥伴/ }));
     fireEvent.click(screen.getAllByRole('button', { name: /選擇出戰/ })[0]);
     fireEvent.click(screen.getByRole('button', { name: /返回冒險地圖/ }));
