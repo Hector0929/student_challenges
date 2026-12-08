@@ -11,6 +11,7 @@ import { LogOut, ArrowLeft, Lock, LayoutDashboard, Briefcase, Users, Settings, B
 import type { Profile } from './types/database';
 import { ForcePinSetup } from './components/ForcePinSetup';
 import { ResetPassword } from './pages/ResetPassword';
+import { FamilySetup } from './pages/FamilySetup';
 import { supabase } from './lib/supabase';
 import { ProfileAvatar } from './features/avatar/ProfileAvatar';
 import { VisitBanner, VisitBlockedToast } from './features/childLock/VisitBanner';
@@ -41,7 +42,7 @@ const queryClient = new QueryClient({
 });
 
 function AppContent() {
-  const { session, user, loginAsChild, visiting, parentNeedsPinSetup, logout, exitProfile, lockParent, loading } = useUser();
+  const { session, user, loginAsChild, visiting, parentNeedsPinSetup, logout, exitProfile, lockParent, loading, familyStatus, markFamilyCreated } = useUser();
 
   // Enable global realtime updates
   useRealtimeSubscription(user?.id);
@@ -131,6 +132,18 @@ function AppContent() {
   // 1. Not Authenticated
   if (!session) {
     return <FamilyOnboarding />;
+  }
+
+  // 1.5 用 Google 第一次登入：還沒有家庭，先設定家庭
+  if (familyStatus === 'unknown') {
+    return (
+      <div className="min-h-screen bg-surface-page flex items-center justify-center">
+        <div className="text-xl font-heading text-ink-soft animate-pulse">載入中…</div>
+      </div>
+    );
+  }
+  if (familyStatus === 'missing') {
+    return <FamilySetup email={session.user.email ?? ''} onCreated={markFamilyCreated} onSignOut={() => void logout()} />;
   }
 
   // 2. Authenticated but No Role

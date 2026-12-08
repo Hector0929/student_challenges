@@ -65,6 +65,7 @@ export const SCHEMA_FILES = [
     'secure_child_writes',
     'add_delete_child',
     'add_admin',
+    'add_google_signup',
 ];
 
 export interface LocalSupabase {

@@ -10,6 +10,7 @@ export function authErrorMessage(err: unknown): string {
     if (msg.includes('same as the old password') || msg.includes('should be different')) return '新密碼不能和舊密碼一樣。';
     if (msg.includes('unable to validate email') || msg.includes('invalid email')) return 'Email 格式不正確，請再檢查一次。';
     if (msg.includes('rate limit') || msg.includes('for security purposes') || msg.includes('too many')) return '嘗試太多次了，請稍等一分鐘再試。';
+    if (msg.includes('provider is not enabled') || msg.includes('unsupported provider')) return 'Google 登入還沒開放，請先用 Email 註冊或登入。';
     if (msg.includes('failed to fetch') || msg.includes('network')) return '連不上伺服器，請檢查網路後再試一次。';
     if (msg.includes('expired') || msg.includes('invalid token') || msg.includes('otp')) return '連結已經過期，請重新申請一次。';
 

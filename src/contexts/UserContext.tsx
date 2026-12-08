@@ -23,6 +23,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [session, setSession] = useState<Session | null>(null);
     const [user, setUserState] = useState<Profile | null>(null);
     const [familyName, setFamilyName] = useState<string | null>(null);
+    const [familyStatus, setFamilyStatus] = useState<'unknown' | 'ready' | 'missing'>('unknown');
     const [loading, setLoading] = useState(true);
     /** 家長還沒設定 PIN（新家庭）：進家長模式後先強制設定 */
     const [parentNeedsPinSetup, setParentNeedsPinSetup] = useState(false);
@@ -49,6 +50,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (!session) {
                 setUserState(null); // Clear profile if logged out
                 setFamilyName(null);
+                setFamilyStatus('unknown');
                 localStorage.removeItem('questmon-current-profile-id');
             }
         });
@@ -56,39 +58,47 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return () => subscription.unsubscribe();
     }, []);
 
-    // 1.5 Fetch Family Name when session exists
+    // 1.5 查登入的家長有沒有家庭：有就拿家庭名稱；沒有（Google 第一次登入）就要先設定家庭
+    const sessionUserId = session?.user?.id;
     useEffect(() => {
-        const fetchFamilyName = async () => {
-            if (!session?.user?.id) return;
-
+        if (!sessionUserId || familyName) return;
+        let cancelled = false;
+        (async () => {
             try {
-                // Get the admin profile to find family_id
-                const { data: adminProfile } = await supabase
+                const { data: profile, error } = await supabase
                     .from('profiles')
                     .select('family_id')
-                    .eq('id', session.user.id)
+                    .eq('id', sessionUserId)
                     .maybeSingle();
-
-                if (adminProfile?.family_id) {
-                    const { data: family } = await supabase
-                        .from('families')
-                        .select('name')
-                        .eq('id', adminProfile.family_id)
-                        .maybeSingle();
-
-                    if (family) {
-                        setFamilyName(family.name);
-                    }
+                if (error) throw error;
+                if (cancelled) return;
+                if (!profile?.family_id) {
+                    setFamilyStatus('missing');
+                    return;
                 }
+                const { data: family } = await supabase
+                    .from('families')
+                    .select('name')
+                    .eq('id', profile.family_id)
+                    .maybeSingle();
+                if (cancelled) return;
+                if (family) setFamilyName(family.name);
+                setFamilyStatus('ready');
             } catch (error) {
+                // 查不到（例如網路問題）就照原本的流程走，不要卡在設定家庭的畫面
                 console.error('Error fetching family name:', error);
+                if (!cancelled) setFamilyStatus('ready');
             }
+        })();
+        return () => {
+            cancelled = true;
         };
+    }, [sessionUserId, familyName]);
 
-        if (session && !familyName) {
-            fetchFamilyName();
-        }
-    }, [session, familyName]);
+    const markFamilyCreated = (name: string) => {
+        setFamilyName(name);
+        setFamilyStatus('ready');
+    };
 
     // 2. Restore active profile from localStorage if session exists
     useEffect(() => {
@@ -373,6 +383,8 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
             session,
             user,
             familyName,
+            familyStatus,
+            markFamilyCreated,
             loading,
             setUser,
             registerUser,

@@ -6,6 +6,10 @@ export interface UserContextType {
     session: Session | null;
     user: Profile | null; // The currently active profile (Child or Parent)
     familyName: string | null; // Family name for the authenticated session
+    /** 登入的家長有沒有家庭：unknown 還在查；missing 是 Google 第一次登入，要先設定家庭 */
+    familyStatus: 'unknown' | 'ready' | 'missing';
+    /** 「設定家庭」完成後呼叫 */
+    markFamilyCreated: (name: string) => void;
     loading: boolean;
     setUser: (user: Profile | null) => void;
     registerUser: (userData: Omit<Profile, 'id' | 'created_at' | 'family_id'>) => Promise<void>;
