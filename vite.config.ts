@@ -36,9 +36,32 @@ const adminHtmlAsIndex = (): Plugin => ({
   },
 })
 
+/**
+ * 打包時檢查 Supabase 網址和金鑰：沒有的話網頁會是空白頁，所以直接讓打包失敗、寫出原因。
+ * 後台打包、以及在 Vercel 上打包時才檢查（GitHub Actions 只檢查能不能打包，沒有這些設定）。
+ * 也在打包紀錄印出這次打包的是哪一個網站，方便在 Vercel 的 Build Logs 確認。
+ */
+const requireSupabaseEnv = (): Plugin => ({
+  name: 'require-supabase-env',
+  apply: 'build',
+  configResolved(config) {
+    console.log(`\n[build] 打包目標：${IS_ADMIN_BUILD ? '管理後台（admin.html）' : '家長／孩子網站（index.html）'}\n`)
+    if (!IS_ADMIN_BUILD && !process.env.VERCEL) return
+    const missing = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY'].filter((k) => !String(config.env[k] ?? '').trim())
+    if (missing.length) {
+      throw new Error(
+        `缺少環境變數：${missing.join('、')}。` +
+          '請到 Vercel 專案的 Settings → Environment Variables 加上（Production 要勾），再重新部署。',
+      )
+    }
+  },
+})
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: IS_ADMIN_BUILD ? [react(), adminHtmlAsIndex()] : [react(), emitVersionFile()],
+  plugins: IS_ADMIN_BUILD
+    ? [react(), requireSupabaseEnv(), adminHtmlAsIndex()]
+    : [react(), requireSupabaseEnv(), emitVersionFile()],
   publicDir: IS_ADMIN_BUILD ? false : 'public',
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(APP_VERSION),
