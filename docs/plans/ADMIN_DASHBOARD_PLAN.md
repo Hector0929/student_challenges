@@ -39,3 +39,25 @@
 
 - 同一個 Vite + React 專案多一個入口（`admin.html`），另外部署成一個 Vercel 專案，網域分開。
 - 資料庫：`supabase/add_admin.sql` 建 `admins`、`admin_audit_log` 與 `admin_*` 函式；e2e 測試確認一般家長呼叫這些函式會被拒絕。
+
+## 第一階段完成狀態
+
+已完成：`supabase/add_admin.sql`、`admin.html`（`src/admin/`）、端對端測試 `tests/e2e/admin.spec.ts`。
+
+| 項目 | 做法 |
+| --- | --- |
+| 權限 | 每個 `admin_*` 函式先呼叫 `assert_admin()`：要在 `admins` 裡，而且 JWT 的 `aal` 是 `aal2` |
+| 兩步驟驗證 | 驗證器 App（TOTP）；第一次登入後台時設定 |
+| 稽核紀錄 | 查詢家庭、匯出、刪除寫進 `admin_audit_log`；觸發器擋掉所有修改和刪除。總覽只有數字，不記錄 |
+| 確認信 | 刪除後畫面上有「寄確認信」連結，用營運者自己的信箱寄（資料庫不會自己寄信） |
+| 分開部署 | `BUILD_TARGET=admin` 時只打包後台；平常的打包不含後台程式 |
+
+### 上線步驟
+
+1. Supabase SQL Editor 執行 `supabase/add_admin.sql`。
+2. Supabase → Authentication → Multi-Factor：確認 TOTP 有開（預設開）。
+3. 用一個專門的 Email 註冊帳號（會順便建一個空家庭，不用理它），在 SQL Editor 加成管理員（指令在 `add_admin.sql` 檔尾）。
+4. Vercel 新增一個專案，連同一個 GitHub repo，環境變數：`BUILD_TARGET=admin`、`VITE_SUPABASE_URL`、`VITE_SUPABASE_ANON_KEY`；綁定獨立網域（例如 `admin.` 子網域）。
+5. 開後台、設定驗證器 App、確認總覽有數字。
+
+本機開發：`npm run dev` 後開 `/admin.html`。打包後台：`npm run build:admin`。

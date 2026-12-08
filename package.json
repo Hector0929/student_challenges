@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:admin": "BUILD_TARGET=admin npm run build",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest",

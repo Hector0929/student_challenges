@@ -64,6 +64,7 @@ export const SCHEMA_FILES = [
     'add_child_pins',
     'secure_child_writes',
     'add_delete_child',
+    'add_admin',
 ];
 
 export interface LocalSupabase {
