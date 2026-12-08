@@ -33,7 +33,10 @@ function tone(freq: number, endFreq: number, duration: number, type: OscillatorT
   osc.stop(now + duration);
 }
 
-export function playArcadeSfx(kind: 'hit' | 'crit' | 'shield' | 'miss' | 'heal' | 'ko', muted = false) {
+export function playArcadeSfx(
+  kind: 'hit' | 'crit' | 'shield' | 'miss' | 'heal' | 'ko' | 'ultimate' | 'enemy_hit' | 'enemy_heavy' | 'block',
+  muted = false,
+) {
   if (muted) return;
   try {
     if (kind === 'hit') {
@@ -41,8 +44,18 @@ export function playArcadeSfx(kind: 'hit' | 'crit' | 'shield' | 'miss' | 'heal' 
     } else if (kind === 'crit') {
       tone(440, 880, 0.12, 'sawtooth', 0.09);
       tone(660, 220, 0.18, 'square', 0.08, 0.08);
-    } else if (kind === 'shield') {
+    } else if (kind === 'ultimate') {
+      tone(330, 880, 0.14, 'sawtooth', 0.09);
+      tone(523, 1046, 0.16, 'square', 0.09, 0.08);
+      tone(880, 220, 0.28, 'sawtooth', 0.1, 0.18);
+    } else if (kind === 'shield' || kind === 'block') {
       tone(580, 920, 0.16, 'triangle', 0.09);
+      if (kind === 'block') tone(420, 620, 0.12, 'sine', 0.07, 0.06);
+    } else if (kind === 'enemy_hit') {
+      tone(220, 95, 0.18, 'sawtooth', 0.08);
+    } else if (kind === 'enemy_heavy') {
+      tone(170, 55, 0.28, 'sawtooth', 0.11);
+      tone(120, 45, 0.26, 'square', 0.08, 0.08);
     } else if (kind === 'miss') {
       tone(190, 75, 0.22, 'sawtooth', 0.08);
     } else if (kind === 'heal') {

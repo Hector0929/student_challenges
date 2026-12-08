@@ -203,19 +203,28 @@ export function computeComboMultiplier(combo: number): number {
   return 1 + Math.min(0.5, safeCombo * 0.1);
 }
 
-/** 計算敵人攻擊傷害（防禦減法 + 閃避判定）：受傷 = max(2, 敵人ATK - 主角DEF) */
+/** 計算敵人攻擊傷害（防禦減法 + 格擋減傷 + 閃避判定）：受傷 = max(2, round((敵人ATK * 倍率) - 主角DEF) * (防禦中 ? 0.4 : 1)) */
 export function computeIncomingDamage(params: {
   enemyAtk: number;
   heroDef: number;
   dodgeChance: number;
+  /** 敵人招式倍率（例如蓄力重擊 1.65、趁隙攻擊 1.25） */
+  multiplier?: number;
+  /** 玩家本回合是否啟動防禦姿態（減免 60% 傷害） */
+  guarding?: boolean;
   rng?: () => number;
-}): { damage: number; dodged: boolean } {
+}): { damage: number; dodged: boolean; blocked: boolean } {
   const rng = params.rng ?? Math.random;
   if (params.dodgeChance > 0 && rng() < params.dodgeChance) {
-    return { damage: 0, dodged: true };
+    return { damage: 0, dodged: true, blocked: false };
   }
-  const damage = Math.max(2, params.enemyAtk - Math.max(0, params.heroDef));
-  return { damage, dodged: false };
+  const scaledAtk = Math.round(params.enemyAtk * (params.multiplier ?? 1));
+  const afterDef = Math.max(2, scaledAtk - Math.max(0, params.heroDef));
+  if (params.guarding) {
+    const blockedDamage = Math.max(2, Math.round(afterDef * 0.4));
+    return { damage: blockedDamage, dodged: false, blocked: true };
+  }
+  return { damage: afterDef, dodged: false, blocked: false };
 }
 
 /**

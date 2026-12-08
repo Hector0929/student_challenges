@@ -131,6 +131,25 @@ export interface GeneratedQuestion {
   targetWord?: string;
 }
 
+/** 玩家本回合戰術指令 */
+export type BattleAction = 'attack' | 'guard' | 'ultimate';
+
+/** 戰鬥回合階段 */
+export type TurnPhase = 'player' | 'enemy';
+
+/** 敵方下回合意圖 */
+export type EnemyIntentKind = 'attack' | 'heavy_attack' | 'fortify' | 'enrage_strike';
+
+export interface EnemyIntent {
+  kind: EnemyIntentKind;
+  /** 預估攻擊傷害（未計入玩家 DEF / 格擋前的原始攻擊力） */
+  rawDamage: number;
+  /** 是否會補充護盾 */
+  shieldGain: number;
+  /** 給玩家看的簡短意圖標籤 */
+  label: string;
+}
+
 /** 敵人狀態 */
 export interface EnemyState {
   id?: string;
@@ -142,6 +161,10 @@ export interface EnemyState {
   atk: number;
   shield: number;
   maxShield: number;
+  /** 此怪獸目前行動循環步數 */
+  actionStep?: number;
+  /** Boss 血量低於 50% 時進入狂暴 */
+  enraged?: boolean;
 }
 
 /** 單場戰鬥狀態 */
@@ -150,12 +173,24 @@ export interface BattleState {
   worldId?: WorldId;
   stageNodeId?: string;
   status: 'ongoing' | 'victory' | 'defeat';
+  turnNumber: number;
+  turnPhase: TurnPhase;
   heroHp: number;
   heroMaxHp: number;
   heroAtk: number;
   heroDef: number;
   heroCritBonus: number;
   heroDodgeChance: number;
+  /** 必殺技氣條（0 ~ 100，集滿 100 可施放究極奧義） */
+  heroSp: number;
+  /** 本回合是否處於防禦姿態（減傷 60%） */
+  heroGuarding: boolean;
+  /** 若玩家答錯，敵人該回合趁隙攻擊傷害提升 */
+  enemyCounterBoost: boolean;
+  /** 敵人是否被暈眩（跳過下一次怪獸回合） */
+  enemyStunned: boolean;
+  /** 當前敵人的下回合意圖預告 */
+  enemyIntent: EnemyIntent;
   combo: number;
   maxCombo: number;
   hintsRemaining: number;
@@ -176,10 +211,28 @@ export interface BattleState {
 
 /** 最近一次行動結果，供 UI 與測試驗證 */
 export interface BattleEvent {
-  type: 'hit' | 'crit' | 'shield_hit' | 'shield_broken' | 'miss' | 'dodged' | 'hint' | 'heal';
+  type:
+    | 'hit'
+    | 'crit'
+    | 'guard_counter'
+    | 'ultimate'
+    | 'shield_hit'
+    | 'shield_broken'
+    | 'miss'
+    | 'enemy_attack'
+    | 'enemy_heavy'
+    | 'enemy_fortify'
+    | 'enemy_blocked'
+    | 'enemy_stunned'
+    | 'dodged'
+    | 'hint'
+    | 'heal';
   damageDealt: number;
   damageTaken: number;
   healedHp: number;
   shieldBroken: boolean;
   enemyDefeated?: boolean;
+  enemyStunned?: boolean;
+  blocked?: boolean;
+  spGained?: number;
 }

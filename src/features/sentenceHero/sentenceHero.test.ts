@@ -21,8 +21,10 @@ import {
   generateStageQuestions,
   getHeroStats,
   isStageUnlocked,
+  MAX_HERO_SP,
   NOTEBOOK_SENTENCES,
   normalizeSentenceHeroSave,
+  resolveEnemyTurn,
   SENTENCE_HERO_GAME_ID,
   submitAnswer,
   useHealSkill,
@@ -205,58 +207,130 @@ describe('三段式關卡與全例句排列組合出題生成器', () => {
   });
 });
 
-describe('戰鬥引擎：護盾破防與主動技能', () => {
-  it('Stage 1 答對造成傷害，擊敗第 1 隻怪獸後自動切換第 2 隻怪獸，全滅才勝利', () => {
+describe('戰鬥引擎：回合制 RPG、意圖預告、防禦反擊、究極奧義與主動技能', () => {
+  it('Stage 1 敵我輪流攻擊，擊敗第 1 隻怪獸後自動切換第 2 隻怪獸，全滅才勝利', () => {
     const qs = generateStageQuestions('stage1_monster', SAMPLE_SENTENCES, makeSeqRng([0.2, 0.5]));
-    const hero = getHeroStats({ ...createDefaultSentenceHeroSave(), level: 5, weaponId: 'legendary_sword' });
+    const hero = getHeroStats(createDefaultSentenceHeroSave()); // Lv.1 木劍勇者，需多回合與怪獸交鋒
     let state = createBattleState('stage1_monster', hero, qs);
 
     expect(state.enemies).toHaveLength(2);
     expect(state.activeEnemyIndex).toBe(0);
+    expect(state.turnPhase).toBe('player');
+    expect(state.enemyIntent.kind).toBe('attack');
 
-    // 擊敗第 1 隻後應切換到第 2 隻且戰鬥持續
+    // 輪流執行玩家回合與怪獸回合，直到勝利
     let sawRelay = false;
+    let sawEnemyTurn = false;
     while (state.status === 'ongoing') {
+      if (state.turnPhase === 'enemy') {
+        sawEnemyTurn = true;
+        state = resolveEnemyTurn(state, () => 0.99);
+        continue;
+      }
       const q = state.questions[state.currentQuestionIndex];
-      state = submitAnswer(state, q.answer, () => 0.99);
+      state = submitAnswer(state, q.answer, () => 0.99, 'attack');
       if (state.activeEnemyIndex === 1 && state.status === 'ongoing') {
         sawRelay = true;
       }
     }
 
+    expect(sawEnemyTurn).toBe(true);
     expect(sawRelay).toBe(true);
     expect(state.status).toBe('victory');
+    expect(state.heroHp).toBeLessThan(state.heroMaxHp); // 怪獸主動反擊，玩家真的會掉血
     expect(state.enemies.every((e) => e.hp === 0)).toBe(true);
     expect(state.correctCount).toBeGreaterThan(0);
   });
 
-  it('Stage 3 週魔王具 2 層護盾，答錯重置護盾，需連續答對 2 題破盾後才傷血', () => {
+  it('防禦反擊可減免 60% 怪獸蓄力重擊傷害；集滿 100 SP 究極奧義可破 2 層盾並暈眩怪獸', () => {
     const qs = generateStageQuestions('stage3_boss', SAMPLE_SENTENCES, makeSeqRng([0.2, 0.6]));
-    const hero = getHeroStats(createDefaultSentenceHeroSave());
+    const hero = getHeroStats({ ...createDefaultSentenceHeroSave(), level: 4, armorId: 'knight_mail' });
+    let state = createBattleState('stage3_boss', hero, qs);
+
+    // 測試防禦反擊面對蓄力重擊（先推進 1 回合讓 Boss 下回合進入 heavy_attack）
+    state = submitAnswer(state, state.questions[state.currentQuestionIndex].answer, () => 0.99, 'attack');
+    expect(state.turnPhase).toBe('enemy');
+    state = resolveEnemyTurn(state, () => 0.99);
+    expect(state.enemyIntent.kind).toBe('heavy_attack');
+
+    const hpBeforeHeavy = state.heroHp;
+    state = submitAnswer(state, state.questions[state.currentQuestionIndex].answer, () => 0.99, 'guard');
+    expect(state.heroGuarding).toBe(true);
+    state = resolveEnemyTurn(state, () => 0.99);
+    expect(state.lastEvent?.type).toBe('enemy_blocked');
+    const blockedTaken = hpBeforeHeavy - state.heroHp;
+    const rawHeavy = Math.max(2, Math.round(state.enemy.atk * 1.65) - state.heroDef);
+    expect(blockedTaken).toBe(Math.max(2, Math.round(rawHeavy * 0.4)));
+
+    // 集滿 100 SP 後對有護盾的 Boss 施放究極奧義：直接破盾、造成穿透傷害且暈眩怪獸 1 回合
+    state = {
+      ...state,
+      heroSp: MAX_HERO_SP,
+      enemy: { ...state.enemy, shield: 2, maxShield: 2 },
+      enemies: state.enemies.map((e, i) => (i === 0 ? { ...e, shield: 2, maxShield: 2 } : e)),
+    };
+    const hpBeforeUlt = state.enemy.hp;
+    state = submitAnswer(state, state.questions[state.currentQuestionIndex].answer, () => 0.99, 'ultimate');
+    expect(state.lastEvent?.type).toBe('ultimate');
+    expect(state.enemy.shield).toBe(0);
+    expect(state.enemy.hp).toBeLessThan(hpBeforeUlt);
+    expect(state.enemyStunned).toBe(true);
+    expect(state.heroSp).toBe(0);
+
+    // 怪獸回合因暈眩而跳過攻擊，玩家 0 傷
+    const heroHpBeforeStunTurn = state.heroHp;
+    state = resolveEnemyTurn(state, () => 0.99);
+    expect(state.lastEvent?.type).toBe('enemy_stunned');
+    expect(state.heroHp).toBe(heroHpBeforeStunTurn);
+    expect(state.enemyStunned).toBe(false);
+    expect(state.turnPhase).toBe('player');
+  });
+
+  it('Stage 3 週魔王具 2 層護盾，答錯重置護盾並觸發趁隙重擊，需連續答對破盾後才傷血', () => {
+    const qs = generateStageQuestions('stage3_boss', SAMPLE_SENTENCES, makeSeqRng([0.2, 0.6]));
+    const hero = getHeroStats({ ...createDefaultSentenceHeroSave(), level: 5, armorId: 'knight_mail' });
     let state = createBattleState('stage3_boss', hero, qs);
 
     expect(state.enemy.shield).toBe(2);
 
-    // 第 1 題答對：護盾 2 -> 1，HP 不扣
+    // 第 1 題答對：護盾 2 -> 1，HP 不扣，並切入怪獸回合
     state = submitAnswer(state, state.questions[0].answer, () => 0.99);
     expect(state.enemy.shield).toBe(1);
     expect(state.enemy.hp).toBe(state.enemy.maxHp);
     expect(state.lastEvent?.type).toBe('shield_hit');
+    expect(state.turnPhase).toBe('enemy');
+    state = resolveEnemyTurn(state, () => 0.99);
 
-    // 中途答錯：護盾重置回 2，連擊歸零，勇者扣血
+    // 中途答錯：護盾重置回 2，連擊歸零，並進入怪獸趁隙反擊回合
+    const hpBeforeMiss = state.heroHp;
     state = submitAnswer(state, '錯誤答案', () => 0.99);
     expect(state.enemy.shield).toBe(2);
     expect(state.combo).toBe(0);
-    expect(state.heroHp).toBe(hero.maxHp - Math.max(2, state.enemy.atk - hero.def));
+    expect(state.enemyCounterBoost).toBe(true);
+    state = resolveEnemyTurn(state, () => 0.99);
+    expect(state.heroHp).toBeLessThan(hpBeforeMiss);
 
     // 連續答對 2 題破盾
     state = submitAnswer(state, state.questions[state.currentQuestionIndex].answer, () => 0.99);
     expect(state.enemy.shield).toBe(1);
+    state = resolveEnemyTurn(state, () => 0.99);
+    // 若怪獸剛才執行 fortify 補回 1 盾，先再打掉；這裡把狀態固定為剩 1 盾方便驗證破盾事件
+    state = {
+      ...state,
+      enemy: { ...state.enemy, shield: 1 },
+      enemies: state.enemies.map((e, i) => (i === 0 ? { ...e, shield: 1 } : e)),
+    };
     state = submitAnswer(state, state.questions[state.currentQuestionIndex].answer, () => 0.99);
     expect(state.enemy.shield).toBe(0);
     expect(state.lastEvent?.type).toBe('shield_broken');
+    state = resolveEnemyTurn(state, () => 0.99);
 
-    // 破盾後第 3 題才真正扣減魔王 HP
+    // 破盾後再次答對才真正扣減魔王 HP
+    state = {
+      ...state,
+      enemy: { ...state.enemy, shield: 0 },
+      enemies: state.enemies.map((e, i) => (i === 0 ? { ...e, shield: 0 } : e)),
+    };
     state = submitAnswer(state, state.questions[state.currentQuestionIndex].answer, () => 0.99);
     expect(state.enemy.hp).toBeLessThan(state.enemy.maxHp);
   });
@@ -271,32 +345,42 @@ describe('戰鬥引擎：護盾破防與主動技能', () => {
     expect(state.hintsRemaining).toBe(1);
     expect(state.revealedTileCount).toBe(1);
 
-    // 故意答錯扣血後使用治癒藥水（Stage 2 菁英 ATK = 18，預設企鵝騎士 DEF = 4，受傷 14 -> 86）
+    // 故意答錯並結算怪獸趁隙反擊（Stage 2 菁英 ATK = 24 * 1.25 = 30，DEF = 4，受傷 26 -> 74）
     state = submitAnswer(state, ['wrong', 'order'], () => 0.99);
-    const hpAfterHit = state.heroHp;
-    expect(hpAfterHit).toBe(86);
+    state = resolveEnemyTurn(state, () => 0.99);
+    expect(state.heroHp).toBe(74);
 
     // 使用一次藥水恢復 40% Max HP (40)，但不超過 100
     state = useHealSkill(state);
     expect(state.potionsRemaining).toBe(1);
     expect(state.heroHp).toBe(100);
-    expect(state.lastEvent?.healedHp).toBe(14);
+    expect(state.lastEvent?.healedHp).toBe(26);
   });
 
-  it('防禦力減傷、夥伴閃避、夥伴升級、世界關卡解鎖與稀有武器碎片合成', () => {
-    // 1. DEF 減傷與最低 2 點傷害
+  it('防禦力減傷、格擋減傷、夥伴閃避、夥伴升級、世界關卡解鎖與稀有武器碎片合成', () => {
+    // 1. DEF 減傷、格擋 60% 減傷與最低 2 點傷害
     expect(computeIncomingDamage({ enemyAtk: 20, heroDef: 12, dodgeChance: 0, rng: () => 0.99 })).toEqual({
       damage: 8,
       dodged: false,
+      blocked: false,
+    });
+    expect(
+      computeIncomingDamage({ enemyAtk: 30, heroDef: 10, dodgeChance: 0, guarding: true, rng: () => 0.99 }),
+    ).toEqual({
+      damage: 8,
+      dodged: false,
+      blocked: true,
     });
     expect(computeIncomingDamage({ enemyAtk: 10, heroDef: 30, dodgeChance: 0, rng: () => 0.99 })).toEqual({
       damage: 2,
       dodged: false,
+      blocked: false,
     });
     // 閃避觸發
     expect(computeIncomingDamage({ enemyAtk: 20, heroDef: 0, dodgeChance: 0.2, rng: () => 0.05 })).toEqual({
       damage: 0,
       dodged: true,
+      blocked: false,
     });
 
     // 2. 夥伴累積 EXP 升級與屬性成長

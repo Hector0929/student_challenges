@@ -1,22 +1,43 @@
 import { computeDamage, computeIncomingDamage } from './rpgMath';
-import type { BattleState, EnemyState, GeneratedQuestion, HeroStats, StageType, WorldId } from './types';
+import type {
+  BattleAction,
+  BattleState,
+  EnemyIntent,
+  EnemyIntentKind,
+  EnemyState,
+  GeneratedQuestion,
+  HeroStats,
+  StageType,
+  WorldId,
+} from './types';
 
-/** 各階段敵人小隊預設數值（供單元測試與未指定世界關卡時使用） */
+/** 各階段敵人小隊預設數值（硬派挑戰版，供單元測試與未指定世界關卡時使用） */
 const STAGE_SQUAD_PRESET: Record<StageType, Array<Omit<EnemyState, 'stage'>>> = {
   stage1_monster: [
-    { name: '字彙史萊姆', hp: 65, maxHp: 65, atk: 12, shield: 0, maxShield: 0 },
-    { name: '草叢小怪', hp: 75, maxHp: 75, atk: 14, shield: 0, maxShield: 0 },
+    { name: '字彙史萊姆', hp: 85, maxHp: 85, atk: 18, shield: 0, maxShield: 0 },
+    { name: '草叢小怪', hp: 95, maxHp: 95, atk: 20, shield: 0, maxShield: 0 },
   ],
   stage2_elite: [
-    { name: '句型騎士', hp: 105, maxHp: 105, atk: 18, shield: 0, maxShield: 0 },
-    { name: '圖鑑菁英', hp: 120, maxHp: 120, atk: 20, shield: 0, maxShield: 0 },
+    { name: '句型騎士', hp: 130, maxHp: 130, atk: 24, shield: 1, maxShield: 1 },
+    { name: '圖鑑菁英', hp: 145, maxHp: 145, atk: 26, shield: 1, maxShield: 1 },
   ],
   stage3_boss: [
-    { name: '週考暗黑龍王', hp: 165, maxHp: 165, atk: 24, shield: 2, maxShield: 2 },
-    { name: '親衛菁英 A', hp: 95, maxHp: 95, atk: 18, shield: 1, maxShield: 1 },
-    { name: '親衛菁英 B', hp: 105, maxHp: 105, atk: 20, shield: 1, maxShield: 1 },
+    { name: '週考暗黑龍王', hp: 220, maxHp: 220, atk: 32, shield: 2, maxShield: 2 },
+    { name: '親衛菁英 A', hp: 120, maxHp: 120, atk: 24, shield: 1, maxShield: 1 },
+    { name: '親衛菁英 B', hp: 130, maxHp: 130, atk: 26, shield: 1, maxShield: 1 },
   ],
 };
+
+/** 敵方各招式傷害倍率 */
+const INTENT_MULTIPLIER: Record<EnemyIntentKind, number> = {
+  attack: 1.0,
+  heavy_attack: 1.65,
+  fortify: 0.65,
+  enrage_strike: 1.9,
+};
+
+/** 必殺技氣條上限 */
+export const MAX_HERO_SP = 100;
 
 export interface BattleInitOptions {
   hints?: number;
@@ -31,7 +52,44 @@ export interface BattleInitOptions {
   enemyAppearances?: Array<{ id: string; name: string; image: string }>;
 }
 
-/** 建立一場新的勇者戰鬥狀態（支援多怪獸小隊、防禦力減傷、閃避與主題世界） */
+/** 依敵人階級、行動步數與是否狂暴決定下一回合意圖（供玩家提早應對） */
+export function computeEnemyIntent(enemy: EnemyState): EnemyIntent {
+  const step = enemy.actionStep ?? 0;
+  let kind: EnemyIntentKind;
+
+  if (enemy.enraged) {
+    // 狂暴 Boss：狂暴猛擊 → 普攻 → 狂暴猛擊
+    kind = step % 2 === 0 ? 'enrage_strike' : 'attack';
+  } else if (enemy.stage === 'stage3_boss') {
+    // 魔王循環：普攻 → 蓄力重擊 → 強化護盾
+    const cycle: EnemyIntentKind[] = ['attack', 'heavy_attack', 'fortify'];
+    kind = cycle[step % cycle.length];
+  } else if (enemy.stage === 'stage2_elite') {
+    // 菁英循環：普攻 → 蓄力重擊 → 強化護盾
+    const cycle: EnemyIntentKind[] = ['attack', 'heavy_attack', 'fortify'];
+    kind = cycle[step % cycle.length];
+  } else {
+    // 小兵循環：普攻 → 普攻 → 蓄力重擊
+    const cycle: EnemyIntentKind[] = ['attack', 'attack', 'heavy_attack'];
+    kind = cycle[step % cycle.length];
+  }
+
+  const rawDamage = Math.round(enemy.atk * INTENT_MULTIPLIER[kind]);
+  const shieldGain = kind === 'fortify' ? 1 : 0;
+
+  const label =
+    kind === 'enrage_strike'
+      ? `💢 狂暴猛擊 ${rawDamage}`
+      : kind === 'heavy_attack'
+        ? `🔥 蓄力重擊 ${rawDamage}`
+        : kind === 'fortify'
+          ? `🛡️ 舉盾撞擊 ${rawDamage}`
+          : `⚔️ 準備攻擊 ${rawDamage}`;
+
+  return { kind, rawDamage, shieldGain, label };
+}
+
+/** 建立一場新的回合制勇者戰鬥狀態 */
 export function createBattleState(
   stage: StageType,
   heroStats: HeroStats,
@@ -51,20 +109,31 @@ export function createBattleState(
       name: appearance?.name ?? preset.name,
       image: appearance?.image ?? preset.image,
       stage,
+      actionStep: 0,
+      enraged: false,
     };
   });
+
+  const firstEnemy = enemies[0];
 
   return {
     stage,
     worldId: options.worldId,
     stageNodeId: options.stageNodeId,
     status: 'ongoing',
+    turnNumber: 1,
+    turnPhase: 'player',
     heroHp: heroStats.maxHp,
     heroMaxHp: heroStats.maxHp,
     heroAtk: heroStats.atk,
     heroDef: heroStats.def,
     heroCritBonus: heroStats.critBonus,
     heroDodgeChance: heroStats.dodgeChance,
+    heroSp: 0,
+    heroGuarding: false,
+    enemyCounterBoost: false,
+    enemyStunned: false,
+    enemyIntent: computeEnemyIntent(firstEnemy),
     combo: 0,
     maxCombo: 0,
     hintsRemaining: options.hints ?? 2,
@@ -73,7 +142,7 @@ export function createBattleState(
     largePotionsRemaining: options.largePotions ?? 1,
     eliminatedOptions: [],
     revealedTileCount: 0,
-    enemy: enemies[0],
+    enemy: firstEnemy,
     enemies,
     activeEnemyIndex: 0,
     questions,
@@ -97,25 +166,32 @@ export function isAnswerCorrect(question: GeneratedQuestion, submitted: string |
 }
 
 /**
- * 提交答案並推進戰鬥狀態
- * - 答對：扣護盾或扣敵人 HP；擊敗目前怪獸後自動切換下一隻上場
- * - 答錯：先判定夥伴閃避，未閃避時以 max(2, 敵人ATK - 主角DEF) 扣血
+ * 玩家回合：提交英文例句答案並執行戰術指令（猛攻 / 防禦反擊 / 究極奧義）
+ * - 答對：執行指令並結算敵方護盾／HP；若敵人仍存活則切換至怪獸回合 (turnPhase = 'enemy')
+ * - 答錯：攻擊落空、連擊歸零、護盾未破時重置，且敵人獲得趁隙加成並立即進入怪獸回合
  */
 export function submitAnswer(
   state: BattleState,
   submitted: string | string[],
   rng: () => number = Math.random,
+  action: BattleAction = 'attack',
 ): BattleState {
-  if (state.status !== 'ongoing') return state;
+  if (state.status !== 'ongoing' || state.turnPhase !== 'player') return state;
 
   const currentQuestion = state.questions[state.currentQuestionIndex];
   const correct = isAnswerCorrect(currentQuestion, submitted);
+  const effectiveAction: BattleAction = action === 'ultimate' && state.heroSp < MAX_HERO_SP ? 'attack' : action;
 
   if (correct) {
     const nextCombo = state.combo + 1;
     const nextMaxCombo = Math.max(state.maxCombo, nextCombo);
+    const isUltimate = effectiveAction === 'ultimate';
+    const isGuard = effectiveAction === 'guard';
+    const spGained = isUltimate ? 0 : isGuard ? 25 : 35;
+    const nextSp = isUltimate ? 0 : Math.min(MAX_HERO_SP, state.heroSp + spGained);
 
-    if (state.enemy.shield > 0) {
+    // 護盾處理：一般指令先扣 1 層盾；究極奧義一次擊碎最多 2 層盾並穿透傷害 + 暈眩
+    if (!isUltimate && state.enemy.shield > 0) {
       const nextShield = state.enemy.shield - 1;
       const shieldBroken = nextShield === 0;
       const updatedEnemy: EnemyState = { ...state.enemy, shield: nextShield };
@@ -124,6 +200,10 @@ export function submitAnswer(
 
       return {
         ...state,
+        turnPhase: 'enemy',
+        heroSp: nextSp,
+        heroGuarding: isGuard,
+        enemyCounterBoost: false,
         combo: nextCombo,
         maxCombo: nextMaxCombo,
         correctCount: state.correctCount + 1,
@@ -138,11 +218,12 @@ export function submitAnswer(
           damageTaken: 0,
           healedHp: 0,
           shieldBroken,
+          spGained,
         },
       };
     }
 
-    const { damage, isCrit } = computeDamage({
+    const baseHit = computeDamage({
       atk: state.heroAtk,
       questionKind: currentQuestion.kind,
       combo: state.combo,
@@ -150,9 +231,39 @@ export function submitAnswer(
       rng,
     });
 
+    let shieldBroken = false;
+    let remainingShield = state.enemy.shield;
+    let actionMult = 1.0;
+
+    if (isUltimate) {
+      if (remainingShield > 0) {
+        remainingShield = Math.max(0, remainingShield - 2);
+        shieldBroken = remainingShield === 0;
+        actionMult = 1.35; // 破盾穿透傷害
+      } else {
+        actionMult = 1.85; // 全額究極奧義傷害
+      }
+    } else if (isGuard) {
+      actionMult = 0.6; // 防禦姿態反擊
+    }
+
+    const damage = Math.max(1, Math.round(baseHit.damage * actionMult));
     const nextEnemyHp = Math.max(0, state.enemy.hp - damage);
     const enemyDefeated = nextEnemyHp === 0;
-    const updatedEnemy: EnemyState = { ...state.enemy, hp: nextEnemyHp };
+
+    // 魔王半血狂暴判定
+    const shouldEnrage =
+      !enemyDefeated &&
+      state.enemy.stage === 'stage3_boss' &&
+      !state.enemy.enraged &&
+      nextEnemyHp <= Math.floor(state.enemy.maxHp * 0.5);
+
+    const updatedEnemy: EnemyState = {
+      ...state.enemy,
+      hp: nextEnemyHp,
+      shield: remainingShield,
+      enraged: state.enemy.enraged || shouldEnrage,
+    };
     const updatedEnemies = state.enemies.map((e, idx) => (idx === state.activeEnemyIndex ? updatedEnemy : e));
 
     const hasNextEnemy = enemyDefeated && state.activeEnemyIndex + 1 < updatedEnemies.length;
@@ -164,9 +275,32 @@ export function submitAnswer(
       ? state.currentQuestionIndex
       : advanceQuestionIndex(state.currentQuestionIndex, state.questions.length);
 
+    // 擊敗怪獸切換下一隻時給予整備喘息（直接回玩家回合）；未擊敗則進入怪獸回合
+    const nextTurnPhase = victory || hasNextEnemy ? 'player' : 'enemy';
+    const nextIntent = hasNextEnemy
+      ? computeEnemyIntent(nextTargetEnemy)
+      : shouldEnrage
+        ? computeEnemyIntent(updatedEnemy)
+        : state.enemyIntent;
+
+    const eventType = isUltimate
+      ? 'ultimate'
+      : isGuard
+        ? 'guard_counter'
+        : baseHit.isCrit
+          ? 'crit'
+          : 'hit';
+
     return {
       ...state,
       status: victory ? 'victory' : 'ongoing',
+      turnPhase: nextTurnPhase,
+      turnNumber: hasNextEnemy ? state.turnNumber + 1 : state.turnNumber,
+      heroSp: nextSp,
+      heroGuarding: hasNextEnemy ? false : isGuard,
+      enemyCounterBoost: false,
+      enemyStunned: hasNextEnemy ? false : isUltimate,
+      enemyIntent: nextIntent,
       combo: nextCombo,
       maxCombo: nextMaxCombo,
       correctCount: state.correctCount + 1,
@@ -177,51 +311,141 @@ export function submitAnswer(
       enemies: updatedEnemies,
       activeEnemyIndex: nextActiveIdx,
       lastEvent: {
-        type: isCrit ? 'crit' : 'hit',
+        type: eventType,
         damageDealt: damage,
         damageTaken: 0,
         healedHp: 0,
-        shieldBroken: false,
+        shieldBroken,
         enemyDefeated,
+        enemyStunned: !enemyDefeated && isUltimate,
+        spGained,
       },
     };
   }
 
-  // 答錯：連擊歸零，護盾未破時重置，並依閃避率與 DEF 計算受傷
-  const incoming = computeIncomingDamage({
-    enemyAtk: state.enemy.atk,
-    heroDef: state.heroDef,
-    dodgeChance: state.heroDodgeChance,
-    rng,
-  });
-
-  const nextHeroHp = Math.max(0, state.heroHp - incoming.damage);
-  const defeat = nextHeroHp === 0;
+  // 答錯：連擊歸零，護盾未破時重置，不啟用防禦姿態，並將怪獸切入趁隙反擊的怪獸回合
   const restoredShield = state.enemy.shield > 0 ? state.enemy.maxShield : 0;
   const updatedEnemy: EnemyState = { ...state.enemy, shield: restoredShield };
   const updatedEnemies = state.enemies.map((e, idx) => (idx === state.activeEnemyIndex ? updatedEnemy : e));
 
   return {
     ...state,
-    status: defeat ? 'defeat' : 'ongoing',
-    heroHp: nextHeroHp,
+    turnPhase: 'enemy',
+    heroGuarding: false,
+    enemyCounterBoost: true,
     combo: 0,
     wrongCount: state.wrongCount + 1,
     enemy: updatedEnemy,
     enemies: updatedEnemies,
     lastEvent: {
-      type: incoming.dodged ? 'dodged' : 'miss',
+      type: 'miss',
       damageDealt: 0,
-      damageTaken: incoming.damage,
+      damageTaken: 0,
       healedHp: 0,
       shieldBroken: false,
     },
   };
 }
 
-/** 主動技能：提示卷軸 */
+/**
+ * 怪獸回合：怪獸依預告意圖主動發動攻擊、蓄力重擊或強化護盾
+ * - 若怪獸被究極奧義暈眩，則跳過本次行動並恢復為玩家回合
+ */
+export function resolveEnemyTurn(state: BattleState, rng: () => number = Math.random): BattleState {
+  if (state.status !== 'ongoing' || state.turnPhase !== 'enemy') return state;
+
+  // 暈眩狀態：直接跳過怪獸攻擊
+  if (state.enemyStunned) {
+    const nextEnemy: EnemyState = {
+      ...state.enemy,
+      actionStep: (state.enemy.actionStep ?? 0) + 1,
+    };
+    const updatedEnemies = state.enemies.map((e, idx) => (idx === state.activeEnemyIndex ? nextEnemy : e));
+
+    return {
+      ...state,
+      turnPhase: 'player',
+      turnNumber: state.turnNumber + 1,
+      heroGuarding: false,
+      enemyCounterBoost: false,
+      enemyStunned: false,
+      enemy: nextEnemy,
+      enemies: updatedEnemies,
+      enemyIntent: computeEnemyIntent(nextEnemy),
+      lastEvent: {
+        type: 'enemy_stunned',
+        damageDealt: 0,
+        damageTaken: 0,
+        healedHp: 0,
+        shieldBroken: false,
+      },
+    };
+  }
+
+  const intent = state.enemyIntent;
+  const baseMult = INTENT_MULTIPLIER[intent.kind];
+  const counterMult = state.enemyCounterBoost ? 1.25 : 1.0;
+
+  const incoming = computeIncomingDamage({
+    enemyAtk: state.enemy.atk,
+    heroDef: state.heroDef,
+    dodgeChance: state.heroDodgeChance,
+    multiplier: baseMult * counterMult,
+    guarding: state.heroGuarding,
+    rng,
+  });
+
+  const nextHeroHp = Math.max(0, state.heroHp - incoming.damage);
+  const defeat = nextHeroHp === 0;
+
+  // 強化護盾招式：恢復 1 層護盾（至少可疊到 1 層）
+  const nextShieldCap = Math.max(1, state.enemy.maxShield);
+  const nextShield =
+    intent.shieldGain > 0 ? Math.min(nextShieldCap, state.enemy.shield + intent.shieldGain) : state.enemy.shield;
+
+  const nextEnemy: EnemyState = {
+    ...state.enemy,
+    shield: nextShield,
+    maxShield: intent.shieldGain > 0 ? Math.max(state.enemy.maxShield, nextShieldCap) : state.enemy.maxShield,
+    actionStep: (state.enemy.actionStep ?? 0) + 1,
+  };
+  const updatedEnemies = state.enemies.map((e, idx) => (idx === state.activeEnemyIndex ? nextEnemy : e));
+
+  const eventType = incoming.dodged
+    ? 'dodged'
+    : incoming.blocked
+      ? 'enemy_blocked'
+      : intent.kind === 'heavy_attack' || intent.kind === 'enrage_strike'
+        ? 'enemy_heavy'
+        : intent.kind === 'fortify'
+          ? 'enemy_fortify'
+          : 'enemy_attack';
+
+  return {
+    ...state,
+    status: defeat ? 'defeat' : 'ongoing',
+    turnPhase: 'player',
+    turnNumber: state.turnNumber + 1,
+    heroHp: nextHeroHp,
+    heroGuarding: false,
+    enemyCounterBoost: false,
+    enemy: nextEnemy,
+    enemies: updatedEnemies,
+    enemyIntent: computeEnemyIntent(nextEnemy),
+    lastEvent: {
+      type: eventType,
+      damageDealt: 0,
+      damageTaken: incoming.damage,
+      healedHp: 0,
+      shieldBroken: false,
+      blocked: incoming.blocked,
+    },
+  };
+}
+
+/** 主動技能：提示卷軸（不消耗我方回合） */
 export function applyHintSkill(state: BattleState): BattleState {
-  if (state.status !== 'ongoing' || state.hintsRemaining <= 0) return state;
+  if (state.status !== 'ongoing' || state.turnPhase !== 'player' || state.hintsRemaining <= 0) return state;
 
   const q = state.questions[state.currentQuestionIndex];
   if (Array.isArray(q.answer)) {
@@ -282,9 +506,9 @@ export function applyHealSkill(state: BattleState): BattleState {
   };
 }
 
-/** 主動技能：小紅藥水 (+30% Max HP) / 大治癒藥水 (+60% Max HP) */
+/** 主動技能：小紅藥水 (+30% Max HP) / 大治癒藥水 (+60% Max HP)，不消耗攻擊回合 */
 export function applyPotionByKind(state: BattleState, kind: 'small_potion' | 'large_potion'): BattleState {
-  if (state.status !== 'ongoing') return state;
+  if (state.status !== 'ongoing' || state.turnPhase !== 'player') return state;
   if (kind === 'small_potion' && state.smallPotionsRemaining <= 0) return state;
   if (kind === 'large_potion' && state.largePotionsRemaining <= 0) return state;
 

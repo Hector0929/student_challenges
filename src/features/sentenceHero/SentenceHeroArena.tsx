@@ -1,6 +1,7 @@
 import React from 'react';
-import { Shield, Volume2, VolumeX } from 'lucide-react';
+import { Shield, Volume2, VolumeX, Zap } from 'lucide-react';
 import { ProfileAvatar } from '../avatar/ProfileAvatar';
+import { MAX_HERO_SP } from './battleEngine';
 import { HeroPaperdoll } from './HeroPaperdoll';
 import type { MonsterAppearance } from './monsterRoster';
 import type { AccessoryId, ArmorId, BattleState, StageType, WeaponId, WorldId } from './types';
@@ -60,33 +61,105 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
   const heroHpPct = Math.max(0, Math.min(100, Math.round((battle.heroHp / battle.heroMaxHp) * 100)));
   const enemyHpPct = Math.max(0, Math.min(100, Math.round((battle.enemy.hp / battle.enemy.maxHp) * 100)));
   const comboPct = Math.min(100, battle.combo * 20);
+  const spPct = Math.min(100, Math.round((battle.heroSp / MAX_HERO_SP) * 100));
   const worldKey: WorldId = battle.worldId ?? STAGE_FALLBACK_WORLD[battle.stage];
 
   const last = battle.lastEvent;
   const heroAttacked =
     eventSeq > 0 &&
-    Boolean(last && (last.type === 'hit' || last.type === 'crit' || last.type === 'shield_hit' || last.type === 'shield_broken'));
-  const enemyAttacked = eventSeq > 0 && (last?.type === 'miss' || last?.type === 'dodged');
+    Boolean(
+      last &&
+        (last.type === 'hit' ||
+          last.type === 'crit' ||
+          last.type === 'guard_counter' ||
+          last.type === 'ultimate' ||
+          last.type === 'shield_hit' ||
+          last.type === 'shield_broken'),
+    );
+  const enemyAttacked =
+    eventSeq > 0 &&
+    Boolean(
+      last &&
+        (last.type === 'enemy_attack' ||
+          last.type === 'enemy_heavy' ||
+          last.type === 'enemy_fortify' ||
+          last.type === 'enemy_blocked' ||
+          last.type === 'dodged'),
+    );
+  const heroTookHit =
+    eventSeq > 0 &&
+    Boolean(
+      last &&
+        (last.type === 'enemy_attack' ||
+          last.type === 'enemy_heavy' ||
+          last.type === 'enemy_fortify' ||
+          last.type === 'enemy_blocked'),
+    );
   const partnerComboAttack = heroAttacked && battle.combo >= 2;
-  const isUltimate = heroAttacked && (last?.type === 'crit' || last?.type === 'shield_broken' || battle.combo >= 3);
+  const isUltimate =
+    heroAttacked && (last?.type === 'ultimate' || last?.type === 'crit' || last?.type === 'shield_broken' || battle.combo >= 3);
+  const isHeavyEnemyHit = eventSeq > 0 && last?.type === 'enemy_heavy';
+  const shakeArena = heroAttacked || isHeavyEnemyHit;
 
-  const moveBannerText = last?.enemyDefeated
-    ? '💥 K.O.！下一隻怪獸登場！'
-    : last?.type === 'shield_broken'
-      ? '💥 護盾粉碎！SHIELD BREAK!'
-      : last?.type === 'crit' || battle.combo >= 3
-        ? '🔥 究極例句奧義！'
-        : partnerComboAttack
-          ? `🐾 ${partner.name}合體連擊！`
-          : '⚔️ 語序斬擊！';
+  const isDangerIntent =
+    !battle.enemyStunned && (battle.enemyIntent.kind === 'heavy_attack' || battle.enemyIntent.kind === 'enrage_strike');
+
+  let moveBannerText = '';
+  let moveBannerStyle = 'bg-gradient-to-r from-sky-600 to-indigo-600';
+
+  if (heroAttacked && last) {
+    if (last.enemyDefeated) {
+      moveBannerText = '💥 K.O.！下一隻怪獸登場！';
+      moveBannerStyle = 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500';
+    } else if (last.type === 'ultimate') {
+      moveBannerText = '⚡ 究極例句奧義！暈眩怪獸！';
+      moveBannerStyle = 'bg-gradient-to-r from-fuchsia-600 via-amber-500 to-rose-500';
+    } else if (last.type === 'shield_broken') {
+      moveBannerText = '💥 護盾粉碎！SHIELD BREAK!';
+      moveBannerStyle = 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500';
+    } else if (last.type === 'guard_counter') {
+      moveBannerText = '🛡️ 舉盾反擊！防禦姿態展開！';
+      moveBannerStyle = 'bg-gradient-to-r from-sky-600 to-cyan-500';
+    } else if (last.type === 'crit' || battle.combo >= 3) {
+      moveBannerText = '🔥 會心一擊！CRITICAL!';
+      moveBannerStyle = 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500';
+    } else if (partnerComboAttack) {
+      moveBannerText = `🐾 ${partner.name}合體連擊！`;
+    } else {
+      moveBannerText = '⚔️ 語序斬擊！';
+    }
+  } else if (eventSeq > 0 && last?.type === 'miss') {
+    moveBannerText = '⚠️ 語序失誤！怪獸準備趁隙反擊！';
+    moveBannerStyle = 'bg-gradient-to-r from-rose-700 to-red-600';
+  } else if (eventSeq > 0 && last?.type === 'enemy_stunned') {
+    moveBannerText = '💫 怪獸暈眩中！跳過攻擊回合！';
+    moveBannerStyle = 'bg-gradient-to-r from-amber-500 to-yellow-500';
+  } else if (enemyAttacked && last) {
+    if (last.type === 'dodged') {
+      moveBannerText = `💨 ${partner.name}掩護閃避！0 傷害！`;
+      moveBannerStyle = 'bg-gradient-to-r from-sky-500 to-teal-500';
+    } else if (last.type === 'enemy_blocked') {
+      moveBannerText = '🛡️ 完美格擋！傷害大幅減免！';
+      moveBannerStyle = 'bg-gradient-to-r from-cyan-600 to-blue-600';
+    } else if (last.type === 'enemy_heavy') {
+      moveBannerText = `🔥 ${battle.enemy.name} 蓄力重擊！`;
+      moveBannerStyle = 'bg-gradient-to-r from-rose-600 via-red-600 to-orange-600';
+    } else if (last.type === 'enemy_fortify') {
+      moveBannerText = `🛡️ ${battle.enemy.name} 強化護盾並撞擊！`;
+      moveBannerStyle = 'bg-gradient-to-r from-indigo-700 to-purple-700';
+    } else {
+      moveBannerText = `👾 ${battle.enemy.name} 發動反擊！`;
+      moveBannerStyle = 'bg-gradient-to-r from-rose-600 to-pink-600';
+    }
+  }
 
   const enemyImg = battle.enemy.image || '/images/monsters/slime_new.png';
 
   return (
     <div
-      key={heroAttacked ? `arena-shake-${eventSeq}` : 'arena-idle'}
-      className={`relative h-[300px] sm:h-[340px] rounded-3xl border-2 border-slate-800 overflow-hidden select-none shadow-lg ${
-        heroAttacked ? 'sh-arena-shake' : ''
+      key={shakeArena ? `arena-shake-${eventSeq}` : 'arena-idle'}
+      className={`relative h-[320px] sm:h-[360px] rounded-3xl border-2 border-slate-800 overflow-hidden select-none shadow-lg ${
+        shakeArena ? 'sh-arena-shake' : ''
       }`}
       style={{ background: WORLD_BG[worldKey] }}
     >
@@ -127,7 +200,7 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
           className="sh-ultimate-flash absolute inset-0 bg-amber-300/40 pointer-events-none z-20"
         />
       )}
-      {last?.type === 'miss' && (
+      {(isHeavyEnemyHit || last?.type === 'enemy_attack') && (
         <div
           key={`mflash-${eventSeq}`}
           className="sh-ultimate-flash absolute inset-0 bg-rose-600/35 pointer-events-none z-20"
@@ -153,11 +226,17 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-black text-white drop-shadow mb-0.5">
               <span className="truncate">{heroName} Lv.{heroLevel}</span>
-              <span className="shrink-0">{battle.heroHp}/{battle.heroMaxHp}</span>
+              <span className={`shrink-0 ${heroHpPct <= 35 ? 'text-rose-300 animate-pulse' : ''}`}>
+                {battle.heroHp}/{battle.heroMaxHp}
+              </span>
             </div>
             <div className="h-3.5 sm:h-4 bg-red-950/90 border-2 border-white/85 sh-skew-left overflow-hidden shadow">
               <div
-                className="h-full bg-gradient-to-r from-emerald-400 to-lime-300 transition-all duration-300"
+                className={`h-full transition-all duration-300 ${
+                  heroHpPct <= 35
+                    ? 'bg-gradient-to-r from-rose-500 to-amber-400'
+                    : 'bg-gradient-to-r from-emerald-400 to-lime-300'
+                }`}
                 style={{ width: `${heroHpPct}%` }}
               />
             </div>
@@ -167,12 +246,21 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
           </div>
         </div>
 
-        {/* 中央小隊進度 / VS 徽章 */}
+        {/* 中央回合指示 / 小隊進度 / VS 徽章 */}
         <div className="shrink-0 flex flex-col items-center px-1">
-          <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-[10px] sm:text-[11px] shadow">
+          <span
+            className={`px-2 py-0.5 rounded-full font-black text-[10px] shadow border ${
+              battle.turnPhase === 'enemy'
+                ? 'bg-rose-600 text-white border-rose-200 animate-pulse'
+                : 'bg-emerald-500 text-white border-emerald-200'
+            }`}
+          >
+            {battle.turnPhase === 'enemy' ? '👾 怪獸回合' : `⚔️ T${battle.turnNumber} 我方`}
+          </span>
+          <span className="text-sm sm:text-base font-black text-white drop-shadow leading-tight mt-0.5">VS</span>
+          <span className="px-1.5 py-0.2 rounded bg-amber-400 text-slate-950 font-black text-[10px] shadow">
             {battle.activeEnemyIndex + 1}/{battle.enemies.length} 怪
           </span>
-          <span className="text-base sm:text-xl font-black text-white drop-shadow leading-tight mt-0.5">VS</span>
         </div>
 
         {/* 右側怪獸小隊 HUD */}
@@ -182,7 +270,10 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
           </div>
           <div className="flex-1 min-w-0 text-right">
             <div className="flex items-center justify-between gap-1 flex-row-reverse text-[11px] sm:text-xs font-black text-white drop-shadow mb-0.5">
-              <span className="truncate">{battle.enemy.name}</span>
+              <span className="truncate">
+                {battle.enemy.enraged ? '💢 ' : ''}
+                {battle.enemy.name}
+              </span>
               <span className="shrink-0">{battle.enemy.hp}/{battle.enemy.maxHp}</span>
             </div>
             <div className="h-3.5 sm:h-4 bg-red-950/90 border-2 border-white/85 sh-skew-right overflow-hidden shadow">
@@ -226,30 +317,35 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
         </div>
       </div>
 
-      {/* 招式名稱斜切字卡 */}
-      {heroAttacked && (
+      {/* 招式／回合戰報斜切字卡 */}
+      {moveBannerText && (
         <div
           key={`banner-${eventSeq}`}
-          className={`sh-slash-banner absolute top-20 left-1/2 z-30 px-4 py-1 rounded-xl border-2 border-white text-white font-black text-xs sm:text-sm tracking-wider shadow-xl pointer-events-none whitespace-nowrap ${
-            isUltimate || last?.enemyDefeated
-              ? 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500'
-              : 'bg-gradient-to-r from-sky-600 to-indigo-600'
-          }`}
+          className={`sh-slash-banner absolute top-[88px] left-1/2 z-30 px-4 py-1 rounded-xl border-2 border-white text-white font-black text-xs sm:text-sm tracking-wider shadow-xl pointer-events-none whitespace-nowrap ${moveBannerStyle}`}
         >
           {moveBannerText}
         </div>
       )}
 
       {/* 角色對峙區 */}
-      <div className="absolute inset-x-0 bottom-10 flex items-end justify-between px-4 sm:px-12 z-10">
+      <div className="absolute inset-x-0 bottom-11 flex items-end justify-between px-4 sm:px-12 z-10">
         {/* 左側我方：穿戴裝備的主角紙娃娃 + 怪獸夥伴 */}
         <div
           key={`hero-${eventSeq}`}
           className={`relative flex items-end ${
-            heroAttacked ? 'sh-hero-dash' : last?.type === 'miss' ? 'sh-hit-shake' : 'sh-idle-float'
+            heroAttacked ? 'sh-hero-dash' : heroTookHit ? 'sh-hit-shake' : 'sh-idle-float'
           }`}
         >
+          {/* 防禦姿態防護罩光環 */}
+          {battle.heroGuarding && (
+            <div className="absolute -inset-2.5 rounded-full border-2 border-cyan-300 bg-cyan-400/20 animate-pulse pointer-events-none z-20" />
+          )}
           <div className="relative flex flex-col items-center">
+            {battle.heroGuarding && (
+              <span className="mb-0.5 px-2 py-0.5 rounded-full bg-cyan-600 text-white text-[10px] font-black shadow">
+                🛡️ 防禦中 -60%
+              </span>
+            )}
             <HeroPaperdoll
               avatarProfile={avatarProfile}
               weaponId={weaponId}
@@ -269,23 +365,27 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
             <div className="w-12 h-2 bg-black/40 rounded-full blur-[1px] -mt-1" />
           </div>
 
-          {/* 我方受擊／閃避／回血浮動數字 */}
-          {eventSeq > 0 && (last?.type === 'miss' || last?.type === 'dodged' || last?.type === 'heal') && (
+          {/* 我方受擊／格擋／閃避／回血浮動數字 */}
+          {eventSeq > 0 && (heroTookHit || last?.type === 'dodged' || last?.type === 'heal') && last && (
             <div
               key={`hdmg-${eventSeq}`}
-              className={`sh-float-dmg absolute -top-6 left-1/2 font-black text-base sm:text-lg whitespace-nowrap drop-shadow pointer-events-none ${
+              className={`sh-float-dmg absolute -top-6 left-1/2 font-black text-base sm:text-lg whitespace-nowrap drop-shadow pointer-events-none z-30 ${
                 last.type === 'heal'
                   ? 'text-emerald-300'
                   : last.type === 'dodged'
                     ? 'text-sky-300'
-                    : 'text-rose-400'
+                    : last.type === 'enemy_blocked'
+                      ? 'text-cyan-200'
+                      : 'text-rose-400'
               }`}
             >
               {last.type === 'heal'
                 ? `+${last.healedHp} HP`
                 : last.type === 'dodged'
                   ? '💨 閃避成功！'
-                  : `💢 -${last.damageTaken}`}
+                  : last.type === 'enemy_blocked'
+                    ? `🛡️ 格擋 -${last.damageTaken}`
+                    : `💢 -${last.damageTaken}`}
             </div>
           )}
         </div>
@@ -297,13 +397,13 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
               key={`proj-${eventSeq}`}
               className="sh-projectile-fly absolute left-1/2 bottom-16 text-3xl sm:text-4xl pointer-events-none z-20"
             >
-              {WEAPON_PROJECTILE[weaponId]}
+              {last?.type === 'ultimate' ? '⚡' : WEAPON_PROJECTILE[weaponId]}
             </div>
             <div
               key={`spark-${eventSeq}`}
               className="sh-spark-pop absolute left-1/2 bottom-16 text-4xl sm:text-5xl pointer-events-none z-20"
             >
-              {isUltimate ? '🔥' : '💥'}
+              {last?.type === 'ultimate' ? '🌟' : isUltimate ? '🔥' : '💥'}
             </div>
           </>
         )}
@@ -328,12 +428,30 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
                       : 'z-10 opacity-85 scale-90 sh-idle-float'
                 }`}
               >
-                {isTarget && unit.shield > 0 && (
+                {/* 當前目標怪獸頭上顯示下回合意圖預告氣泡 */}
+                {isTarget && !isDead && (
+                  <div
+                    className={`mb-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black whitespace-nowrap shadow-md border ${
+                      battle.enemyStunned
+                        ? 'bg-amber-300 text-slate-900 border-white'
+                        : isDangerIntent
+                          ? 'bg-rose-600 text-white border-amber-300 sh-danger-pulse'
+                          : battle.enemyIntent.kind === 'fortify'
+                            ? 'bg-indigo-600 text-white border-indigo-200'
+                            : 'bg-slate-900/90 text-amber-200 border-amber-300/70'
+                    }`}
+                  >
+                    {battle.enemyStunned ? '💫 暈眩（無法行動）' : battle.enemyIntent.label}
+                  </div>
+                )}
+
+                {isTarget && unit.enraged && !isDead && (
+                  <div className="absolute -inset-2 rounded-full border-2 border-rose-500/90 bg-rose-600/20 animate-pulse pointer-events-none" />
+                )}
+                {isTarget && unit.shield > 0 && !isDead && (
                   <div className="absolute -inset-2 rounded-full border-2 border-indigo-300/80 bg-indigo-500/20 animate-pulse pointer-events-none" />
                 )}
-                {isTarget && !isDead && (
-                  <span className="text-[11px] font-black text-amber-300 drop-shadow mb-0.5">🎯</span>
-                )}
+
                 <img
                   src={img}
                   alt={unit.name}
@@ -346,18 +464,31 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
                 {isTarget && heroAttacked && last && (
                   <div
                     key={`edmg-${eventSeq}`}
-                    className={`sh-float-dmg absolute -top-6 left-1/2 font-black text-base sm:text-lg whitespace-nowrap drop-shadow pointer-events-none ${
-                      last.type === 'crit'
-                        ? 'text-amber-300'
-                        : last.type === 'shield_hit' || last.type === 'shield_broken'
-                          ? 'text-sky-300'
-                          : 'text-white'
+                    className={`sh-float-dmg absolute -top-4 left-1/2 font-black text-base sm:text-lg whitespace-nowrap drop-shadow pointer-events-none z-30 ${
+                      last.type === 'ultimate'
+                        ? 'text-fuchsia-200'
+                        : last.type === 'crit'
+                          ? 'text-amber-300'
+                          : last.type === 'shield_hit' || last.type === 'shield_broken'
+                            ? 'text-sky-300'
+                            : 'text-white'
                     }`}
                   >
+                    {last.type === 'ultimate' && `⚡ 奧義 -${last.damageDealt}`}
                     {last.type === 'shield_broken' && '💥 破盾！'}
                     {last.type === 'shield_hit' && '🛡️ -1 護盾'}
                     {last.type === 'crit' && `⚡ CRIT -${last.damageDealt}`}
+                    {last.type === 'guard_counter' && `🛡️ 反擊 -${last.damageDealt}`}
                     {last.type === 'hit' && `⚔️ -${last.damageDealt}`}
+                  </div>
+                )}
+
+                {isTarget && eventSeq > 0 && last?.type === 'enemy_stunned' && (
+                  <div
+                    key={`estun-${eventSeq}`}
+                    className="sh-float-dmg absolute -top-4 left-1/2 font-black text-base text-amber-300 whitespace-nowrap drop-shadow pointer-events-none z-30"
+                  >
+                    💫 暈眩跳過！
                   </div>
                 )}
               </div>
@@ -366,23 +497,46 @@ export const SentenceHeroArena: React.FC<SentenceHeroArenaProps> = ({
         </div>
       </div>
 
-      {/* 底部 Combo 氣條與音效開關 */}
-      <div className="absolute bottom-2 inset-x-3 z-20 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 w-44 sm:w-56">
-          <span className="px-1.5 py-0.5 rounded bg-sky-500 text-white font-black text-[11px]">COMBO</span>
-          <div className="flex-1 h-2.5 bg-slate-950/85 border border-white/60 rounded overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300"
-              style={{ width: `${comboPct}%` }}
-            />
+      {/* 底部 Combo 氣條、必殺 SP 氣條與音效開關 */}
+      <div className="absolute bottom-2 inset-x-3 z-20 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <div className="flex items-center gap-1.5 w-32 sm:w-40">
+            <span className="px-1.5 py-0.5 rounded bg-sky-500 text-white font-black text-[10px]">COMBO</span>
+            <div className="flex-1 h-2.5 bg-slate-950/85 border border-white/60 rounded overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300"
+                style={{ width: `${comboPct}%` }}
+              />
+            </div>
+            <span className="text-[11px] font-black text-amber-300">×{battle.combo}</span>
           </div>
-          <span className="text-xs font-black text-amber-300">×{battle.combo}</span>
+
+          <div className="flex items-center gap-1.5 w-36 sm:w-44">
+            <span
+              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-black text-[10px] ${
+                spPct >= 100 ? 'bg-fuchsia-500 text-white animate-pulse' : 'bg-indigo-600 text-white'
+              }`}
+            >
+              <Zap size={10} /> 奧義
+            </span>
+            <div className="flex-1 h-2.5 bg-slate-950/85 border border-white/60 rounded overflow-hidden">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  spPct >= 100
+                    ? 'bg-gradient-to-r from-fuchsia-400 via-amber-300 to-yellow-200'
+                    : 'bg-gradient-to-r from-indigo-400 to-fuchsia-500'
+                }`}
+                style={{ width: `${spPct}%` }}
+              />
+            </div>
+            <span className="text-[11px] font-black text-fuchsia-200">{spPct >= 100 ? 'MAX!' : `${spPct}%`}</span>
+          </div>
         </div>
 
         <button
           type="button"
           onClick={onToggleMute}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-white/30 text-white text-xs font-bold hover:bg-slate-800 cursor-pointer"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-white/30 text-white text-xs font-bold hover:bg-slate-800 cursor-pointer shrink-0"
           aria-label={muted ? '開啟音效' : '靜音'}
         >
           {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}

@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Backpack, Lock, Star, Swords, Trophy, CheckCircle2 } from 'lucide-react';
 import { useUser } from '../../contexts/UserContext';
 import { useCustomSentences } from '../../hooks/useCustomSentences';
 import { useStarBalance } from '../../hooks/useQuests';
 import { unlockSpeech } from '../englishHarbour/speech';
 import { playArcadeSfx } from './arcadeSfx';
-import { applyHintSkill, applyPotionByKind, createBattleState, submitAnswer } from './battleEngine';
+import { applyHintSkill, applyPotionByKind, createBattleState, resolveEnemyTurn, submitAnswer } from './battleEngine';
 import { HeroPaperdoll } from './HeroPaperdoll';
 import { getPartnerById } from './monsterRoster';
 import { COMMON_SENTENCES } from './commonSentences';
@@ -105,60 +105,80 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
     );
   };
 
-  const triggerSfxForState = (next: BattleState) => {
-    if (next.status === 'victory') {
-      playArcadeSfx('ko', muted);
-      return;
-    }
-    const ev = next.lastEvent?.type;
-    if (ev === 'crit') playArcadeSfx('crit', muted);
-    else if (ev === 'hit') playArcadeSfx('hit', muted);
-    else if (ev === 'shield_hit' || ev === 'shield_broken' || ev === 'dodged') playArcadeSfx('shield', muted);
-    else if (ev === 'miss') playArcadeSfx('miss', muted);
-    else if (ev === 'heal') playArcadeSfx('heal', muted);
-  };
+  const triggerSfxForState = useCallback(
+    (next: BattleState) => {
+      if (next.status === 'victory') {
+        playArcadeSfx('ko', muted);
+        return;
+      }
+      const ev = next.lastEvent?.type;
+      if (ev === 'ultimate') playArcadeSfx('ultimate', muted);
+      else if (ev === 'crit') playArcadeSfx('crit', muted);
+      else if (ev === 'hit' || ev === 'guard_counter') playArcadeSfx('hit', muted);
+      else if (ev === 'shield_hit' || ev === 'shield_broken' || ev === 'dodged' || ev === 'enemy_stunned')
+        playArcadeSfx('shield', muted);
+      else if (ev === 'enemy_blocked') playArcadeSfx('block', muted);
+      else if (ev === 'enemy_heavy') playArcadeSfx('enemy_heavy', muted);
+      else if (ev === 'enemy_attack' || ev === 'enemy_fortify') playArcadeSfx('enemy_hit', muted);
+      else if (ev === 'miss') playArcadeSfx('miss', muted);
+      else if (ev === 'heal') playArcadeSfx('heal', muted);
+    },
+    [muted],
+  );
 
-  const handleBattleUpdate = (next: BattleState) => {
-    setEventSeq((s) => s + 1);
-    triggerSfxForState(next);
+  const handleBattleUpdate = useCallback(
+    (next: BattleState) => {
+      setEventSeq((s) => s + 1);
+      triggerSfxForState(next);
 
-    if (next.status !== 'ongoing') {
-      const node = next.stageNodeId ? findStageNode(next.stageNodeId) : undefined;
-      const victory = next.status === 'victory';
-      const gainedExp = victory ? (node?.rewardExp ?? 35) : Math.max(10, next.correctCount * 8);
-      const partnerExp = victory ? (node?.partnerExp ?? 20) : Math.max(5, next.correctCount * 4);
+      if (next.status !== 'ongoing') {
+        const node = next.stageNodeId ? findStageNode(next.stageNodeId) : undefined;
+        const victory = next.status === 'victory';
+        const gainedExp = victory ? (node?.rewardExp ?? 35) : Math.max(10, next.correctCount * 8);
+        const partnerExp = victory ? (node?.partnerExp ?? 20) : Math.max(5, next.correctCount * 4);
 
-      const result = recordBattleResult({
-        victory,
-        stageNodeId: next.stageNodeId,
-        gainedExp,
-        partnerExp,
-        correctCount: next.correctCount,
-        shardDrop: victory ? node?.shardDrop : undefined,
-        firstClearArmor: victory ? node?.firstClearArmor : undefined,
-        firstClearAccessory: victory ? node?.firstClearAccessory : undefined,
-        potionDrop: victory ? node?.potionDrop : undefined,
-        remainingConsumables: {
-          small_potion: next.smallPotionsRemaining,
-          large_potion: next.largePotionsRemaining,
-          hint_scroll: next.hintsRemaining,
-        },
-      });
+        const result = recordBattleResult({
+          victory,
+          stageNodeId: next.stageNodeId,
+          gainedExp,
+          partnerExp,
+          correctCount: next.correctCount,
+          shardDrop: victory ? node?.shardDrop : undefined,
+          firstClearArmor: victory ? node?.firstClearArmor : undefined,
+          firstClearAccessory: victory ? node?.firstClearAccessory : undefined,
+          potionDrop: victory ? node?.potionDrop : undefined,
+          remainingConsumables: {
+            small_potion: next.smallPotionsRemaining,
+            large_potion: next.largePotionsRemaining,
+            hint_scroll: next.hintsRemaining,
+          },
+        });
 
-      setBattle(null);
-      setSummary({
-        victory,
-        gainedExp,
-        correctCount: next.correctCount,
-        maxCombo: next.maxCombo,
-        enemyName: next.enemies[0]?.name ?? next.enemy.name,
-        enemyImage: next.enemies[0]?.image ?? '/images/monsters/cutout/boss_dragon.png',
-        ...result,
-      });
-      return;
-    }
-    setBattle(next);
-  };
+        setBattle(null);
+        setSummary({
+          victory,
+          gainedExp,
+          correctCount: next.correctCount,
+          maxCombo: next.maxCombo,
+          enemyName: next.enemies[0]?.name ?? next.enemy.name,
+          enemyImage: next.enemies[0]?.image ?? '/images/monsters/cutout/boss_dragon.png',
+          ...result,
+        });
+        return;
+      }
+      setBattle(next);
+    },
+    [recordBattleResult, triggerSfxForState],
+  );
+
+  // 怪獸回合自動演出：玩家出手後短暫停頓，再由怪獸依預告意圖發動攻擊
+  useEffect(() => {
+    if (!battle || battle.status !== 'ongoing' || battle.turnPhase !== 'enemy') return;
+    const timer = window.setTimeout(() => {
+      handleBattleUpdate(resolveEnemyTurn(battle));
+    }, 680);
+    return () => window.clearTimeout(timer);
+  }, [battle, handleBattleUpdate]);
 
   if (loading) {
     return (
@@ -185,7 +205,7 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
           partnerLevel={heroStats.partnerLevel}
           muted={muted}
           onToggleMute={() => setMuted((m) => !m)}
-          onSubmitAnswer={(ans) => handleBattleUpdate(submitAnswer(battle, ans))}
+          onSubmitAnswer={(ans, action) => handleBattleUpdate(submitAnswer(battle, ans, Math.random, action))}
           onUseHint={() => {
             setEventSeq((s) => s + 1);
             setBattle(applyHintSkill(battle));

@@ -67,6 +67,10 @@ describe('SentenceHeroGame UI 整合測試', () => {
 
     expect(screen.getByText('VS')).toBeInTheDocument();
     expect(screen.getByText(/1\/2 怪/)).toBeInTheDocument();
+    expect(screen.getByText(/準備攻擊 18/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /猛攻/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /防禦反擊/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /奧義 0%/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /播放英文發音/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /提示卷軸 \(2\)/ })).toBeInTheDocument();
 

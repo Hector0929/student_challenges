@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Volume2, Sparkles, Heart, RotateCcw, ArrowLeft } from 'lucide-react';
+import { Volume2, Sparkles, Heart, RotateCcw, ArrowLeft, Shield, Zap, Swords } from 'lucide-react';
 import { speak } from '../englishHarbour/speech';
+import { MAX_HERO_SP } from './battleEngine';
 import { SentenceHeroArena } from './SentenceHeroArena';
 import type { MonsterAppearance } from './monsterRoster';
-import type { AccessoryId, ArmorId, BattleState, WeaponId } from './types';
+import type { AccessoryId, ArmorId, BattleAction, BattleState, WeaponId } from './types';
 
 interface SentenceHeroBattleViewProps {
   battle: BattleState;
@@ -18,7 +19,7 @@ interface SentenceHeroBattleViewProps {
   partnerLevel: number;
   muted: boolean;
   onToggleMute: () => void;
-  onSubmitAnswer: (answer: string | string[]) => void;
+  onSubmitAnswer: (answer: string | string[], action: BattleAction) => void;
   onUseHint: () => void;
   onUsePotion: (kind: 'small_potion' | 'large_potion') => void;
   onExit: () => void;
@@ -45,12 +46,18 @@ export const SentenceHeroBattleView: React.FC<SentenceHeroBattleViewProps> = ({
   const question = battle.questions[battle.currentQuestionIndex];
   const [userTileIndices, setUserTileIndices] = useState<number[]>([]);
 
-  // 切換新題目時自動播放英文發音
+  const isEnemyTurn = battle.turnPhase === 'enemy';
+  const canUltimate = battle.heroSp >= MAX_HERO_SP;
+  const lowHp = battle.heroHp / battle.heroMaxHp <= 0.45;
+  const isDangerIntent =
+    !battle.enemyStunned && (battle.enemyIntent.kind === 'heavy_attack' || battle.enemyIntent.kind === 'enrage_strike');
+
+  // 回到玩家回合且切換新題目時才播放英文發音，避免在怪獸出手演出時搶話
   useEffect(() => {
-    if (question?.speechText) {
+    if (!isEnemyTurn && question?.speechText) {
       speak(question.speechText);
     }
-  }, [question?.id, question?.speechText]);
+  }, [isEnemyTurn, question?.id, question?.speechText]);
 
   const revealedTileIndices = useMemo(() => {
     if (!question || !Array.isArray(question.answer) || !question.tiles || battle.revealedTileCount <= 0) {
@@ -80,9 +87,10 @@ export const SentenceHeroBattleView: React.FC<SentenceHeroBattleViewProps> = ({
   if (!question) return null;
 
   const expectedCount = Array.isArray(question.answer) ? question.answer.length : 0;
+  const readyToAct = !isEnemyTurn && selectedTileIndices.length === expectedCount;
 
   const handleToggleTile = (tileIdx: number) => {
-    if (revealedTileIndices.includes(tileIdx)) return;
+    if (isEnemyTurn || revealedTileIndices.includes(tileIdx)) return;
     if (userTileIndices.includes(tileIdx)) {
       setUserTileIndices((prev) => prev.filter((i) => i !== tileIdx));
     } else {
@@ -93,11 +101,13 @@ export const SentenceHeroBattleView: React.FC<SentenceHeroBattleViewProps> = ({
     }
   };
 
-  const handleSubmitScramble = () => {
-    if (!question.tiles) return;
+  const handleSubmitAction = (action: BattleAction) => {
+    if (!question.tiles || isEnemyTurn) return;
     const words = selectedTileIndices.map((idx) => question.tiles![idx]);
-    onSubmitAnswer(words);
+    onSubmitAnswer(words, action);
   };
+
+  const last = battle.lastEvent;
 
   return (
     <div className="max-w-3xl mx-auto p-3 sm:p-5 space-y-3">
@@ -131,47 +141,121 @@ export const SentenceHeroBattleView: React.FC<SentenceHeroBattleViewProps> = ({
         onToggleMute={onToggleMute}
       />
 
-      {/* 下方聽音排句操作台 */}
+      {/* 下方聽音排句與 RPG 戰術操作台 */}
       <div className="rounded-3xl border-2 border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => speak(question.speechText)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-sm shadow-sm cursor-pointer"
-            aria-label="播放英文發音"
-          >
-            <Volume2 size={18} /> 再聽一次發音
-          </button>
+        {/* 戰術情報提示條 */}
+        {isEnemyTurn ? (
+          <div className="px-3.5 py-2 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-800 text-xs sm:text-sm font-bold animate-pulse">
+            👾 怪獸回合！{battle.enemy.name} 正在發動行動…
+          </div>
+        ) : isDangerIntent ? (
+          <div className="px-3.5 py-2 rounded-2xl bg-amber-50 border-2 border-rose-300 text-rose-800 text-xs sm:text-sm font-bold">
+            ⚠️ 警告：{battle.enemy.name} 本回合準備「{battle.enemyIntent.label}」！建議使用「🛡️ 防禦反擊」減傷 60%
+            {canUltimate ? '，或直接發動「⚡ 究極奧義」暈眩打斷！' : '！'}
+          </div>
+        ) : null}
 
+        {/* 上一次事件戰報 */}
+        {!isEnemyTurn && last?.type === 'enemy_heavy' && (
+          <div className="px-3.5 py-2 rounded-2xl bg-rose-50 border-2 border-rose-200 text-rose-800 text-xs sm:text-sm font-bold">
+            🔥 遭到怪獸重擊，受到 {last.damageTaken} 點傷害！{lowHp ? '血量偏低，記得喝藥水！' : ''}
+          </div>
+        )}
+        {!isEnemyTurn && last?.type === 'enemy_attack' && (
+          <div className="px-3.5 py-2 rounded-2xl bg-orange-50 border-2 border-orange-200 text-orange-900 text-xs sm:text-sm font-bold">
+            💢 怪獸反擊造成 {last.damageTaken} 點傷害！
+            {battle.wrongCount > 0 && battle.combo === 0 ? (
+              <>
+                {' '}
+                正確順序：<span className="underline">{question.speechText}</span>
+              </>
+            ) : null}
+          </div>
+        )}
+        {!isEnemyTurn && last?.type === 'enemy_fortify' && (
+          <div className="px-3.5 py-2 rounded-2xl bg-indigo-50 border-2 border-indigo-200 text-indigo-900 text-xs sm:text-sm font-bold">
+            🛡️ 怪獸強化了護盾並撞擊造成 {last.damageTaken} 點傷害！
+          </div>
+        )}
+        {!isEnemyTurn && last?.type === 'enemy_blocked' && (
+          <div className="px-3.5 py-2 rounded-2xl bg-cyan-50 border-2 border-cyan-200 text-cyan-900 text-xs sm:text-sm font-bold">
+            🛡️ 防禦姿態生效！格擋 60% 傷害，僅受到 {last.damageTaken} 點傷害！
+          </div>
+        )}
+        {!isEnemyTurn && last?.type === 'enemy_stunned' && (
+          <div className="px-3.5 py-2 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-900 text-xs sm:text-sm font-bold">
+            💫 怪獸被奧義震暈，這回合無法反擊！趁現在全力輸出！
+          </div>
+        )}
+        {!isEnemyTurn && last?.type === 'dodged' && (
+          <div className="px-3.5 py-2 rounded-2xl bg-sky-50 border-2 border-sky-200 text-sky-800 text-xs sm:text-sm font-bold">
+            💨 {partner.name} 發動閃避掩護！0 傷害！
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setUserTileIndices([])}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border-2 border-slate-200 text-slate-600 text-xs sm:text-sm font-bold hover:bg-slate-50 cursor-pointer"
+              disabled={isEnemyTurn}
+              onClick={() => speak(question.speechText)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white font-bold text-xs sm:text-sm shadow-sm cursor-pointer disabled:cursor-not-allowed"
+              aria-label="播放英文發音"
             >
-              <RotateCcw size={14} /> 重排
+              <Volume2 size={16} /> 再聽一次發音
             </button>
             <button
               type="button"
-              disabled={selectedTileIndices.length !== expectedCount}
-              onClick={handleSubmitScramble}
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-bold text-xs sm:text-sm cursor-pointer disabled:cursor-not-allowed"
+              disabled={isEnemyTurn}
+              onClick={() => setUserTileIndices([])}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border-2 border-slate-200 text-slate-600 text-xs sm:text-sm font-bold hover:bg-slate-50 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
             >
-              ⚔️ 攻擊
+              <RotateCcw size={14} /> 重排
+            </button>
+          </div>
+
+          {/* RPG 三大戰術指令按鈕 */}
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              disabled={!readyToAct}
+              onClick={() => handleSubmitAction('attack')}
+              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-bold text-xs sm:text-sm cursor-pointer disabled:cursor-not-allowed shadow-sm"
+            >
+              <Swords size={15} /> 猛攻
+            </button>
+
+            <button
+              type="button"
+              disabled={!readyToAct}
+              onClick={() => handleSubmitAction('guard')}
+              className={`inline-flex items-center gap-1 px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm cursor-pointer disabled:cursor-not-allowed shadow-sm transition-all ${
+                !readyToAct
+                  ? 'bg-slate-300 text-white'
+                  : isDangerIntent
+                    ? 'bg-cyan-600 hover:bg-cyan-700 text-white ring-2 ring-amber-300 animate-pulse'
+                    : 'bg-sky-600 hover:bg-sky-700 text-white'
+              }`}
+              title="答對時反擊 60% 傷害，並減少本回合怪獸傷害 60%"
+            >
+              <Shield size={15} /> 防禦反擊
+            </button>
+
+            <button
+              type="button"
+              disabled={!readyToAct || !canUltimate}
+              onClick={() => handleSubmitAction('ultimate')}
+              className={`inline-flex items-center gap-1 px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm cursor-pointer disabled:cursor-not-allowed shadow-sm transition-all ${
+                readyToAct && canUltimate
+                  ? 'bg-gradient-to-r from-fuchsia-600 via-amber-500 to-rose-500 hover:brightness-110 text-white ring-2 ring-amber-200 animate-pulse'
+                  : 'bg-slate-200 text-slate-400'
+              }`}
+              title="奧義氣條集滿 100% 時可發動：1.85x 傷害、破 2 層盾並暈眩怪獸 1 回合"
+            >
+              <Zap size={15} /> {canUltimate ? '究極奧義！' : `奧義 ${battle.heroSp}%`}
             </button>
           </div>
         </div>
-
-        {battle.lastEvent?.type === 'miss' && (
-          <div className="px-3.5 py-2 rounded-2xl bg-rose-50 border-2 border-rose-200 text-rose-800 text-xs sm:text-sm font-bold">
-            💢 受到 {battle.lastEvent.damageTaken} 點傷害！再聽一次，正確順序：<span className="underline">{question.speechText}</span>
-          </div>
-        )}
-        {battle.lastEvent?.type === 'dodged' && (
-          <div className="px-3.5 py-2 rounded-2xl bg-sky-50 border-2 border-sky-200 text-sky-800 text-xs sm:text-sm font-bold">
-            💨 夥伴發動閃避！0 傷害！正確順序：<span className="underline">{question.speechText}</span>
-          </div>
-        )}
 
         {question.tiles && (
           <div className="space-y-2.5">
@@ -180,8 +264,9 @@ export const SentenceHeroBattleView: React.FC<SentenceHeroBattleViewProps> = ({
                 <button
                   key={`sel-${tileIdx}`}
                   type="button"
+                  disabled={isEnemyTurn}
                   onClick={() => handleToggleTile(tileIdx)}
-                  className="px-3 py-1.5 rounded-xl bg-amber-500 text-white font-bold text-sm shadow-sm cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-amber-500 text-white font-bold text-sm shadow-sm cursor-pointer disabled:opacity-60"
                 >
                   {question.tiles![tileIdx]}
                 </button>
@@ -195,10 +280,10 @@ export const SentenceHeroBattleView: React.FC<SentenceHeroBattleViewProps> = ({
                   <button
                     key={`tile-${idx}-${word}`}
                     type="button"
-                    disabled={used}
+                    disabled={used || isEnemyTurn}
                     onClick={() => handleToggleTile(idx)}
                     className={`px-3.5 py-2 rounded-xl border-2 font-bold text-sm cursor-pointer transition-all ${
-                      used
+                      used || isEnemyTurn
                         ? 'bg-slate-100 border-slate-200 text-slate-300 cursor-not-allowed'
                         : 'bg-white hover:bg-sky-50 border-slate-300 text-slate-800'
                     }`}
@@ -211,32 +296,45 @@ export const SentenceHeroBattleView: React.FC<SentenceHeroBattleViewProps> = ({
           </div>
         )}
 
-        {/* 主動技能與背包藥水列 */}
-        <div className="flex flex-wrap gap-2 justify-end pt-1 border-t border-slate-100">
-          <button
-            type="button"
-            disabled={battle.hintsRemaining <= 0}
-            onClick={onUseHint}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 border-violet-200 bg-violet-50 hover:bg-violet-100 disabled:opacity-40 text-violet-800 font-bold text-xs cursor-pointer disabled:cursor-not-allowed"
-          >
-            <Sparkles size={14} /> 提示卷軸 ({battle.hintsRemaining})
-          </button>
-          <button
-            type="button"
-            disabled={battle.smallPotionsRemaining <= 0 || battle.heroHp >= battle.heroMaxHp}
-            onClick={() => onUsePotion('small_potion')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 text-emerald-800 font-bold text-xs cursor-pointer disabled:cursor-not-allowed"
-          >
-            <Heart size={14} /> 小紅藥水 +30% ({battle.smallPotionsRemaining})
-          </button>
-          <button
-            type="button"
-            disabled={battle.largePotionsRemaining <= 0 || battle.heroHp >= battle.heroMaxHp}
-            onClick={() => onUsePotion('large_potion')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 border-teal-200 bg-teal-50 hover:bg-teal-100 disabled:opacity-40 text-teal-800 font-bold text-xs cursor-pointer disabled:cursor-not-allowed"
-          >
-            <Heart size={14} /> 大治癒 +60% ({battle.largePotionsRemaining})
-          </button>
+        {/* 主動技能與背包藥水列（低血量時藥水會閃爍提醒） */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          <span className="text-[11px] font-bold text-slate-400">
+            💡 喝藥水與提示卷軸不消耗回合
+          </span>
+          <div className="flex flex-wrap gap-2 justify-end">
+            <button
+              type="button"
+              disabled={isEnemyTurn || battle.hintsRemaining <= 0}
+              onClick={onUseHint}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 border-violet-200 bg-violet-50 hover:bg-violet-100 disabled:opacity-40 text-violet-800 font-bold text-xs cursor-pointer disabled:cursor-not-allowed"
+            >
+              <Sparkles size={14} /> 提示卷軸 ({battle.hintsRemaining})
+            </button>
+            <button
+              type="button"
+              disabled={isEnemyTurn || battle.smallPotionsRemaining <= 0 || battle.heroHp >= battle.heroMaxHp}
+              onClick={() => onUsePotion('small_potion')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 font-bold text-xs cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                lowHp && battle.smallPotionsRemaining > 0 && !isEnemyTurn
+                  ? 'border-rose-400 bg-rose-50 text-rose-700 ring-2 ring-rose-300 animate-pulse'
+                  : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800'
+              }`}
+            >
+              <Heart size={14} /> 小紅藥水 +30% ({battle.smallPotionsRemaining})
+            </button>
+            <button
+              type="button"
+              disabled={isEnemyTurn || battle.largePotionsRemaining <= 0 || battle.heroHp >= battle.heroMaxHp}
+              onClick={() => onUsePotion('large_potion')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 font-bold text-xs cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                lowHp && battle.largePotionsRemaining > 0 && !isEnemyTurn
+                  ? 'border-rose-400 bg-rose-50 text-rose-700 ring-2 ring-rose-300 animate-pulse'
+                  : 'border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800'
+              }`}
+            >
+              <Heart size={14} /> 大治癒 +60% ({battle.largePotionsRemaining})
+            </button>
+          </div>
         </div>
       </div>
     </div>

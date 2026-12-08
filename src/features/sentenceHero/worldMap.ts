@@ -58,8 +58,8 @@ export const WORLD_MAP: WorldDef[] = [
         requires: [],
         potionDrop: 'small_potion',
         enemies: [
-          { id: 'slime_new', name: '草原史萊姆', image: '/images/monsters/slime_new.png', hp: 55, maxHp: 55, atk: 12, shield: 0, maxShield: 0 },
-          { id: 'cactus_boy', name: '仙人掌小子', image: '/images/monsters/new/cactus_boy.png', hp: 65, maxHp: 65, atk: 14, shield: 0, maxShield: 0 },
+          { id: 'slime_new', name: '草原史萊姆', image: '/images/monsters/slime_new.png', hp: 85, maxHp: 85, atk: 18, shield: 0, maxShield: 0 },
+          { id: 'cactus_boy', name: '仙人掌小子', image: '/images/monsters/new/cactus_boy.png', hp: 95, maxHp: 95, atk: 20, shield: 0, maxShield: 0 },
         ],
       },
       {
@@ -74,8 +74,8 @@ export const WORLD_MAP: WorldDef[] = [
         firstClearArmor: 'knight_mail',
         shardDrop: { weaponId: 'flame_blade', count: 1 },
         enemies: [
-          { id: 'lucky_clover', name: '幸運草精靈', image: '/images/monsters/lucky_clover.png', hp: 90, maxHp: 90, atk: 16, shield: 0, maxShield: 0 },
-          { id: 'mossy_golem', name: '青苔魔像', image: '/images/monsters/evo/mossy_golem.png', hp: 110, maxHp: 110, atk: 18, shield: 0, maxShield: 0 },
+          { id: 'lucky_clover', name: '幸運草精靈', image: '/images/monsters/lucky_clover.png', hp: 125, maxHp: 125, atk: 23, shield: 1, maxShield: 1 },
+          { id: 'mossy_golem', name: '青苔魔像', image: '/images/monsters/evo/mossy_golem.png', hp: 145, maxHp: 145, atk: 25, shield: 1, maxShield: 1 },
         ],
       },
       {
@@ -90,9 +90,9 @@ export const WORLD_MAP: WorldDef[] = [
         firstClearAccessory: 'scout_headband',
         shardDrop: { weaponId: 'flame_blade', count: 1 },
         enemies: [
-          { id: 'boss_slime', name: '森之史萊姆王', image: '/images/monsters/cutout/boss_slime.png', hp: 150, maxHp: 150, atk: 22, shield: 2, maxShield: 2 },
-          { id: 'balloon_pup', name: '氣球小犬', image: '/images/monsters/new/balloon_pup.png', hp: 80, maxHp: 80, atk: 15, shield: 0, maxShield: 0 },
-          { id: 'mossy_golem', name: '青苔親衛', image: '/images/monsters/evo/mossy_golem.png', hp: 90, maxHp: 90, atk: 17, shield: 1, maxShield: 1 },
+          { id: 'boss_slime', name: '森之史萊姆王', image: '/images/monsters/cutout/boss_slime.png', hp: 210, maxHp: 210, atk: 30, shield: 2, maxShield: 2 },
+          { id: 'balloon_pup', name: '氣球小犬', image: '/images/monsters/new/balloon_pup.png', hp: 110, maxHp: 110, atk: 22, shield: 0, maxShield: 0 },
+          { id: 'mossy_golem', name: '青苔親衛', image: '/images/monsters/evo/mossy_golem.png', hp: 125, maxHp: 125, atk: 24, shield: 1, maxShield: 1 },
         ],
       },
     ],
@@ -115,8 +115,8 @@ export const WORLD_MAP: WorldDef[] = [
         requires: ['forest-boss'],
         shardDrop: { weaponId: 'flame_blade', count: 1 },
         enemies: [
-          { id: 'fire', name: '火焰小鳥', image: '/images/monsters/fire.png', hp: 85, maxHp: 85, atk: 18, shield: 0, maxShield: 0 },
-          { id: 'magma_blob', name: '熔岩史萊姆', image: '/images/monsters/evo/magma_blob.png', hp: 95, maxHp: 95, atk: 20, shield: 0, maxShield: 0 },
+          { id: 'fire', name: '火焰小鳥', image: '/images/monsters/fire.png', hp: 120, maxHp: 120, atk: 25, shield: 0, maxShield: 0 },
+          { id: 'magma_blob', name: '熔岩史萊姆', image: '/images/monsters/evo/magma_blob.png', hp: 135, maxHp: 135, atk: 27, shield: 0, maxShield: 0 },
         ],
       },
       {
@@ -131,8 +131,8 @@ export const WORLD_MAP: WorldDef[] = [
         firstClearArmor: 'star_cloak',
         shardDrop: { weaponId: 'flame_blade', count: 1 },
         enemies: [
-          { id: 'demon_imp', name: '赤焰小惡魔', image: '/images/monsters/evo/demon_imp.png', hp: 120, maxHp: 120, atk: 22, shield: 0, maxShield: 0 },
-          { id: 'nian_beast', name: '赤焰年獸', image: '/images/monsters/evo/nian_beast.png', hp: 135, maxHp: 135, atk: 24, shield: 0, maxShield: 0 },
+          { id: 'demon_imp', name: '赤焰小惡魔', image: '/images/monsters/evo/demon_imp.png', hp: 165, maxHp: 165, atk: 30, shield: 1, maxShield: 1 },
+          { id: 'nian_beast', name: '赤焰年獸', image: '/images/monsters/evo/nian_beast.png', hp: 185, maxHp: 185, atk: 33, shield: 1, maxShield: 1 },
         ],
       },
       {
@@ -147,9 +147,9 @@ export const WORLD_MAP: WorldDef[] = [
         firstClearAccessory: 'wisdom_charm',
         shardDrop: { weaponId: 'abyss_excalibur', count: 1 },
         enemies: [
-          { id: 'boss_flame', name: '煉獄炎魔領主', image: '/images/monsters/cutout/boss_flame.png', hp: 190, maxHp: 190, atk: 27, shield: 2, maxShield: 2 },
-          { id: 'nian_beast', name: '烈焰護衛', image: '/images/monsters/evo/nian_beast.png', hp: 110, maxHp: 110, atk: 22, shield: 1, maxShield: 1 },
-          { id: 'magma_blob', name: '熔岩突擊兵', image: '/images/monsters/evo/magma_blob.png', hp: 115, maxHp: 115, atk: 23, shield: 1, maxShield: 1 },
+          { id: 'boss_flame', name: '煉獄炎魔領主', image: '/images/monsters/cutout/boss_flame.png', hp: 265, maxHp: 265, atk: 37, shield: 2, maxShield: 2 },
+          { id: 'nian_beast', name: '烈焰護衛', image: '/images/monsters/evo/nian_beast.png', hp: 150, maxHp: 150, atk: 30, shield: 1, maxShield: 1 },
+          { id: 'magma_blob', name: '熔岩突擊兵', image: '/images/monsters/evo/magma_blob.png', hp: 160, maxHp: 160, atk: 31, shield: 1, maxShield: 1 },
         ],
       },
     ],
@@ -172,8 +172,8 @@ export const WORLD_MAP: WorldDef[] = [
         requires: ['volcano-boss'],
         potionDrop: 'large_potion',
         enemies: [
-          { id: 'cloud_puff', name: '雲朵精靈', image: '/images/monsters/evo/cloud_puff.png', hp: 115, maxHp: 115, atk: 24, shield: 0, maxShield: 0 },
-          { id: 'astro_turtle', name: '太空小龜', image: '/images/monsters/new/astro_turtle.png', hp: 125, maxHp: 125, atk: 25, shield: 0, maxShield: 0 },
+          { id: 'cloud_puff', name: '雲朵精靈', image: '/images/monsters/evo/cloud_puff.png', hp: 160, maxHp: 160, atk: 33, shield: 0, maxShield: 0 },
+          { id: 'astro_turtle', name: '太空小龜', image: '/images/monsters/new/astro_turtle.png', hp: 175, maxHp: 175, atk: 34, shield: 1, maxShield: 1 },
         ],
       },
       {
@@ -187,8 +187,8 @@ export const WORLD_MAP: WorldDef[] = [
         requires: ['sky-1'],
         shardDrop: { weaponId: 'abyss_excalibur', count: 1 },
         enemies: [
-          { id: 'wind_slime', name: '疾風史萊姆', image: '/images/monsters/evo/wind_slime.png', hp: 145, maxHp: 145, atk: 27, shield: 0, maxShield: 0 },
-          { id: 'storm_lord', name: '雷暴領主', image: '/images/monsters/evo/storm_lord.png', hp: 165, maxHp: 165, atk: 29, shield: 0, maxShield: 0 },
+          { id: 'wind_slime', name: '疾風史萊姆', image: '/images/monsters/evo/wind_slime.png', hp: 200, maxHp: 200, atk: 37, shield: 1, maxShield: 1 },
+          { id: 'storm_lord', name: '雷暴領主', image: '/images/monsters/evo/storm_lord.png', hp: 225, maxHp: 225, atk: 39, shield: 1, maxShield: 1 },
         ],
       },
       {
@@ -203,9 +203,9 @@ export const WORLD_MAP: WorldDef[] = [
         firstClearArmor: 'dragon_plate',
         shardDrop: { weaponId: 'abyss_excalibur', count: 2 },
         enemies: [
-          { id: 'boss_storm', name: '蒼穹雷霆魔王', image: '/images/monsters/cutout/boss_storm.png', hp: 230, maxHp: 230, atk: 32, shield: 2, maxShield: 2 },
-          { id: 'storm_lord', name: '雷暴親衛', image: '/images/monsters/evo/storm_lord.png', hp: 140, maxHp: 140, atk: 28, shield: 1, maxShield: 1 },
-          { id: 'robo_scout', name: '鋼鐵哨兵', image: '/images/monsters/evo/robo_scout.png', hp: 145, maxHp: 145, atk: 28, shield: 1, maxShield: 1 },
+          { id: 'boss_storm', name: '蒼穹雷霆魔王', image: '/images/monsters/cutout/boss_storm.png', hp: 320, maxHp: 320, atk: 44, shield: 2, maxShield: 2 },
+          { id: 'storm_lord', name: '雷暴親衛', image: '/images/monsters/evo/storm_lord.png', hp: 190, maxHp: 190, atk: 38, shield: 1, maxShield: 1 },
+          { id: 'robo_scout', name: '鋼鐵哨兵', image: '/images/monsters/evo/robo_scout.png', hp: 200, maxHp: 200, atk: 38, shield: 1, maxShield: 1 },
         ],
       },
     ],
@@ -228,8 +228,8 @@ export const WORLD_MAP: WorldDef[] = [
         requires: ['sky-boss'],
         shardDrop: { weaponId: 'abyss_excalibur', count: 1 },
         enemies: [
-          { id: 'space_jelly', name: '太空水母', image: '/images/monsters/evo/space_jelly.png', hp: 145, maxHp: 145, atk: 28, shield: 0, maxShield: 0 },
-          { id: 'robo_scout', name: '鋼鐵偵察兵', image: '/images/monsters/evo/robo_scout.png', hp: 160, maxHp: 160, atk: 30, shield: 0, maxShield: 0 },
+          { id: 'space_jelly', name: '太空水母', image: '/images/monsters/evo/space_jelly.png', hp: 200, maxHp: 200, atk: 38, shield: 1, maxShield: 1 },
+          { id: 'robo_scout', name: '鋼鐵偵察兵', image: '/images/monsters/evo/robo_scout.png', hp: 220, maxHp: 220, atk: 41, shield: 1, maxShield: 1 },
         ],
       },
       {
@@ -243,8 +243,8 @@ export const WORLD_MAP: WorldDef[] = [
         requires: ['abyss-1'],
         shardDrop: { weaponId: 'abyss_excalibur', count: 1 },
         enemies: [
-          { id: 'comet_fox', name: '彗星妖狐', image: '/images/monsters/evo/comet_fox.png', hp: 180, maxHp: 180, atk: 32, shield: 0, maxShield: 0 },
-          { id: 'ufo_rider', name: '幽浮騎士', image: '/images/monsters/evo/ufo_rider.png', hp: 195, maxHp: 195, atk: 34, shield: 0, maxShield: 0 },
+          { id: 'comet_fox', name: '彗星妖狐', image: '/images/monsters/evo/comet_fox.png', hp: 245, maxHp: 245, atk: 44, shield: 1, maxShield: 1 },
+          { id: 'ufo_rider', name: '幽浮騎士', image: '/images/monsters/evo/ufo_rider.png', hp: 265, maxHp: 265, atk: 46, shield: 1, maxShield: 1 },
         ],
       },
       {
@@ -259,9 +259,9 @@ export const WORLD_MAP: WorldDef[] = [
         firstClearAccessory: 'hero_crown',
         shardDrop: { weaponId: 'abyss_excalibur', count: 2 },
         enemies: [
-          { id: 'boss_dragon', name: '週考暗黑龍王', image: '/images/monsters/cutout/boss_dragon.png', hp: 280, maxHp: 280, atk: 38, shield: 2, maxShield: 2 },
-          { id: 'boss_ufo', name: '星際幽浮霸主', image: '/images/monsters/cutout/boss_ufo.png', hp: 170, maxHp: 170, atk: 34, shield: 1, maxShield: 1 },
-          { id: 'comet_fox', name: '深淵妖狐', image: '/images/monsters/evo/comet_fox.png', hp: 175, maxHp: 175, atk: 34, shield: 1, maxShield: 1 },
+          { id: 'boss_dragon', name: '週考暗黑龍王', image: '/images/monsters/cutout/boss_dragon.png', hp: 390, maxHp: 390, atk: 52, shield: 2, maxShield: 2 },
+          { id: 'boss_ufo', name: '星際幽浮霸主', image: '/images/monsters/cutout/boss_ufo.png', hp: 235, maxHp: 235, atk: 46, shield: 1, maxShield: 1 },
+          { id: 'comet_fox', name: '深淵妖狐', image: '/images/monsters/evo/comet_fox.png', hp: 240, maxHp: 240, atk: 46, shield: 1, maxShield: 1 },
         ],
       },
     ],
