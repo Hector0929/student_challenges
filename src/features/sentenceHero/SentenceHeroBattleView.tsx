@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Volume2, Sparkles, Heart, RotateCcw, ArrowLeft, Shield, Zap, Swords } from 'lucide-react';
+import { Volume2, Sparkles, Heart, RotateCcw, ArrowLeft, ArrowRight, Shield, Zap, Swords } from 'lucide-react';
 import { speak } from '../englishHarbour/speech';
 import { MAX_HERO_SP } from './battleEngine';
 import { SentenceHeroArena } from './SentenceHeroArena';
@@ -22,6 +22,7 @@ interface SentenceHeroBattleViewProps {
   onSubmitAnswer: (answer: string | string[], action: BattleAction) => void;
   onUseHint: () => void;
   onUsePotion: (kind: 'small_potion' | 'large_potion') => void;
+  onAdvanceWave: () => void;
   onExit: () => void;
 }
 
@@ -41,23 +42,28 @@ export const SentenceHeroBattleView: React.FC<SentenceHeroBattleViewProps> = ({
   onSubmitAnswer,
   onUseHint,
   onUsePotion,
+  onAdvanceWave,
   onExit,
 }) => {
   const question = battle.questions[battle.currentQuestionIndex];
   const [userTileIndices, setUserTileIndices] = useState<number[]>([]);
 
+  const isPlayerTurn = battle.turnPhase === 'player';
   const isEnemyTurn = battle.turnPhase === 'enemy';
+  const isWaveClear = battle.turnPhase === 'wave_clear';
+  const isAdvancing = battle.turnPhase === 'advancing';
   const canUltimate = battle.heroSp >= MAX_HERO_SP;
   const lowHp = battle.heroHp / battle.heroMaxHp <= 0.45;
   const isDangerIntent =
     !battle.enemyStunned && (battle.enemyIntent.kind === 'heavy_attack' || battle.enemyIntent.kind === 'enrage_strike');
+  const nextWavePreview = battle.waves[battle.currentWaveIndex + 1]?.[0];
 
-  // 回到玩家回合且切換新題目時才播放英文發音，避免在怪獸出手演出時搶話
+  // 僅在玩家正式答題回合播放英文發音，避免在怪獸回合或向右推進轉場時搶話
   useEffect(() => {
-    if (!isEnemyTurn && question?.speechText) {
+    if (isPlayerTurn && question?.speechText) {
       speak(question.speechText);
     }
-  }, [isEnemyTurn, question?.id, question?.speechText]);
+  }, [isPlayerTurn, question?.id, question?.speechText]);
 
   const revealedTileIndices = useMemo(() => {
     if (!question || !Array.isArray(question.answer) || !question.tiles || battle.revealedTileCount <= 0) {
@@ -141,8 +147,67 @@ export const SentenceHeroBattleView: React.FC<SentenceHeroBattleViewProps> = ({
         onToggleMute={onToggleMute}
       />
 
-      {/* 下方聽音排句與 RPG 戰術操作台 */}
-      <div className="rounded-3xl border-2 border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-3">
+      {/* 下方操作台：波間整備／推進中／聽音排句戰術操作 */}
+      {isWaveClear ? (
+        <div className="rounded-3xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 to-emerald-50 p-5 shadow-sm space-y-4 text-center">
+          <div className="space-y-1">
+            <h3 className="font-heading text-lg sm:text-xl font-black text-slate-900">
+              ✨ 第 {battle.currentWaveIndex + 1} / {battle.waves.length} 波怪獸全數擊退！
+            </h3>
+            <p className="text-xs sm:text-sm font-bold text-slate-600">
+              HP {battle.heroHp}/{battle.heroMaxHp} ・ 奧義氣條 {battle.heroSp}% ・ 連擊 ×{battle.combo}
+              {nextWavePreview
+                ? ` ｜ 前方偵測：${nextWavePreview.name} Lv.${nextWavePreview.level ?? 1}`
+                : ''}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              disabled={battle.smallPotionsRemaining <= 0 || battle.heroHp >= battle.heroMaxHp}
+              onClick={() => onUsePotion('small_potion')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border-2 font-bold text-xs sm:text-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                lowHp && battle.smallPotionsRemaining > 0
+                  ? 'border-rose-400 bg-rose-50 text-rose-700 ring-2 ring-rose-300 animate-pulse'
+                  : 'border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-800'
+              }`}
+            >
+              <Heart size={15} /> 小紅藥水 +30% ({battle.smallPotionsRemaining})
+            </button>
+            <button
+              type="button"
+              disabled={battle.largePotionsRemaining <= 0 || battle.heroHp >= battle.heroMaxHp}
+              onClick={() => onUsePotion('large_potion')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border-2 font-bold text-xs sm:text-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                lowHp && battle.largePotionsRemaining > 0
+                  ? 'border-rose-400 bg-rose-50 text-rose-700 ring-2 ring-rose-300 animate-pulse'
+                  : 'border-teal-300 bg-white hover:bg-teal-50 text-teal-800'
+              }`}
+            >
+              <Heart size={15} /> 大治癒 +60% ({battle.largePotionsRemaining})
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onAdvanceWave}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-sm sm:text-base shadow-md cursor-pointer"
+          >
+            向右前進！迎戰第 {battle.currentWaveIndex + 2} / {battle.waves.length} 波 <ArrowRight size={18} />
+          </button>
+        </div>
+      ) : isAdvancing ? (
+        <div className="rounded-3xl border-2 border-sky-200 bg-sky-50 p-6 text-center shadow-sm space-y-2">
+          <p className="text-base sm:text-lg font-black text-sky-900 animate-pulse">
+            🏃 勇者與 {partner.name} 正在向右奔跑推進中…
+          </p>
+          <p className="text-xs font-bold text-sky-700">
+            準備遭遇第 {battle.currentWaveIndex + 2} / {battle.waves.length} 波怪獸！
+          </p>
+        </div>
+      ) : (
+        <div className="rounded-3xl border-2 border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-3">
         {/* 戰術情報提示條 */}
         {isEnemyTurn ? (
           <div className="px-3.5 py-2 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-800 text-xs sm:text-sm font-bold animate-pulse">
@@ -336,7 +401,8 @@ export const SentenceHeroBattleView: React.FC<SentenceHeroBattleViewProps> = ({
             </button>
           </div>
         </div>
-      </div>
+        </div>
+      )}
     </div>
   );
 };

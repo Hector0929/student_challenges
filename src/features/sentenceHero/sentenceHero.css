@@ -71,6 +71,30 @@
   50% { transform: scale(1.06); box-shadow: 0 0 14px 4px rgba(244, 63, 94, 0.5); }
 }
 
+@keyframes shHeroRunRight {
+  0% { transform: translate(0, 0) rotate(4deg); }
+  25% { transform: translate(38px, -10px) rotate(7deg); }
+  50% { transform: translate(76px, 0) rotate(5deg); }
+  75% { transform: translate(114px, -10px) rotate(7deg); }
+  100% { transform: translate(140px, 0) rotate(3deg); }
+}
+
+@keyframes shGroundScroll {
+  0% { background-position: 0 0; }
+  100% { background-position: -176px 0; }
+}
+
+@keyframes shBgScroll {
+  0% { transform: translateX(0); opacity: 0.55; }
+  100% { transform: translateX(-110px); opacity: 0.2; }
+}
+
+@keyframes shEnemyEnterRight {
+  0% { transform: translateX(140px) scale(0.85); opacity: 0; }
+  70% { transform: translateX(-8px) scale(1.04); opacity: 1; }
+  100% { transform: translateX(0) scale(1); opacity: 1; }
+}
+
 .sh-idle-float { animation: shIdleFloat 2.4s ease-in-out infinite; }
 .sh-hero-dash { animation: shHeroDash 0.48s cubic-bezier(0.22, 1, 0.36, 1); }
 .sh-partner-dash { animation: shPartnerDash 0.52s cubic-bezier(0.22, 1, 0.36, 1); }
@@ -83,5 +107,9 @@
 .sh-slash-banner { animation: shSlashBanner 0.95s ease-out forwards; }
 .sh-ultimate-flash { animation: shUltimateFlash 0.5s ease-out forwards; }
 .sh-danger-pulse { animation: shDangerPulse 1.1s ease-in-out infinite; }
+.sh-hero-run-right { animation: shHeroRunRight 1.05s ease-in-out forwards; }
+.sh-ground-scroll { animation: shGroundScroll 0.55s linear infinite; }
+.sh-bg-scroll { animation: shBgScroll 1.05s linear forwards; }
+.sh-enemy-enter-right { animation: shEnemyEnterRight 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 .sh-skew-left { transform: skewX(-18deg); }
 .sh-skew-right { transform: skewX(18deg); }

@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   applyHeroExp,
   applyPartnerExp,
+  applyPotionByKind,
   buildSaveLoadMessage,
   buildSaveWriteMessage,
   COMMON_SENTENCES,
+  completeAdvanceWave,
   computeComboMultiplier,
   computeCritChance,
   computeDamage,
@@ -26,6 +28,7 @@ import {
   normalizeSentenceHeroSave,
   resolveEnemyTurn,
   SENTENCE_HERO_GAME_ID,
+  startAdvanceWave,
   submitAnswer,
   useHealSkill,
   useHintSkill,
@@ -218,7 +221,7 @@ describe('戰鬥引擎：回合制 RPG、意圖預告、防禦反擊、究極奧
     expect(state.turnPhase).toBe('player');
     expect(state.enemyIntent.kind).toBe('attack');
 
-    // 輪流執行玩家回合與怪獸回合，直到勝利
+    // 輪流執行玩家回合與怪獸回合（面對蓄力重擊開防禦、滿氣開奧義、血量偏低喝藥水），直到勝利
     let sawRelay = false;
     let sawEnemyTurn = false;
     while (state.status === 'ongoing') {
@@ -227,8 +230,17 @@ describe('戰鬥引擎：回合制 RPG、意圖預告、防禦反擊、究極奧
         state = resolveEnemyTurn(state, () => 0.99);
         continue;
       }
+      if (state.heroHp < state.heroMaxHp * 0.5 && state.smallPotionsRemaining > 0) {
+        state = applyPotionByKind(state, 'small_potion');
+      }
       const q = state.questions[state.currentQuestionIndex];
-      state = submitAnswer(state, q.answer, () => 0.99, 'attack');
+      const action =
+        state.heroSp >= MAX_HERO_SP
+          ? 'ultimate'
+          : state.enemyIntent.kind === 'heavy_attack'
+            ? 'guard'
+            : 'attack';
+      state = submitAnswer(state, q.answer, () => 0.99, action);
       if (state.activeEnemyIndex === 1 && state.status === 'ongoing') {
         sawRelay = true;
       }
@@ -345,16 +357,95 @@ describe('戰鬥引擎：回合制 RPG、意圖預告、防禦反擊、究極奧
     expect(state.hintsRemaining).toBe(1);
     expect(state.revealedTileCount).toBe(1);
 
-    // 故意答錯並結算怪獸趁隙反擊（Stage 2 菁英 ATK = 24 * 1.25 = 30，DEF = 4，受傷 26 -> 74）
+    // 故意答錯並結算怪獸趁隙反擊（Stage 2 菁英 ATK = 23 * 1.25 = 29，DEF = 4，受傷 25 -> 75）
     state = submitAnswer(state, ['wrong', 'order'], () => 0.99);
     state = resolveEnemyTurn(state, () => 0.99);
-    expect(state.heroHp).toBe(74);
+    expect(state.heroHp).toBe(75);
 
     // 使用一次藥水恢復 40% Max HP (40)，但不超過 100
     state = useHealSkill(state);
     expect(state.potionsRemaining).toBe(1);
     expect(state.heroHp).toBe(100);
-    expect(state.lastEvent?.healedHp).toBe(26);
+    expect(state.lastEvent?.healedHp).toBe(25);
+  });
+
+  it('三波次橫向推進戰：清空第 1 波進入整備可喝藥水，推進至第 2、3 波並保留血量與氣條，全破才勝利', () => {
+    const qs = generateStageQuestions('stage1_monster', SAMPLE_SENTENCES, makeSeqRng([0.2, 0.5]));
+    const forest1 = findStageNode('forest-1')!;
+    expect(forest1.waves).toHaveLength(3);
+
+    const hero = getHeroStats({
+      ...createDefaultSentenceHeroSave(),
+      level: 4,
+      weaponId: 'bronze_sword',
+      armorId: 'knight_mail',
+    });
+    let state = createBattleState('stage1_monster', hero, qs, {
+      customWaves: forest1.waves,
+      smallPotions: 2,
+      largePotions: 1,
+    });
+
+    expect(state.waves).toHaveLength(3);
+    expect(state.currentWaveIndex).toBe(0);
+    expect(state.enemy.level).toBe(2);
+
+    // 打倒第 1 波怪獸（需來回至少 3 回合以上）
+    let wave1Turns = 0;
+    while (state.turnPhase !== 'wave_clear' && state.status === 'ongoing') {
+      if (state.turnPhase === 'enemy') {
+        state = resolveEnemyTurn(state, () => 0.99);
+        continue;
+      }
+      wave1Turns += 1;
+      const q = state.questions[state.currentQuestionIndex];
+      state = submitAnswer(state, q.answer, () => 0.99, 'attack');
+    }
+
+    expect(wave1Turns).toBeGreaterThanOrEqual(3);
+    expect(state.turnPhase).toBe('wave_clear');
+    expect(state.lastEvent?.type).toBe('wave_cleared');
+    expect(state.heroHp).toBeLessThan(state.heroMaxHp);
+
+    // 波間整備期間可以喝小紅藥水補血
+    const hpBeforePotion = state.heroHp;
+    state = applyPotionByKind(state, 'small_potion');
+    expect(state.heroHp).toBeGreaterThan(hpBeforePotion);
+    expect(state.smallPotionsRemaining).toBe(1);
+
+    // 開始向右推進 → 完成推進進入第 2 波，並保留 HP 與 SP
+    const savedHp = state.heroHp;
+    const savedSp = state.heroSp;
+    state = startAdvanceWave(state);
+    expect(state.turnPhase).toBe('advancing');
+    state = completeAdvanceWave(state);
+    expect(state.turnPhase).toBe('player');
+    expect(state.currentWaveIndex).toBe(1);
+    expect(state.enemy.level).toBe(3);
+    expect(state.heroHp).toBe(savedHp);
+    expect(state.heroSp).toBe(savedSp);
+    expect(state.lastEvent?.type).toBe('wave_advanced');
+
+    // 繼續清完第 2 波並推進至第 3 波直到勝利
+    let guardSteps = 0;
+    while (state.status === 'ongoing' && guardSteps < 80) {
+      guardSteps += 1;
+      if (state.turnPhase === 'enemy') {
+        state = resolveEnemyTurn(state, () => 0.99);
+      } else if (state.turnPhase === 'wave_clear') {
+        if (state.heroHp < state.heroMaxHp * 0.6 && state.largePotionsRemaining > 0) {
+          state = applyPotionByKind(state, 'large_potion');
+        }
+        state = completeAdvanceWave(startAdvanceWave(state));
+      } else {
+        const q = state.questions[state.currentQuestionIndex];
+        const action = state.heroSp >= MAX_HERO_SP ? 'ultimate' : 'attack';
+        state = submitAnswer(state, q.answer, () => 0.99, action);
+      }
+    }
+
+    expect(state.currentWaveIndex).toBe(2);
+    expect(state.status).toBe('victory');
   });
 
   it('防禦力減傷、格擋減傷、夥伴閃避、夥伴升級、世界關卡解鎖與稀有武器碎片合成', () => {

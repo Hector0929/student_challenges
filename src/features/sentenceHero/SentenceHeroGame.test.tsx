@@ -61,13 +61,14 @@ describe('SentenceHeroGame UI 整合測試', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /選擇出戰/ })[0]);
     fireEvent.click(screen.getByRole('button', { name: /返回冒險地圖/ }));
 
-    // 進入已解鎖的 1-1 森林巡邏小兵
-    const startButtons = screen.getAllByRole('button', { name: /挑戰 \(\+35 EXP\)/ });
+    // 進入已解鎖的 1-1 森林巡邏小兵（3 波推進戰）
+    const startButtons = screen.getAllByRole('button', { name: /挑戰 \(\+55 EXP\)/ });
     fireEvent.click(startButtons[0]);
 
     expect(screen.getByText('VS')).toBeInTheDocument();
-    expect(screen.getByText(/1\/2 怪/)).toBeInTheDocument();
-    expect(screen.getByText(/準備攻擊 18/)).toBeInTheDocument();
+    expect(screen.getByText(/WAVE 1\/3/)).toBeInTheDocument();
+    expect(screen.getByText(/草原史萊姆 Lv\.2/)).toBeInTheDocument();
+    expect(screen.getByText(/準備攻擊 17/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /猛攻/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /防禦反擊/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /奧義 0%/ })).toBeInTheDocument();

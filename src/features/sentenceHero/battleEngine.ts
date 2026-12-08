@@ -11,20 +11,20 @@ import type {
   WorldId,
 } from './types';
 
-/** 各階段敵人小隊預設數值（硬派挑戰版，供單元測試與未指定世界關卡時使用） */
+/** 各階段敵人小隊預設數值（硬派高耐打版，供單元測試與未指定世界關卡時使用） */
 const STAGE_SQUAD_PRESET: Record<StageType, Array<Omit<EnemyState, 'stage'>>> = {
   stage1_monster: [
-    { name: '字彙史萊姆', hp: 85, maxHp: 85, atk: 18, shield: 0, maxShield: 0 },
-    { name: '草叢小怪', hp: 95, maxHp: 95, atk: 20, shield: 0, maxShield: 0 },
+    { name: '字彙史萊姆', level: 2, hp: 135, maxHp: 135, atk: 17, shield: 0, maxShield: 0 },
+    { name: '草叢小怪', level: 3, hp: 155, maxHp: 155, atk: 19, shield: 0, maxShield: 0 },
   ],
   stage2_elite: [
-    { name: '句型騎士', hp: 130, maxHp: 130, atk: 24, shield: 1, maxShield: 1 },
-    { name: '圖鑑菁英', hp: 145, maxHp: 145, atk: 26, shield: 1, maxShield: 1 },
+    { name: '句型騎士', level: 5, hp: 195, maxHp: 195, atk: 23, shield: 1, maxShield: 1 },
+    { name: '圖鑑菁英', level: 6, hp: 230, maxHp: 230, atk: 26, shield: 1, maxShield: 1 },
   ],
   stage3_boss: [
-    { name: '週考暗黑龍王', hp: 220, maxHp: 220, atk: 32, shield: 2, maxShield: 2 },
-    { name: '親衛菁英 A', hp: 120, maxHp: 120, atk: 24, shield: 1, maxShield: 1 },
-    { name: '親衛菁英 B', hp: 130, maxHp: 130, atk: 26, shield: 1, maxShield: 1 },
+    { name: '週考暗黑龍王', level: 8, hp: 340, maxHp: 340, atk: 31, shield: 2, maxShield: 2 },
+    { name: '親衛菁英 A', level: 6, hp: 185, maxHp: 185, atk: 23, shield: 1, maxShield: 1 },
+    { name: '親衛菁英 B', level: 7, hp: 205, maxHp: 205, atk: 25, shield: 1, maxShield: 1 },
   ],
 };
 
@@ -46,8 +46,10 @@ export interface BattleInitOptions {
   largePotions?: number;
   worldId?: WorldId;
   stageNodeId?: string;
-  /** 可選：直接指定小隊敵人（含 HP / ATK / 護盾 / 立繪） */
+  /** 可選：直接指定單波小隊敵人（向下相容） */
   customEnemies?: Array<Omit<EnemyState, 'stage'>>;
+  /** 可選：指定多波次敵人編制（例：每關 3 波向右推進連戰） */
+  customWaves?: Array<Array<Omit<EnemyState, 'stage'>>>;
   /** 可選：從怪獸圖鑑傳入的外觀資訊 */
   enemyAppearances?: Array<{ id: string; name: string; image: string }>;
 }
@@ -100,20 +102,28 @@ export function createBattleState(
     throw new Error('戰鬥至少需要 1 道題目');
   }
 
-  const baseList = options.customEnemies ?? STAGE_SQUAD_PRESET[stage];
-  const enemies: EnemyState[] = baseList.map((preset, idx) => {
-    const appearance = options.enemyAppearances?.[idx];
-    return {
-      ...preset,
-      id: appearance?.id ?? preset.id,
-      name: appearance?.name ?? preset.name,
-      image: appearance?.image ?? preset.image,
-      stage,
-      actionStep: 0,
-      enraged: false,
-    };
-  });
+  const rawWaves =
+    options.customWaves && options.customWaves.length > 0
+      ? options.customWaves
+      : [options.customEnemies ?? STAGE_SQUAD_PRESET[stage]];
 
+  const waves: EnemyState[][] = rawWaves.map((waveList, waveIdx) =>
+    waveList.map((preset, idx) => {
+      const appearance = waveIdx === 0 ? options.enemyAppearances?.[idx] : undefined;
+      return {
+        ...preset,
+        id: appearance?.id ?? preset.id,
+        name: appearance?.name ?? preset.name,
+        image: appearance?.image ?? preset.image,
+        level: preset.level ?? 1,
+        stage,
+        actionStep: 0,
+        enraged: false,
+      };
+    }),
+  );
+
+  const enemies = waves[0];
   const firstEnemy = enemies[0];
 
   return {
@@ -145,6 +155,8 @@ export function createBattleState(
     enemy: firstEnemy,
     enemies,
     activeEnemyIndex: 0,
+    waves,
+    currentWaveIndex: 0,
     questions,
     currentQuestionIndex: 0,
     correctCount: 0,
@@ -267,29 +279,41 @@ export function submitAnswer(
     const updatedEnemies = state.enemies.map((e, idx) => (idx === state.activeEnemyIndex ? updatedEnemy : e));
 
     const hasNextEnemy = enemyDefeated && state.activeEnemyIndex + 1 < updatedEnemies.length;
+    const waveCleared = enemyDefeated && !hasNextEnemy;
+    const hasNextWave = waveCleared && state.currentWaveIndex + 1 < state.waves.length;
     const nextActiveIdx = hasNextEnemy ? state.activeEnemyIndex + 1 : state.activeEnemyIndex;
     const nextTargetEnemy = updatedEnemies[nextActiveIdx];
-    const victory = enemyDefeated && !hasNextEnemy;
+    const victory = waveCleared && !hasNextWave;
+
+    const updatedWaves = state.waves.map((w, idx) => (idx === state.currentWaveIndex ? updatedEnemies : w));
 
     const nextIndex = victory
       ? state.currentQuestionIndex
       : advanceQuestionIndex(state.currentQuestionIndex, state.questions.length);
 
-    // 擊敗怪獸切換下一隻時給予整備喘息（直接回玩家回合）；未擊敗則進入怪獸回合
-    const nextTurnPhase = victory || hasNextEnemy ? 'player' : 'enemy';
+    // 清完當前波且還有下一波 → 進入波間整備 (wave_clear)；擊敗單怪換下隻給予喘息；未擊敗則進入怪獸回合
+    const nextTurnPhase = victory
+      ? 'player'
+      : hasNextWave
+        ? 'wave_clear'
+        : hasNextEnemy
+          ? 'player'
+          : 'enemy';
     const nextIntent = hasNextEnemy
       ? computeEnemyIntent(nextTargetEnemy)
       : shouldEnrage
         ? computeEnemyIntent(updatedEnemy)
         : state.enemyIntent;
 
-    const eventType = isUltimate
-      ? 'ultimate'
-      : isGuard
-        ? 'guard_counter'
-        : baseHit.isCrit
-          ? 'crit'
-          : 'hit';
+    const eventType = hasNextWave
+      ? 'wave_cleared'
+      : isUltimate
+        ? 'ultimate'
+        : isGuard
+          ? 'guard_counter'
+          : baseHit.isCrit
+            ? 'crit'
+            : 'hit';
 
     return {
       ...state,
@@ -297,9 +321,9 @@ export function submitAnswer(
       turnPhase: nextTurnPhase,
       turnNumber: hasNextEnemy ? state.turnNumber + 1 : state.turnNumber,
       heroSp: nextSp,
-      heroGuarding: hasNextEnemy ? false : isGuard,
+      heroGuarding: hasNextEnemy || hasNextWave ? false : isGuard,
       enemyCounterBoost: false,
-      enemyStunned: hasNextEnemy ? false : isUltimate,
+      enemyStunned: hasNextEnemy || hasNextWave ? false : isUltimate,
       enemyIntent: nextIntent,
       combo: nextCombo,
       maxCombo: nextMaxCombo,
@@ -309,6 +333,7 @@ export function submitAnswer(
       revealedTileCount: 0,
       enemy: nextTargetEnemy,
       enemies: updatedEnemies,
+      waves: updatedWaves,
       activeEnemyIndex: nextActiveIdx,
       lastEvent: {
         type: eventType,
@@ -443,6 +468,51 @@ export function resolveEnemyTurn(state: BattleState, rng: () => number = Math.ra
   };
 }
 
+/** 開始向右推進到下一波（觸發勇者奔跑與場景橫向捲動演出） */
+export function startAdvanceWave(state: BattleState): BattleState {
+  if (state.status !== 'ongoing' || state.turnPhase !== 'wave_clear') return state;
+  if (state.currentWaveIndex + 1 >= state.waves.length) return state;
+
+  return {
+    ...state,
+    turnPhase: 'advancing',
+    heroGuarding: false,
+    enemyCounterBoost: false,
+    enemyStunned: false,
+  };
+}
+
+/** 完成向右推進，載入下一波怪獸並切回玩家回合 */
+export function completeAdvanceWave(state: BattleState): BattleState {
+  if (state.status !== 'ongoing' || state.turnPhase !== 'advancing') return state;
+  const nextWaveIdx = state.currentWaveIndex + 1;
+  const nextWaveEnemies = state.waves[nextWaveIdx];
+  if (!nextWaveEnemies || nextWaveEnemies.length === 0) return state;
+
+  const firstEnemy = nextWaveEnemies[0];
+
+  return {
+    ...state,
+    turnPhase: 'player',
+    turnNumber: state.turnNumber + 1,
+    currentWaveIndex: nextWaveIdx,
+    enemies: nextWaveEnemies,
+    enemy: firstEnemy,
+    activeEnemyIndex: 0,
+    enemyIntent: computeEnemyIntent(firstEnemy),
+    heroGuarding: false,
+    enemyCounterBoost: false,
+    enemyStunned: false,
+    lastEvent: {
+      type: 'wave_advanced',
+      damageDealt: 0,
+      damageTaken: 0,
+      healedHp: 0,
+      shieldBroken: false,
+    },
+  };
+}
+
 /** 主動技能：提示卷軸（不消耗我方回合） */
 export function applyHintSkill(state: BattleState): BattleState {
   if (state.status !== 'ongoing' || state.turnPhase !== 'player' || state.hintsRemaining <= 0) return state;
@@ -506,9 +576,9 @@ export function applyHealSkill(state: BattleState): BattleState {
   };
 }
 
-/** 主動技能：小紅藥水 (+30% Max HP) / 大治癒藥水 (+60% Max HP)，不消耗攻擊回合 */
+/** 主動技能：小紅藥水 (+30% Max HP) / 大治癒藥水 (+60% Max HP)，玩家回合與波間整備皆可使用且不消耗回合 */
 export function applyPotionByKind(state: BattleState, kind: 'small_potion' | 'large_potion'): BattleState {
-  if (state.status !== 'ongoing' || state.turnPhase !== 'player') return state;
+  if (state.status !== 'ongoing' || (state.turnPhase !== 'player' && state.turnPhase !== 'wave_clear')) return state;
   if (kind === 'small_potion' && state.smallPotionsRemaining <= 0) return state;
   if (kind === 'large_potion' && state.largePotionsRemaining <= 0) return state;
 

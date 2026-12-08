@@ -34,7 +34,19 @@ function tone(freq: number, endFreq: number, duration: number, type: OscillatorT
 }
 
 export function playArcadeSfx(
-  kind: 'hit' | 'crit' | 'shield' | 'miss' | 'heal' | 'ko' | 'ultimate' | 'enemy_hit' | 'enemy_heavy' | 'block',
+  kind:
+    | 'hit'
+    | 'crit'
+    | 'shield'
+    | 'miss'
+    | 'heal'
+    | 'ko'
+    | 'ultimate'
+    | 'enemy_hit'
+    | 'enemy_heavy'
+    | 'block'
+    | 'wave_clear'
+    | 'advance',
   muted = false,
 ) {
   if (muted) return;
@@ -61,6 +73,14 @@ export function playArcadeSfx(
     } else if (kind === 'heal') {
       tone(440, 660, 0.12, 'sine', 0.08);
       tone(660, 880, 0.16, 'sine', 0.08, 0.1);
+    } else if (kind === 'wave_clear') {
+      tone(523, 659, 0.12, 'triangle', 0.09);
+      tone(659, 784, 0.14, 'triangle', 0.09, 0.1);
+      tone(784, 1046, 0.2, 'triangle', 0.1, 0.2);
+    } else if (kind === 'advance') {
+      tone(260, 390, 0.1, 'square', 0.06);
+      tone(330, 490, 0.1, 'square', 0.06, 0.12);
+      tone(390, 580, 0.14, 'triangle', 0.08, 0.24);
     } else if (kind === 'ko') {
       tone(523, 130, 0.35, 'sawtooth', 0.1);
       tone(784, 260, 0.35, 'square', 0.07, 0.12);

@@ -5,7 +5,15 @@ import { useCustomSentences } from '../../hooks/useCustomSentences';
 import { useStarBalance } from '../../hooks/useQuests';
 import { unlockSpeech } from '../englishHarbour/speech';
 import { playArcadeSfx } from './arcadeSfx';
-import { applyHintSkill, applyPotionByKind, createBattleState, resolveEnemyTurn, submitAnswer } from './battleEngine';
+import {
+  applyHintSkill,
+  applyPotionByKind,
+  completeAdvanceWave,
+  createBattleState,
+  resolveEnemyTurn,
+  startAdvanceWave,
+  submitAnswer,
+} from './battleEngine';
 import { HeroPaperdoll } from './HeroPaperdoll';
 import { getPartnerById } from './monsterRoster';
 import { COMMON_SENTENCES } from './commonSentences';
@@ -38,6 +46,8 @@ interface BattleSummary {
   droppedPotionName?: string;
   enemyName: string;
   enemyImage: string;
+  wavesCleared: number;
+  totalWaves: number;
 }
 
 export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
@@ -97,7 +107,7 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
       createBattleState(node.stage, heroStats, questions, {
         worldId: node.worldId,
         stageNodeId: node.id,
-        customEnemies: node.enemies,
+        customWaves: node.waves,
         hints: save.potions.hint_scroll,
         smallPotions: save.potions.small_potion,
         largePotions: save.potions.large_potion,
@@ -120,6 +130,8 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
       else if (ev === 'enemy_blocked') playArcadeSfx('block', muted);
       else if (ev === 'enemy_heavy') playArcadeSfx('enemy_heavy', muted);
       else if (ev === 'enemy_attack' || ev === 'enemy_fortify') playArcadeSfx('enemy_hit', muted);
+      else if (ev === 'wave_cleared') playArcadeSfx('wave_clear', muted);
+      else if (ev === 'wave_advanced') playArcadeSfx('advance', muted);
       else if (ev === 'miss') playArcadeSfx('miss', muted);
       else if (ev === 'heal') playArcadeSfx('heal', muted);
     },
@@ -160,8 +172,10 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
           gainedExp,
           correctCount: next.correctCount,
           maxCombo: next.maxCombo,
-          enemyName: next.enemies[0]?.name ?? next.enemy.name,
-          enemyImage: next.enemies[0]?.image ?? '/images/monsters/cutout/boss_dragon.png',
+          enemyName: node?.enemies[0]?.name ?? next.enemies[0]?.name ?? next.enemy.name,
+          enemyImage: node?.enemies[0]?.image ?? next.enemies[0]?.image ?? '/images/monsters/cutout/boss_dragon.png',
+          wavesCleared: victory ? next.waves.length : next.currentWaveIndex,
+          totalWaves: next.waves.length,
           ...result,
         });
         return;
@@ -177,6 +191,15 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
     const timer = window.setTimeout(() => {
       handleBattleUpdate(resolveEnemyTurn(battle));
     }, 680);
+    return () => window.clearTimeout(timer);
+  }, [battle, handleBattleUpdate]);
+
+  // 向右推進轉場演出：角色奔跑與背景捲動 1.05 秒後，遭遇下一波怪獸
+  useEffect(() => {
+    if (!battle || battle.status !== 'ongoing' || battle.turnPhase !== 'advancing') return;
+    const timer = window.setTimeout(() => {
+      handleBattleUpdate(completeAdvanceWave(battle));
+    }, 1050);
     return () => window.clearTimeout(timer);
   }, [battle, handleBattleUpdate]);
 
@@ -216,6 +239,11 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
             triggerSfxForState(next);
             setBattle(next);
           }}
+          onAdvanceWave={() => {
+            playArcadeSfx('advance', muted);
+            setEventSeq((s) => s + 1);
+            setBattle(startAdvanceWave(battle));
+          }}
           onExit={() => setBattle(null)}
         />
       </div>
@@ -251,7 +279,7 @@ export const SentenceHeroGame: React.FC<{ userId: string }> = ({ userId }) => {
             {summary.victory ? `K.O.！擊敗 ${summary.enemyName}！` : '勇者暫時撤退'}
           </h2>
           <p className="text-sm text-slate-600">
-            答對 {summary.correctCount} 題 ・ 最高連擊 {summary.maxCombo} ・ 獲得 {summary.gainedExp} EXP
+            突破 {summary.wavesCleared}/{summary.totalWaves} 波 ・ 答對 {summary.correctCount} 題 ・ 最高連擊 {summary.maxCombo} ・ 獲得 {summary.gainedExp} EXP
           </p>
           {summary.leveledUp && (
             <div className="p-3 rounded-2xl bg-amber-50 border-2 border-amber-200 text-amber-900 font-bold text-sm">

@@ -134,8 +134,8 @@ export interface GeneratedQuestion {
 /** 玩家本回合戰術指令 */
 export type BattleAction = 'attack' | 'guard' | 'ultimate';
 
-/** 戰鬥回合階段 */
-export type TurnPhase = 'player' | 'enemy';
+/** 戰鬥回合階段（含波次清除整備與向右推進動畫） */
+export type TurnPhase = 'player' | 'enemy' | 'wave_clear' | 'advancing';
 
 /** 敵方下回合意圖 */
 export type EnemyIntentKind = 'attack' | 'heavy_attack' | 'fortify' | 'enrage_strike';
@@ -155,6 +155,8 @@ export interface EnemyState {
   id?: string;
   name: string;
   image?: string;
+  /** 怪獸等級（供 HUD 顯示與難度對照） */
+  level?: number;
   stage: StageType;
   hp: number;
   maxHp: number;
@@ -202,6 +204,10 @@ export interface BattleState {
   enemy: EnemyState;
   enemies: EnemyState[];
   activeEnemyIndex: number;
+  /** 整關的波次清單（每關 3 波，向右推進連戰） */
+  waves: EnemyState[][];
+  /** 目前所在波次索引（0 起算） */
+  currentWaveIndex: number;
   questions: GeneratedQuestion[];
   currentQuestionIndex: number;
   correctCount: number;
@@ -226,7 +232,9 @@ export interface BattleEvent {
     | 'enemy_stunned'
     | 'dodged'
     | 'hint'
-    | 'heal';
+    | 'heal'
+    | 'wave_cleared'
+    | 'wave_advanced';
   damageDealt: number;
   damageTaken: number;
   healedHp: number;
