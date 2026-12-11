@@ -111,6 +111,7 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
                     onClick={onEnterYard}
                     aria-label="出門到院子"
                     title="出門到院子"
+                    style={!webgl ? { left: '50%', top: '50%' } : undefined}
                     className="absolute z-10 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[3px] border-white bg-[#9D5E37] text-white shadow-lg cursor-pointer hover:bg-[#7D462A] focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[#FFE58A]"
                 >
                     <DoorOpen size={20} aria-hidden="true" />

@@ -21,6 +21,7 @@ import { RoomScene, SCENE_VB_H, SCENE_VB_W, type ItemRef } from './RoomScene';
 import { useFamilyChildren, useRoomMonsters, useSaveRoom } from './useRoomData';
 import { RoomVisit, type VisitProfile } from './RoomVisit';
 import { YardFullScreen } from '../yard/YardFullScreen';
+import { useYardNavigation } from '../yard/useYardNavigation';
 import { ProfileAvatar } from '../avatar/ProfileAvatar';
 import {
     DEFAULT_ROOM,
@@ -82,7 +83,7 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
     const [saveState, setSaveState] = useState<SaveState>('idle');
     const monsters = useRoomMonsters(profile.id);
     const monsterMap = useMemo(() => new Map(monsters.list.map((m) => [m.key, m])), [monsters.list]);
-    const avatar = normalizeAvatar(profile.avatar_config);
+    const avatar = useMemo(() => normalizeAvatar(profile.avatar_config), [profile.avatar_config]);
     const [owned, addOwned] = useOwnedCosmetics(profile);
     const { data: wqSave } = useWordQuestSave(profile.id);
     // 剛買了擴建：房間馬上變大（東西都留在原位，多出來的格子在前面）
@@ -98,7 +99,7 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
     const siblings = useMemo(() => (children ?? []).filter((c) => c.id !== profile.id), [children, profile.id]);
     const [pickingVisit, setPickingVisit] = useState(false);
     const [visiting, setVisiting] = useState<VisitProfile | null>(null);
-    const [yardOpen, setYardOpen] = useState(false);
+    const { yardOpen, leavingRoom, enterYard, returnRoom } = useYardNavigation();
 
     const offerBlock = offer ? buyBlock(rules, offer.price) : null;
 
@@ -144,13 +145,13 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== 'Escape' || avatarOpen || visiting) return;
-            if (yardOpen) setYardOpen(false);
+            if (yardOpen || leavingRoom) returnRoom();
             else if (pickingVisit) setPickingVisit(false);
             else close();
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [close, avatarOpen, visiting, pickingVisit, yardOpen]);
+    }, [close, avatarOpen, visiting, pickingVisit, yardOpen, leavingRoom, returnRoom]);
 
     useEffect(() => {
         if (!toast) return;
@@ -269,7 +270,7 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                 <div className="relative flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 bg-[#6CAE38]">
                     <div className="w-full h-full max-w-[980px] flex items-center justify-center">
                         <div className="w-full max-h-full" style={{ aspectRatio: `${SCENE_VB_W} / ${SCENE_VB_H}`, maxWidth: `calc((100dvh - 280px) * ${SCENE_VB_W / SCENE_VB_H})`, minWidth: 'min(100%, 320px)' }}>
-                            <RoomScene
+                            {!yardOpen && <RoomScene
                                 room={room}
                                 monsters={monsterMap}
                                 avatar={avatar}
@@ -281,9 +282,9 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                                 bossesBeaten={bossesBeaten}
                                 onEnterYard={() => {
                                     flush();
-                                    setYardOpen(true);
+                                    enterYard();
                                 }}
-                            />
+                            />}
                         </div>
                     </div>
 
@@ -459,7 +460,8 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                     onBack={endVisit}
                 />
             )}
-            {yardOpen && <YardFullScreen name={profile.name} onBack={() => setYardOpen(false)} />}
+            {yardOpen && <YardFullScreen name={profile.name} avatar={avatar} avatarEmoji={profile.avatar_url ?? undefined} roomSize={sizeOf(room)} onBack={returnRoom} />}
+            {leavingRoom && <div aria-hidden="true" className="yard-transition fixed inset-0 z-[70] bg-[#20354A]" />}
         </div>
     );
 };

@@ -4,6 +4,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createFamily } from './family';
 
+test.use({ launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } });
+
 async function openRoom(page: Page) {
     const family = await createFamily([{ name: '小鏡', stars: 0 }]);
     await page.setViewportSize({ width: 1280, height: 800 });

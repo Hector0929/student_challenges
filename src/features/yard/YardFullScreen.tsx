@@ -1,19 +1,24 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
-import { currentSeason } from '../cosmetics/cosmetics';
+import { currentSeason, taipeiMonth } from '../cosmetics/cosmetics';
 import { toTaipei } from '../challengeIsland/model';
 import { YardScene } from './YardScene';
 import { YardWorld } from './YardWorld';
+import type { AvatarConfig } from '../avatar/avatarParts';
+import { yardSeason } from './yardModel';
 import './yard.css';
 
 interface YardFullScreenProps {
     name: string;
+    avatar: AvatarConfig | null;
+    avatarEmoji?: string;
+    roomSize: number;
     onBack: () => void;
 }
 
 const CLOCK_UPDATE_MS = 60_000;
 
-export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, onBack }) => {
+export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, avatarEmoji, roomSize, onBack }) => {
     const worldRef = useRef<YardWorld | null>(null);
     const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [now, setNow] = useState(() => Date.now());
@@ -62,7 +67,7 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, onBack }) 
             </header>
 
             <main className="relative min-h-0 flex-1 overflow-hidden">
-                <YardScene season={season?.id ?? null} minute={minute} onReturn={back} onWorldReady={handleWorldReady} />
+                <YardScene season={yardSeason(taipeiMonth(new Date(now)))} festival={season?.id ?? null} minute={minute} avatar={avatar} avatarEmoji={avatarEmoji} roomSize={roomSize} onReturn={back} onWorldReady={handleWorldReady} />
                 <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border-2 border-[#604A30]/70 bg-[#FFF8E9]/90 px-4 py-2 text-center font-body text-xs text-[#51422F] shadow-md sm:text-sm">
                     點選草地，讓小人去探險
                 </div>

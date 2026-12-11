@@ -41,4 +41,17 @@ describe('RoomVisit', () => {
         expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
         expect(screen.queryByRole('img', { name: /魔王獎盃/ })).not.toBeInTheDocument();
     });
+
+    it('拜訪房間時可以看對方的院子，按 Esc 只回到對方房間', async () => {
+        const onBack = vi.fn();
+        render(<RoomVisit host={leon} others={[]} onVisit={vi.fn()} onBack={onBack} />);
+
+        fireEvent.click(screen.getByRole('button', { name: '出門到院子' }));
+        expect(await screen.findByRole('dialog', { name: 'Leon 的院子' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: '蓋小木屋' })).not.toBeInTheDocument();
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(screen.queryByRole('dialog', { name: 'Leon 的院子' })).not.toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: '參觀 Leon 的房間' })).toBeInTheDocument();
+        expect(onBack).not.toHaveBeenCalled();
+    });
 });

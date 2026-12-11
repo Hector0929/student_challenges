@@ -210,6 +210,7 @@ export class RoomWorld {
         this.hintEdge.material.dispose();
         for (const t of this.textures.values()) t.dispose();
         this.renderer.dispose();
+        this.renderer.forceContextLoss();
         this.canvas.remove();
     }
 
@@ -888,7 +889,9 @@ export class RoomWorld {
 export function canUseWebGL() {
     try {
         const c = document.createElement('canvas');
-        return !!(c.getContext('webgl2') || c.getContext('webgl'));
+        const context = c.getContext('webgl2') || c.getContext('webgl');
+        context?.getExtension('WEBGL_lose_context')?.loseContext();
+        return !!context;
     } catch {
         return false;
     }

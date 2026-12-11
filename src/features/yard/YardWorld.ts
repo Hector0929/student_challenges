@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { box, disposeTree, part, seeded } from '../world3d/kit';
+import { billboard, drawAvatar } from '../world3d/avatarBillboard';
+import type { AvatarConfig } from '../avatar/avatarParts';
 import type { SeasonId } from '../cosmetics/cosmetics';
-import { findPath, YARD_GRID_SIZE, YARD_SIZE, type YardPoint } from './yardModel';
+import { findPath, HOUSE_CENTER, HOUSE_DEPTH, HOUSE_WIDTH, yardDoorPosition, YARD_GRID_SIZE, YARD_SIZE, type YardPoint, type YardSeason } from './yardModel';
 
 const HALF = YARD_SIZE / 2;
 const NODE_OFFSET = (YARD_SIZE - 0.5) / 2;
@@ -14,6 +16,7 @@ const TREES: readonly [number, number, number][] = [
 
 export interface YardWorldCallbacks {
     onReturn?: () => void;
+    onError?: (message: string) => void;
 }
 
 export class YardWorld {
@@ -35,20 +38,34 @@ export class YardWorld {
     private readonly hemi: THREE.HemisphereLight;
     private readonly sun: THREE.DirectionalLight;
     private readonly player = new THREE.Group();
-    private readonly arms: THREE.Group[] = [];
-    private readonly legs: THREE.Group[] = [];
-    private playerPosition = new THREE.Vector3(0.25, -0.22, -4.25);
+    private readonly trees = new THREE.Group();
+    private treeSeason: YardSeason | null = null;
+    private readonly home: YardPoint;
+    private readonly doorPosition: YardPoint;
+    private readonly doorMarker?: HTMLElement;
+    private readonly playerMarker?: HTMLElement;
+    private readonly houseDoor = new THREE.Group();
+    private playerPosition = new THREE.Vector3();
+    private panX = 0;
+    private panY = 0;
     private pointerStart: { id: number; x: number; y: number } | null = null;
-    private pinchStart: { distance: number; zoom: number } | null = null;
+    private gestureStart: { x: number; y: number; distance: number; zoom: number; panX: number; panY: number } | null = null;
+    private moved = false;
     private returnAtDoor = false;
     private walking = false;
     private time = 0;
     private last = performance.now();
     private disposed = false;
 
-    constructor(container: HTMLElement, callbacks: YardWorldCallbacks, options: { reducedMotion?: boolean }) {
+    constructor(container: HTMLElement, callbacks: YardWorldCallbacks, options: { reducedMotion?: boolean; avatar: AvatarConfig | null; avatarEmoji?: string; roomSize: number; doorMarker?: HTMLElement; playerMarker?: HTMLElement }) {
         this.callbacks = callbacks;
         this.reducedMotion = !!options.reducedMotion;
+        this.doorMarker = options.doorMarker;
+        this.playerMarker = options.playerMarker;
+        this.doorPosition = yardDoorPosition(options.roomSize);
+        this.home = this.worldToNode(this.doorPosition.x + 0.95, this.doorPosition.z);
+        const [homeX, homeZ] = this.nodeToWorld(this.home);
+        this.playerPosition.set(homeX, -0.22, homeZ);
         this.renderer = new THREE.WebGLRenderer({ antialias: true });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         this.renderer.shadowMap.enabled = true;
@@ -85,12 +102,13 @@ export class YardWorld {
         this.buildPond();
         this.buildPaddy();
         this.buildHouse();
-        this.buildTrees();
+        this.scene.add(this.trees);
+        this.buildRocks();
         this.buildFlowers(random);
-        this.buildPlayer();
+        this.buildPlayer(options.avatar, options.avatarEmoji);
         this.player.position.copy(this.playerPosition);
         this.scene.add(this.player);
-        this.setEnvironment(null, 12 * 60);
+        this.setEnvironment('summer', null, 12 * 60);
 
         this.camera.position.set(38, 31, 38);
         this.camera.lookAt(0, 0, 0);
@@ -106,24 +124,34 @@ export class YardWorld {
         this.renderer.setAnimationLoop(this.frame);
     }
 
-    setEnvironment(season: SeasonId | null, minute: number) {
+    setEnvironment(season: YardSeason, festival: SeasonId | null, minute: number) {
         const phase = minute < 360 || minute >= 19 * 60 ? 'night' : minute < 420 ? 'dawn' : minute < 17 * 60 ? 'day' : 'dusk';
         const sky = { night: '#17283D', dawn: '#E8A36F', day: '#A8D9F0', dusk: '#E58B64' }[phase];
         this.scene.background = new THREE.Color(sky);
-        this.groundMaterial.color.set(season === 'xmas' ? '#E6EEE0' : season === 'halloween' ? '#F0E7D1' : season === 'midautumn' ? '#F2EBD4' : '#FFFFFF');
+        const tint = { spring: '#F3FFEA', summer: '#FFFFFF', autumn: '#F2E2B5', winter: '#DDE8DB' }[season];
+        this.groundMaterial.color.set(festival === 'halloween' ? '#F0DCB4' : tint);
+        if (season !== this.treeSeason) {
+            this.treeSeason = season;
+            for (const tree of [...this.trees.children]) {
+                this.trees.remove(tree);
+                disposeTree(tree);
+            }
+            this.buildTrees(season);
+        }
         this.sun.intensity = phase === 'night' ? 0.18 : phase === 'day' ? 2 : 1;
         this.hemi.intensity = phase === 'night' ? 0.42 : phase === 'day' ? 1.45 : 0.9;
         this.sun.color.set(phase === 'night' ? '#9BB8FF' : phase === 'dusk' || phase === 'dawn' ? '#FFBC8A' : '#FFF1D2');
     }
 
     zoomBy(factor: number) {
-        this.camera.zoom = THREE.MathUtils.clamp(this.camera.zoom * factor, 0.8, 2.4);
-        this.camera.updateProjectionMatrix();
+        this.camera.zoom = THREE.MathUtils.clamp(this.camera.zoom * factor, 1, 2.4);
+        this.applyCamera();
     }
 
     resetCamera() {
         this.camera.zoom = 1;
-        this.camera.updateProjectionMatrix();
+        this.panX = this.panY = 0;
+        this.applyCamera();
     }
 
     dispose() {
@@ -138,6 +166,7 @@ export class YardWorld {
         disposeTree(this.scene);
         this.groundMaterial.dispose();
         this.renderer.dispose();
+        this.renderer.forceContextLoss();
         this.canvas.remove();
     }
 
@@ -153,8 +182,19 @@ export class YardWorld {
         this.camera.right = viewWidth / 2;
         this.camera.top = viewHeight / 2;
         this.camera.bottom = -viewHeight / 2;
-        this.camera.updateProjectionMatrix();
+        this.applyCamera();
         this.renderer.setSize(width, height, false);
+    }
+
+    private applyCamera() {
+        const maxX = ((this.camera.right - this.camera.left) / 2) * (1 - 1 / this.camera.zoom);
+        const maxY = ((this.camera.top - this.camera.bottom) / 2) * (1 - 1 / this.camera.zoom);
+        this.panX = THREE.MathUtils.clamp(this.panX, -maxX, maxX);
+        this.panY = THREE.MathUtils.clamp(this.panY, -maxY, maxY);
+        const offset = new THREE.Vector3(this.panX, this.panY, 0).applyQuaternion(this.camera.quaternion);
+        this.camera.position.set(38, 31, 38).add(offset);
+        this.camera.updateProjectionMatrix();
+        this.camera.updateMatrixWorld();
     }
 
     private buildPond() {
@@ -183,13 +223,16 @@ export class YardWorld {
 
     private buildHouse() {
         const house = new THREE.Group();
-        house.position.set(0, -0.2, -7);
+        house.position.set(HOUSE_CENTER.x, -0.2, HOUSE_CENTER.z);
         box(house, 5.3, 0.34, 4.7, 0, 0, 0, '#796244');
-        box(house, 4.6, 2.5, 4.1, 0, 0.34, 0, '#E7C893');
+        box(house, HOUSE_WIDTH, 2.5, HOUSE_DEPTH, 0, 0.34, 0, '#E7C893');
         box(house, 4.78, 0.24, 4.26, 0, 2.15, 0, '#7A4A2C');
-        box(house, 0.92, 1.82, 0.14, 0, 0.34, 2.1, '#7C492E');
-        box(house, 0.65, 1.4, 0.08, 0, 0.48, 2.19, '#A9693D');
-        part(house, 'ball', 0.12, 0.12, 0.12, 0.28, 1.15, 2.25, '#F1D074', { center: true, shadow: false });
+        const doorZ = this.doorPosition.z - HOUSE_CENTER.z;
+        this.houseDoor.position.set(HOUSE_WIDTH / 2, 0, doorZ);
+        box(this.houseDoor, 0.14, 1.82, 0.92, 0, 0.34, 0, '#7C492E');
+        box(this.houseDoor, 0.08, 1.4, 0.65, 0.09, 0.48, 0, '#A9693D');
+        part(this.houseDoor, 'ball', 0.12, 0.12, 0.12, 0.15, 1.15, 0.28, '#F1D074', { center: true, shadow: false });
+        house.add(this.houseDoor);
         for (const x of [-1.45, 1.45]) {
             box(house, 0.78, 0.72, 0.1, x, 1.22, 2.12, '#5A9CAF');
             box(house, 0.1, 0.82, 0.16, x, 1.22, 2.2, '#F8E7C3');
@@ -198,25 +241,25 @@ export class YardWorld {
         box(house, 2.6, 0.34, 5.1, -0.95, 2.62, 0, '#A94D3D', { rz: -0.52 });
         box(house, 2.6, 0.34, 5.1, 0.95, 2.62, 0, '#A94D3D', { rz: 0.52 });
         box(house, 0.3, 0.9, 0.34, -1.65, 3.25, -1.35, '#9B573A');
-        box(house, 1.3, 0.18, 1.1, 0, 0.12, 2.8, '#B58650');
-        for (let step = 0; step < 3; step++) box(house, 1.4 - step * 0.18, 0.12, 0.34, 0, -0.03 + step * 0.12, 2.95 + step * 0.36, '#A89374');
+        box(house, 1.1, 0.18, 1.3, HOUSE_WIDTH / 2 + 0.48, 0.12, doorZ, '#B58650');
+        for (let step = 0; step < 3; step++) box(house, 0.34, 0.12, 1.4 - step * 0.18, HOUSE_WIDTH / 2 + 0.9 + step * 0.36, -0.03 + step * 0.12, doorZ, '#A89374');
         this.scene.add(house);
-        this.markRect(0, -7, 2.5, 2.25);
-        const door = this.worldToNode(0, -4.25);
-        this.blocked.delete(`${door.x},${door.z}`);
-        this.blocked.delete(`${door.x - 1},${door.z}`);
-        this.blocked.delete(`${door.x + 1},${door.z}`);
+        this.markRect(HOUSE_CENTER.x, HOUSE_CENTER.z, 2.5, 2.25);
     }
 
-    private buildTrees() {
+    private buildTrees(season: YardSeason) {
         const random = seeded(167);
         for (const [x, z, scale] of TREES) {
             const tree = new THREE.Group();
             part(tree, 'cyl', 0.38 * scale, 0.9 * scale, 0.38 * scale, 0, 0, 0, '#76502F');
-            part(tree, 'cone', 1.7 * scale, 2.4 * scale, 1.7 * scale, 0, 0.55 * scale, 0, random() > 0.5 ? '#3E8D3A' : '#5AA241', { ry: random() * Math.PI });
-            part(tree, 'cone', 1.18 * scale, 1.75 * scale, 1.18 * scale, 0, 1.2 * scale, 0, '#67AD43', { ry: random() * Math.PI });
+            const alternate = random() > 0.5;
+            const lower = season === 'autumn' ? (alternate ? '#C28238' : '#BD993F') : alternate ? '#3E8D3A' : '#5AA241';
+            const upper = season === 'spring' && alternate ? '#E8A6A8' : season === 'autumn' ? '#D8A74C' : '#67AD43';
+            part(tree, 'cone', 1.7 * scale, 2.4 * scale, 1.7 * scale, 0, 0.55 * scale, 0, lower, { ry: random() * Math.PI });
+            part(tree, 'cone', 1.18 * scale, 1.75 * scale, 1.18 * scale, 0, 1.2 * scale, 0, upper, { ry: random() * Math.PI });
+            if (season === 'winter') part(tree, 'cone', 0.85 * scale, 1.15 * scale, 0.85 * scale, 0, 1.83 * scale, 0, '#E8F1EB');
             tree.position.set(x, -0.2, z);
-            this.scene.add(tree);
+            this.trees.add(tree);
             this.markEllipse(x, z, 0.72 * scale, 0.72 * scale);
         }
     }
@@ -231,26 +274,26 @@ export class YardWorld {
         }
     }
 
-    private buildPlayer() {
-        const body = new THREE.Group();
-        part(body, 'box', 0.48, 0.65, 0.32, 0, 1.0, 0, '#E9784F', { center: true });
-        part(body, 'ball', 0.5, 0.5, 0.48, 0, 1.54, 0, '#F1C69A', { center: true });
-        part(body, 'cone', 0.62, 0.36, 0.62, 0, 1.79, 0, '#4C4337', { center: true });
-        for (const side of [-1, 1]) {
-            part(body, 'ball', 0.06, 0.07, 0.05, side * 0.13, 1.55, 0.2, '#3B312B', { center: true, shadow: false });
-            const arm = new THREE.Group();
-            arm.position.set(side * 0.3, 1.2, 0);
-            part(arm, 'box', 0.17, 0.56, 0.18, 0, -0.23, 0, '#E9784F', { center: true });
-            body.add(arm);
-            this.arms.push(arm);
-            const leg = new THREE.Group();
-            leg.position.set(side * 0.14, 0.66, 0);
-            part(leg, 'box', 0.2, 0.55, 0.2, 0, -0.24, 0, '#4D6B91', { center: true });
-            part(leg, 'box', 0.27, 0.13, 0.35, 0, -0.5, 0.06, '#664B3C', { center: true });
-            body.add(leg);
-            this.legs.push(leg);
-        }
-        this.player.add(body);
+    private buildRocks() {
+        const rocks: [number, number, number][] = [[-9.2, 3.9, 0.65], [-4.5, 4.3, 0.7], [8, -5.2, 0.8], [5.1, 8.6, 0.6]];
+        rocks.forEach(([x, z, scale], index) => {
+            part(this.scene, 'rock', scale, scale * 0.62, scale * 0.75, x, -0.22, z, index % 2 ? '#A3A6A8' : '#BCB8A5', { ry: index * 0.9 });
+            this.markEllipse(x, z, scale * 0.55, scale * 0.55);
+        });
+    }
+
+    private buildPlayer(avatar: AvatarConfig | null, emoji?: string) {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 320;
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        drawAvatar(canvas, avatar, emoji).then(() => {
+            if (!this.disposed) texture.needsUpdate = true;
+        }).catch((error: unknown) => {
+            console.error('院子頭像載入失敗', error);
+            if (!this.disposed) this.callbacks.onError?.('院子頭像載入失敗，請重新開啟院子。');
+        });
+        this.player.add(billboard(texture, 1.75, 2));
     }
 
     private frame = (now: number) => {
@@ -259,12 +302,9 @@ export class YardWorld {
         this.last = now;
         this.time += delta;
         this.stepPlayer(delta);
-        const swing = this.walking && !this.reducedMotion ? Math.sin(this.time * 12) * 0.55 : 0;
-        this.arms[0].rotation.x = swing;
-        this.arms[1].rotation.x = -swing;
-        this.legs[0].rotation.x = -swing;
-        this.legs[1].rotation.x = swing;
         this.player.position.y = -0.22 + (this.walking && !this.reducedMotion ? Math.abs(Math.sin(this.time * 12)) * 0.05 : 0);
+        this.placeDoorMarker();
+        this.placePlayerMarker();
         this.renderer.render(this.scene, this.camera);
     };
 
@@ -291,19 +331,76 @@ export class YardWorld {
             this.playerPosition.x += (dx / distance) * step;
             this.playerPosition.z += (dz / distance) * step;
         }
-        this.player.rotation.y = Math.atan2(dx, dz);
         this.player.position.x = this.playerPosition.x;
         this.player.position.z = this.playerPosition.z;
     }
 
+    private placeDoorMarker() {
+        const el = this.doorMarker;
+        if (!el) return;
+        const projected = new THREE.Vector3(this.doorPosition.x + 0.12, 0.9, this.doorPosition.z).project(this.camera);
+        const rect = this.canvas.getBoundingClientRect();
+        const parent = el.offsetParent?.getBoundingClientRect() ?? rect;
+        el.style.left = `${rect.left + ((projected.x + 1) / 2) * rect.width - parent.left}px`;
+        el.style.top = `${rect.top + ((1 - projected.y) / 2) * rect.height - parent.top}px`;
+        el.style.visibility = Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1 ? 'visible' : 'hidden';
+    }
+
+    private placePlayerMarker() {
+        const el = this.playerMarker;
+        if (!el) return;
+        const foot = this.player.position.clone().project(this.camera);
+        const head = this.player.position.clone().add(new THREE.Vector3(0, 2, 0)).project(this.camera);
+        const rect = this.canvas.getBoundingClientRect();
+        const parent = el.offsetParent?.getBoundingClientRect() ?? rect;
+        const height = Math.max(1, ((head.y - foot.y) / 2) * rect.height);
+        el.style.left = `${rect.left + ((foot.x + 1) / 2) * rect.width - parent.left - height * 0.4}px`;
+        el.style.top = `${rect.top + ((1 - head.y) / 2) * rect.height - parent.top}px`;
+        el.style.width = `${height * 0.8}px`;
+        el.style.height = `${height}px`;
+    }
+
+    walkHome() {
+        this.walkTo(this.home, true);
+    }
+
+    private walkTo(target: YardPoint, returnHome = false) {
+        const start = this.worldToNode(this.playerPosition.x, this.playerPosition.z);
+        const path = findPath(start, target, this.blocked);
+        if (!path) return;
+        this.path.splice(0, this.path.length, ...path.slice(1).map((point) => {
+            const [x, z] = this.nodeToWorld(point);
+            return new THREE.Vector3(x, -0.22, z);
+        }));
+        this.returnAtDoor = returnHome;
+    }
+
+    private beginGesture() {
+        const points = [...this.pointers.values()];
+        const a = points[0];
+        const b = points[1];
+        if (!a) return;
+        this.gestureStart = {
+            x: b ? (a[0] + b[0]) / 2 : a[0],
+            y: b ? (a[1] + b[1]) / 2 : a[1],
+            distance: b ? Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])) : 1,
+            zoom: this.camera.zoom,
+            panX: this.panX,
+            panY: this.panY,
+        };
+    }
+
     private onPointerDown = (event: PointerEvent) => {
         this.pointers.set(event.pointerId, [event.clientX, event.clientY]);
-        if (this.pointers.size === 1) this.pointerStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
-        if (this.pointers.size === 2) {
-            const [a, b] = [...this.pointers.values()];
-            this.pinchStart = { distance: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), zoom: this.camera.zoom };
-            this.pointerStart = null;
+        if (this.pointers.size === 1) {
+            this.pointerStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
+            this.moved = false;
         }
+        if (this.pointers.size === 2) {
+            this.pointerStart = null;
+            this.moved = true;
+        }
+        this.beginGesture();
         try {
             this.canvas.setPointerCapture(event.pointerId);
         } catch {
@@ -314,37 +411,46 @@ export class YardWorld {
     private onPointerMove = (event: PointerEvent) => {
         if (!this.pointers.has(event.pointerId)) return;
         this.pointers.set(event.pointerId, [event.clientX, event.clientY]);
-        if (!this.pinchStart || this.pointers.size < 2) return;
+        const gesture = this.gestureStart;
+        if (!gesture) return;
         const [a, b] = [...this.pointers.values()];
-        const distance = Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1]));
-        this.camera.zoom = THREE.MathUtils.clamp(this.pinchStart.zoom * (distance / this.pinchStart.distance), 0.8, 2.4);
-        this.camera.updateProjectionMatrix();
+        const x = b ? (a[0] + b[0]) / 2 : a[0];
+        const y = b ? (a[1] + b[1]) / 2 : a[1];
+        const distance = b ? Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])) : 1;
+        if (Math.hypot(x - gesture.x, y - gesture.y) > 8) this.moved = true;
+        const rect = this.canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        this.camera.zoom = THREE.MathUtils.clamp(gesture.zoom * (distance / gesture.distance), 1, 2.4);
+        this.panX = gesture.panX - ((x - gesture.x) / rect.width) * (this.camera.right - this.camera.left) / this.camera.zoom;
+        this.panY = gesture.panY + ((y - gesture.y) / rect.height) * (this.camera.top - this.camera.bottom) / this.camera.zoom;
+        this.applyCamera();
     };
 
     private onPointerUp = (event: PointerEvent) => {
         const start = this.pointerStart;
         this.pointers.delete(event.pointerId);
-        if (this.pinchStart) {
-            if (this.pointers.size < 2) this.pinchStart = null;
+        if (this.pointers.size) {
+            this.beginGesture();
             return;
         }
-        if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) return;
+        this.gestureStart = null;
+        if (!start || this.moved || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) return;
+        const rect = this.canvas.getBoundingClientRect();
+        this.ndc.set(((event.clientX - rect.left) / rect.width) * 2 - 1, 1 - ((event.clientY - rect.top) / rect.height) * 2);
+        this.ray.setFromCamera(this.ndc, this.camera);
+        if (this.ray.intersectObject(this.houseDoor, true).length) {
+            this.walkHome();
+            return;
+        }
         const target = this.nodeAt(event.clientX, event.clientY);
         if (!target) return;
-        const path = findPath(this.worldToNode(this.playerPosition.x, this.playerPosition.z), target, this.blocked);
-        if (!path) return;
-        this.path.splice(0, this.path.length, ...path.slice(1).map((point) => {
-            const [x, z] = this.nodeToWorld(point);
-            return new THREE.Vector3(x, -0.22, z);
-        }));
-        const home = this.worldToNode(0, -4.25);
-        this.returnAtDoor = Math.hypot(target.x - home.x, target.z - home.z) <= 1;
+        this.walkTo(target, Math.hypot(target.x - this.home.x, target.z - this.home.z) <= 1);
     };
 
     private onPointerCancel = (event: PointerEvent) => {
         this.pointers.delete(event.pointerId);
         this.pointerStart = null;
-        if (this.pointers.size < 2) this.pinchStart = null;
+        this.gestureStart = null;
     };
 
     private onWheel = (event: WheelEvent) => {
