@@ -12,9 +12,11 @@ import * as THREE from 'three';
 import { A, FLOORS, GRID, ORIGIN_X, ORIGIN_Y, TROPHY_COLORS, WALL_H, WALLS, canPlace, isFlat, isMonsterKey, sizeOf, type RoomConfig } from '../roomModel';
 import { clampCamera, fullCamera, gestureCamera, viewBoxOf, zoomAt, clientToView, type Box, type Camera } from '../roomCamera';
 import type { RoomMonster } from '../roomMonsters';
-import { renderAvatarSvg, type AvatarConfig } from '../../avatar/avatarParts';
+import type { AvatarConfig } from '../../avatar/avatarParts';
 import { WORLD_BOSSES } from '../../cosmetics/cosmetics';
-import { box, disposeTree, glow, mat, part, seeded } from './kit';
+import { alphaAt, billboard, drawAvatar } from '../../world3d/avatarBillboard';
+import { box, disposeTree, glow, mat, part, seeded } from '../../world3d/kit';
+import { roomDoorTile } from '../../yard/yardModel';
 import { buildFurniture } from './furniture3d';
 
 export type ItemRef = number | 'me';
@@ -44,6 +46,7 @@ export interface RoomWorldCallbacks {
     onSelect?: (ref: ItemRef | null) => void;
     onMove?: (ref: ItemRef, x: number, y: number) => void;
     onCamera?: (cam: Camera) => void;
+    onEnterYard?: () => void;
 }
 
 /** 舊 SVG 畫面上草地的一點 → 世界地面座標 */
@@ -110,12 +113,14 @@ export class RoomWorld {
     private readonly cb: RoomWorldCallbacks;
     private readonly reduced: boolean;
     private readonly meMarker?: HTMLElement;
+    private readonly doorMarker?: HTMLElement;
 
-    constructor(container: HTMLElement, base: Box, cb: RoomWorldCallbacks, opts: { reducedMotion?: boolean; meMarker?: HTMLElement } = {}) {
+    constructor(container: HTMLElement, base: Box, cb: RoomWorldCallbacks, opts: { reducedMotion?: boolean; meMarker?: HTMLElement; doorMarker?: HTMLElement } = {}) {
         this.base = base;
         this.cb = cb;
         this.reduced = !!opts.reducedMotion;
         this.meMarker = opts.meMarker;
+        this.doorMarker = opts.doorMarker;
         this.cam = fullCamera(base);
 
         this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -251,6 +256,7 @@ export class RoomWorld {
                 s.root.position.y += (lift - s.root.position.y) * Math.min(1, dt * 18);
             }
             this.placeMarker();
+            this.placeDoorMarker();
         }
         this.renderer.render(this.scene, this.camera);
     };
@@ -416,7 +422,8 @@ export class RoomWorld {
             }
         }
 
-        // 兩面厚牆：左牆在 x = -HALF（沿 +z），右牆在 z = -HALF（沿 +x）
+        // 兩面厚牆：左牆在 x = -HALF（沿 +z），右牆在 z = -HALF（沿 +x）。
+        // 左牆在靠前方留出門洞，位置依房間格數縮放，避免擴建後偏離門前格。
         const mk = (color: string, len: number) => {
             const tex = this.wallTexture(theme, color);
             tex.repeat.set(len / 0.75, H / 0.6);
@@ -425,14 +432,29 @@ export class RoomWorld {
             return m;
         };
         const white = mat('#F4F7FC');
-        const left = new THREE.Mesh(new THREE.BoxGeometry(T, H, GRID + T), [mk(theme.left, GRID), white, white, white, white, white]);
-        left.position.set(-HALF - T / 2, H / 2, -T / 2);
+        const door = roomDoorTile(n);
+        const doorCenterZ = -HALF + (door.z + 0.5) * ts;
+        const doorWidth = 0.82 * ts;
+        const doorHeight = Math.min(H - 0.14, 2.25 * ts);
+        const zStart = -HALF - T / 2;
+        const zEnd = HALF + T / 2;
+        const addWallSegment = (z0: number, z1: number, y0: number, y1: number) => {
+            if (z1 <= z0 || y1 <= y0) return;
+            const wall = new THREE.Mesh(new THREE.BoxGeometry(T, y1 - y0, z1 - z0), [mk(theme.left, z1 - z0), white, white, white, white, white]);
+            wall.position.set(-HALF - T / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+            wall.castShadow = wall.receiveShadow = true;
+            g.add(wall);
+        };
+        const doorStart = doorCenterZ - doorWidth / 2;
+        const doorEnd = doorCenterZ + doorWidth / 2;
+        addWallSegment(zStart, doorStart, 0, H);
+        addWallSegment(doorEnd, zEnd, 0, H);
+        addWallSegment(doorStart, doorEnd, doorHeight, H);
         const right = new THREE.Mesh(new THREE.BoxGeometry(GRID + T, H, T), [white, white, white, white, mk(dark ? theme.right : theme.right, GRID), white]);
         right.position.set(-T / 2, H / 2, -HALF - T / 2);
-        for (const w of [left, right]) {
-            w.castShadow = w.receiveShadow = true;
-            g.add(w);
-        }
+        right.castShadow = right.receiveShadow = true;
+        g.add(right);
+        this.buildDoor(doorCenterZ, doorWidth, doorHeight, T);
         // 牆頂蓋板與踢腳板
         box(g, T + 0.08, 0.14, GRID + T + 0.08, -HALF - T / 2, H, -T / 2, '#FFFFFF');
         box(g, GRID + T + 0.08, 0.14, T + 0.08, -T / 2, H, -HALF - T / 2, '#FFFFFF');
@@ -459,6 +481,18 @@ export class RoomWorld {
         part(g, 'cone', 0.04, vpx(20) * s, 0.7 * ts, -HALF + 0.12, vpx(66) * s, -HALF + 3.1 * ts, '#6CC56E', { shadow: false });
         part(g, 'cone', 0.04, vpx(15) * s, 0.5 * ts, -HALF + 0.13, vpx(66) * s, -HALF + 3.7 * ts, '#52A854', { shadow: false });
         part(g, 'ball', 0.04, 0.16 * s, 0.16 * s, -HALF + 0.13, vpx(86) * s, -HALF + 3.05 * ts, '#FFB547', { shadow: false });
+    }
+
+    private buildDoor(centerZ: number, width: number, height: number, wallThickness: number) {
+        const door = new THREE.Group();
+        door.userData.yardDoor = true;
+        const x = -HALF + wallThickness * 0.6;
+        box(door, 0.14, height + 0.16, width + 0.16, x, 0, centerZ, '#6D432B');
+        box(door, 0.1, height, width, x + 0.09, 0, centerZ, '#A8683D');
+        box(door, 0.06, height * 0.34, width * 0.62, x + 0.15, height * 0.1, centerZ, '#C48752');
+        box(door, 0.06, height * 0.34, width * 0.62, x + 0.15, height * 0.53, centerZ, '#C48752');
+        part(door, 'ball', 0.11, 0.11, 0.11, x + 0.2, height * 0.48, centerZ - width * 0.3, '#F7D675', { center: true, shadow: false });
+        this.shell.add(door);
     }
 
     /** 左牆角落的魔王獎盃架：兩層，每層三個世界 */
@@ -517,51 +551,12 @@ export class RoomWorld {
         return t;
     }
 
-    /** 立在地上、正對鏡頭的圖片（怪獸、自己）；px 是舊 SVG 的大小 */
-    private billboard(tex: THREE.Texture, px: number, ts: number) {
-        const w = px * K * ts;
-        const h = (px * K * ts) / COS_EL;
-        const geo = new THREE.PlaneGeometry(w, h);
-        geo.translate(0, h / 2 - h * 0.04, 0);
-        const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide });
-        m.userData.own = true;
-        const mesh = new THREE.Mesh(geo, m);
-        mesh.rotation.y = Math.PI / 4;
-        mesh.castShadow = true;
-        // 讓影子照圖片的形狀
-        mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.4 });
-        mesh.customDepthMaterial.userData.own = true;
-        return mesh;
-    }
-
     private blobShadow(r: number) {
         const m = new THREE.MeshBasicMaterial({ color: '#1F3A12', transparent: true, opacity: 0.28, depthWrite: false });
         m.userData.own = true;
         const s = new THREE.Mesh(new THREE.CircleGeometry(r, 18).rotateX(-Math.PI / 2), m);
         s.position.y = 0.03;
         return s;
-    }
-
-    private drawAvatar(c: HTMLCanvasElement, avatar: AvatarConfig | null, emoji?: string): Promise<void> {
-        const x = c.getContext('2d');
-        if (!x) return Promise.resolve();
-        if (!avatar) {
-            x.font = '150px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
-            x.textAlign = 'center';
-            x.textBaseline = 'alphabetic';
-            x.fillText(emoji || '🙂', 160, 300);
-            return Promise.resolve();
-        }
-        const svg = renderAvatarSvg(avatar, { background: false, frame: { x: 0, y: 0, size: 320 } });
-        return new Promise((resolve, reject) => {
-            const img = new Image();
-            img.onload = () => {
-                x.drawImage(img, 0, 0, 320, 320);
-                resolve();
-            };
-            img.onerror = reject;
-            img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-        });
     }
 
     private makeSlot(key: string, ref: ItemRef, k: string, ts: number, flip: boolean): Slot | null {
@@ -573,17 +568,14 @@ export class RoomWorld {
         let bob: number | undefined;
         if (ref === 'me') {
             const url = `avatar:${JSON.stringify(p.avatar)}:${p.avatarEmoji ?? ''}`;
-            body = this.billboard(
-                this.texture(url, (c) => this.drawAvatar(c, p.avatar, p.avatarEmoji)),
-                80,
-                ts,
-            );
+            body = billboard(this.texture(url, (c) => drawAvatar(c, p.avatar, p.avatarEmoji)), 80 * K * ts, (80 * K * ts) / COS_EL);
             root.add(this.blobShadow(0.36 * ts));
         } else if (isMonsterKey(k)) {
             const mon = p.monsters.get(k);
             if (!mon) return null;
             const big = k.startsWith('wq:boss_');
-            body = this.billboard(this.texture(mon.img), big ? 86 : 64, ts);
+            const px = big ? 86 : 64;
+            body = billboard(this.texture(mon.img), px * K * ts, (px * K * ts) / COS_EL);
             root.add(this.blobShadow((big ? 0.42 : 0.32) * ts));
             bob = (typeof ref === 'number' ? ref % 5 : 0) * 0.9;
         } else {
@@ -704,6 +696,21 @@ export class RoomWorld {
         el.style.height = `${h}px`;
     }
 
+    private placeDoorMarker() {
+        const el = this.doorMarker;
+        const p = this.props;
+        if (!el || !p) return;
+        const n = sizeOf(p.room);
+        const ts = GRID / n;
+        const door = roomDoorTile(n);
+        const height = Math.min(vpx(WALL_H) * ts - 0.14, 2.25 * ts);
+        const world = new THREE.Vector3(-HALF + 0.15, height * 0.55, -HALF + (door.z + 0.5) * ts).project(this.camera);
+        const rect = this.canvas.getBoundingClientRect();
+        const parent = el.offsetParent?.getBoundingClientRect() ?? rect;
+        el.style.left = `${rect.left + ((world.x + 1) / 2) * rect.width - parent.left}px`;
+        el.style.top = `${rect.top + ((1 - world.y) / 2) * rect.height - parent.top}px`;
+    }
+
     /* ---------- 觸控 ---------- */
 
     private aim(cx: number, cy: number) {
@@ -721,47 +728,22 @@ export class RoomWorld {
         for (const h of this.ray.intersectObject(this.items, true)) {
             // 圖片（怪獸、自己）透明的地方不算點到
             const map = (h.object as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material?.map;
-            if (map && h.uv && this.alphaAt(map, h.uv) < 0.3) continue;
+            if (map && h.uv && alphaAt(map, h.uv) < 0.3) continue;
             let o: THREE.Object3D | null = h.object;
             while (o && o.userData.ref === undefined) o = o.parent;
             if (o) return o.userData.ref as ItemRef;
         }
         return null;
     }
-    private alphaCache = new WeakMap<object, CanvasRenderingContext2D | null>();
-    /** 貼圖在 uv 附近的不透明度（0～1）；讀不到時當成不透明 */
-    private alphaAt(tex: THREE.Texture, uv: THREE.Vector2) {
-        const img = tex.image as (CanvasImageSource & { width: number; height: number }) | undefined;
-        if (!img || !img.width) return 1;
-        let ctx = this.alphaCache.get(img);
-        if (ctx === undefined) {
-            ctx = null;
-            try {
-                const c = document.createElement('canvas');
-                c.width = 64;
-                c.height = 64;
-                ctx = c.getContext('2d', { willReadFrequently: true });
-                ctx?.drawImage(img, 0, 0, 64, 64);
-            } catch {
-                ctx = null;
-            }
-            // 頭像畫布會晚一點才畫好，只快取圖片檔
-            if (!(img instanceof HTMLCanvasElement)) this.alphaCache.set(img, ctx);
+    private pickDoor(cx: number, cy: number) {
+        this.aim(cx, cy);
+        for (const hit of this.ray.intersectObject(this.shell, true)) {
+            let object: THREE.Object3D | null = hit.object;
+            while (object && !object.userData.yardDoor) object = object.parent;
+            if (object) return true;
         }
-        if (!ctx) return 1;
-        try {
-            // 看附近一小塊（約 10%）：手指點在兩腳中間、耳朵旁邊也算點到
-            const x = Math.min(57, Math.max(0, Math.floor(uv.x * 64) - 3));
-            const y = Math.min(57, Math.max(0, Math.floor((1 - uv.y) * 64) - 3));
-            const d = ctx.getImageData(x, y, 7, 7).data;
-            let a = 0;
-            for (let i = 3; i < d.length; i += 4) a = Math.max(a, d[i]);
-            return a / 255;
-        } catch {
-            return 1;
-        }
+        return false;
     }
-
     private twoFingers() {
         const pts = [...this.pointers.values()];
         if (pts.length < 2) return null;
@@ -845,13 +827,21 @@ export class RoomWorld {
             this.drag = null;
             if (d.moved) {
                 const [tx, ty] = this.dropTile(d.ref, ...d.at);
-                if (canPlace(p.room, this.keyOf(d.ref), tx, ty, d.ref)) this.cb.onMove?.(d.ref, tx, ty);
+                if (canPlace(p.room, this.keyOf(d.ref), tx, ty, d.ref)) {
+                    this.cb.onMove?.(d.ref, tx, ty);
+                    const door = roomDoorTile(sizeOf(p.room));
+                    if (d.ref === 'me' && tx === door.x && ty === door.z) this.cb.onEnterYard?.();
+                }
                 else this.syncItems();
                 this.cb.onSelect?.(d.ref);
             } else {
                 this.cb.onSelect?.(p.selected === d.ref ? null : d.ref);
             }
             this.updateHint();
+            return;
+        }
+        if (this.cb.onEnterYard && this.pickDoor(e.clientX, e.clientY)) {
+            this.cb.onEnterYard();
             return;
         }
         if (!p.editable) return;
@@ -863,6 +853,8 @@ export class RoomWorld {
             const ty = Math.floor((at[1] + HALF) / ts);
             if (canPlace(p.room, this.keyOf(p.selected), tx, ty, p.selected)) {
                 this.cb.onMove?.(p.selected, tx, ty);
+                const door = roomDoorTile(sizeOf(p.room));
+                if (p.selected === 'me' && tx === door.x && ty === door.z) this.cb.onEnterYard?.();
                 return;
             }
         }

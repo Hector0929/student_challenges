@@ -6,7 +6,7 @@
  * 鏡頭照舊用 viewBox 單位（roomCamera.ts），外層版面和以前的 SVG 版一樣大。
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import { DoorOpen, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { MAX_ZOOM, ZOOM_STEP, fullCamera, viewBoxOf, type Box, type Camera } from './roomCamera';
 import type { AvatarConfig } from '../avatar/avatarParts';
 import type { RoomMonster } from './roomMonsters';
@@ -35,22 +35,24 @@ interface RoomSceneProps {
     onMove?: (ref: ItemRef, x: number, y: number) => void;
     /** 在單字闖關打倒過魔王的世界（world id）；有的話左牆會掛獎盃架 */
     bossesBeaten?: string[];
+    onEnterYard?: () => void;
 }
 
 const NO_BOSSES: string[] = [];
 
-export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, avatarEmoji, editable = false, selected = null, onSelect, onMove, bossesBeaten = NO_BOSSES }) => {
+export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, avatarEmoji, editable = false, selected = null, onSelect, onMove, bossesBeaten = NO_BOSSES, onEnterYard }) => {
     const mountRef = useRef<HTMLDivElement>(null);
     const meRef = useRef<HTMLDivElement>(null);
+    const doorRef = useRef<HTMLButtonElement>(null);
     const worldRef = useRef<RoomWorld | null>(null);
     const [cam, setCam] = useState<Camera>(() => fullCamera(SCENE_BOX));
     const [webgl] = useState(canUseWebGL);
 
     // 引擎回呼用最新的 props（不用每次重建引擎）
-    const handlers = useRef({ onSelect, onMove });
+    const handlers = useRef({ onSelect, onMove, onEnterYard });
     useEffect(() => {
-        handlers.current = { onSelect, onMove };
-    }, [onSelect, onMove]);
+        handlers.current = { onSelect, onMove, onEnterYard };
+    }, [onSelect, onMove, onEnterYard]);
 
     useEffect(() => {
         const el = mountRef.current;
@@ -64,8 +66,13 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
                     onSelect: (ref) => handlers.current.onSelect?.(ref),
                     onMove: (ref, x, y) => handlers.current.onMove?.(ref, x, y),
                     onCamera: setCam,
+                    onEnterYard: () => handlers.current.onEnterYard?.(),
                 },
-                { reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, meMarker: meRef.current ?? undefined },
+                {
+                    reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+                    meMarker: meRef.current ?? undefined,
+                    doorMarker: doorRef.current ?? undefined,
+                },
             );
         } catch {
             return;
@@ -97,6 +104,18 @@ export const RoomScene: React.FC<RoomSceneProps> = ({ room, monsters, avatar, av
                 {/* 對齊「自己」的透明標記：讀屏工具和自動測試用，手指會穿過去 */}
                 <div ref={meRef} aria-label="我自己" className="absolute pointer-events-none" style={{ left: 0, top: 0, width: 1, height: 1 }} />
             </div>
+            {onEnterYard && (
+                <button
+                    ref={doorRef}
+                    type="button"
+                    onClick={onEnterYard}
+                    aria-label="出門到院子"
+                    title="出門到院子"
+                    className="absolute z-10 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[3px] border-white bg-[#9D5E37] text-white shadow-lg cursor-pointer hover:bg-[#7D462A] focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[#FFE58A]"
+                >
+                    <DoorOpen size={20} aria-hidden="true" />
+                </button>
+            )}
             {bossesBeaten.length > 0 && <span role="img" aria-label={`魔王獎盃：打倒了 ${bossesBeaten.length} 隻魔王`} className="sr-only" />}
             {/* 放大鏡按鈕：用滑鼠或不會兩指縮放的小朋友也能放大 */}
             <div role="group" aria-label="放大縮小" className="absolute top-2 right-2 flex flex-col gap-1.5">

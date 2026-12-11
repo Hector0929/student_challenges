@@ -20,6 +20,7 @@ import { RoomSizeUpgrade } from './RoomSizeUpgrade';
 import { RoomScene, SCENE_VB_H, SCENE_VB_W, type ItemRef } from './RoomScene';
 import { useFamilyChildren, useRoomMonsters, useSaveRoom } from './useRoomData';
 import { RoomVisit, type VisitProfile } from './RoomVisit';
+import { YardFullScreen } from '../yard/YardFullScreen';
 import { ProfileAvatar } from '../avatar/ProfileAvatar';
 import {
     DEFAULT_ROOM,
@@ -97,6 +98,7 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
     const siblings = useMemo(() => (children ?? []).filter((c) => c.id !== profile.id), [children, profile.id]);
     const [pickingVisit, setPickingVisit] = useState(false);
     const [visiting, setVisiting] = useState<VisitProfile | null>(null);
+    const [yardOpen, setYardOpen] = useState(false);
 
     const offerBlock = offer ? buyBlock(rules, offer.price) : null;
 
@@ -142,12 +144,13 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== 'Escape' || avatarOpen || visiting) return;
-            if (pickingVisit) setPickingVisit(false);
+            if (yardOpen) setYardOpen(false);
+            else if (pickingVisit) setPickingVisit(false);
             else close();
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [close, avatarOpen, visiting, pickingVisit]);
+    }, [close, avatarOpen, visiting, pickingVisit, yardOpen]);
 
     useEffect(() => {
         if (!toast) return;
@@ -266,7 +269,21 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                 <div className="relative flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 bg-[#6CAE38]">
                     <div className="w-full h-full max-w-[980px] flex items-center justify-center">
                         <div className="w-full max-h-full" style={{ aspectRatio: `${SCENE_VB_W} / ${SCENE_VB_H}`, maxWidth: `calc((100dvh - 280px) * ${SCENE_VB_W / SCENE_VB_H})`, minWidth: 'min(100%, 320px)' }}>
-                            <RoomScene room={room} monsters={monsterMap} avatar={avatar} avatarEmoji={profile.avatar_url ?? undefined} editable selected={sel} onSelect={setSelected} onMove={move} bossesBeaten={bossesBeaten} />
+                            <RoomScene
+                                room={room}
+                                monsters={monsterMap}
+                                avatar={avatar}
+                                avatarEmoji={profile.avatar_url ?? undefined}
+                                editable
+                                selected={sel}
+                                onSelect={setSelected}
+                                onMove={move}
+                                bossesBeaten={bossesBeaten}
+                                onEnterYard={() => {
+                                    flush();
+                                    setYardOpen(true);
+                                }}
+                            />
                         </div>
                     </div>
 
@@ -442,6 +459,7 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                     onBack={endVisit}
                 />
             )}
+            {yardOpen && <YardFullScreen name={profile.name} onBack={() => setYardOpen(false)} />}
         </div>
     );
 };

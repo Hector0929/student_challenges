@@ -5,7 +5,7 @@
  * 新增家具時在 FURNITURE（roomModel.ts）加 id，再在這裡補一個模型；沒有模型的 id 會畫成問號箱。
  */
 import * as THREE from 'three';
-import { box, glow, GLASS, hashSeed, part, seeded } from './kit';
+import { box, glow, GLASS, hashSeed, part, seeded } from '../../world3d/kit';
 
 const WOOD = '#a8673a';
 const WOOD_LT = '#c98a55';

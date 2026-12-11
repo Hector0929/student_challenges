@@ -6,7 +6,7 @@ import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import { FurnitureThumb } from '../roomArt';
 import { buildFurniture } from './furniture3d';
-import { disposeTree } from './kit';
+import { disposeTree } from '../../world3d/kit';
 import { canUseWebGL } from './RoomWorld';
 
 const SIZE = 192;

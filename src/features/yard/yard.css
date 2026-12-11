@@ -1,0 +1,35 @@
+.yard-fullscreen {
+  background: linear-gradient(160deg, #dceef2 0%, #bfe0bf 48%, #e8d6a5 100%);
+  animation: yard-enter 180ms ease-out both;
+}
+
+.yard-scene {
+  background:
+    radial-gradient(ellipse at 50% 46%, rgba(255,255,255,.28), transparent 62%),
+    linear-gradient(180deg, #a8d9f0, #e8dfa9 58%, #6cae3c);
+}
+
+.yard-transition {
+  animation: yard-leave 180ms ease-in both;
+}
+
+.yard-fullscreen.is-leaving {
+  pointer-events: none;
+}
+
+@keyframes yard-enter {
+  from { opacity: 0; transform: scale(1.015); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes yard-leave {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yard-fullscreen,
+  .yard-transition {
+    animation-duration: 1ms;
+  }
+}
