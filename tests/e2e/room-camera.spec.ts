@@ -19,7 +19,7 @@ async function openRoom(page: Page) {
 }
 
 const viewBox = async (page: Page) =>
-    (await page.getByRole('img', { name: '我的房間' }).getAttribute('viewBox'))!.split(' ').map(Number) as [number, number, number, number];
+    (await page.getByRole('img', { name: '我的房間' }).getAttribute('data-viewbox'))!.split(' ').map(Number) as [number, number, number, number];
 
 test('按鈕放大、拖空地移動畫面、滾輪縮小、看整個房間', async ({ page }) => {
     const { scene } = await openRoom(page);

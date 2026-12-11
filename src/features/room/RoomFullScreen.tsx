@@ -15,7 +15,7 @@ import { BossTag, PriceTag } from '../cosmetics/PriceTag';
 import { buyErrorMessage, useBuyCosmetics } from '../cosmetics/useBuyCosmetics';
 import { useOwnedCosmetics } from '../cosmetics/useOwnedCosmetics';
 import { useWordQuestSave } from '../cosmetics/useWordQuestSave';
-import { FurnitureThumb } from './roomArt';
+import { FurnitureThumb3D as FurnitureThumb } from './three/FurnitureThumb3D';
 import { RoomSizeUpgrade } from './RoomSizeUpgrade';
 import { RoomScene, SCENE_VB_H, SCENE_VB_W, type ItemRef } from './RoomScene';
 import { useFamilyChildren, useRoomMonsters, useSaveRoom } from './useRoomData';
