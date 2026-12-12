@@ -1,6 +1,6 @@
 /**
  * 自由院子：一開始是空地 → 免費蓋第一棟小木屋 → 改大小、換屋頂、搬家 → 走進去 → 重新整理後還在；
- * 用星幣買樹、池塘放進倉庫、收回倉庫，買屋頂、擴建院子（本機測試資料庫）。
+ * 用星幣買樹、池塘放進倉庫、收回倉庫，買屋頂、擴建院子；高地與階梯；瀑布與石燈籠（本機測試資料庫）。
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createFamily, type TestFamily } from './family';
@@ -317,4 +317,73 @@ test('高地：買來放平地、疊成兩層，上面有東西不能收；小�
     await yard.getByRole('button', { name: /^階梯（選好了/ }).press('ArrowRight');
     await expect(yard.getByRole('status').filter({ hasText: '階梯要靠在高一層的地旁邊' })).toBeVisible();
     await expect(yard).toHaveAttribute('data-items', /stairs@1\.5,5\.5/);
+});
+
+test('瀑布：買高地和瀑布，瀑布自動靠在懸崖上、移到平地不行；有瀑布靠著的高地不能收；石燈籠；重新整理還在', async ({ page }) => {
+    test.setTimeout(150_000);
+    const family = await createFamily([{ name: '小溪', stars: 400 }]);
+    const kid = family.children[0];
+    await login(page, family, '小溪');
+    let yard = await openYard(page, '小溪');
+    await yard.getByRole('button', { name: '佈置院子' }).click();
+    const shop = yard.getByRole('group', { name: '院子小舖' });
+    const buy = async (name: string, price: number) => {
+        await shop.getByRole('button', { name: `${name}（要 ${price} 星幣）` }).click();
+        await yard.getByRole('group', { name: `買${name}` }).getByRole('button', { name: '買下來' }).click();
+    };
+
+    // 高地 80：放在平地上
+    await buy('高地', 80);
+    await expect(yard).toHaveAttribute('data-items', 'hill@0,2');
+    await yard.getByRole('button', { name: '放好了' }).click();
+
+    // 瀑布 120：自動放在高地旁邊，靠著懸崖往下流
+    await buy('瀑布', 120);
+    await expect(yard).toHaveAttribute('data-items', 'hill@0,2 waterfall@-0.5,3.5');
+    await expect(yard.getByRole('status').filter({ hasText: '從 1 層高的懸崖流下來' })).toBeVisible();
+
+    // 往左移到平地：旁邊沒有懸崖，不能放，留在原地
+    await yard.getByRole('button', { name: /^瀑布（選好了/ }).press('ArrowLeft');
+    await expect(yard.getByRole('status').filter({ hasText: '瀑布要靠在懸崖旁邊' })).toBeVisible();
+    await expect(yard).toHaveAttribute('data-items', 'hill@0,2 waterfall@-0.5,3.5');
+    await yard.getByRole('button', { name: '放好了' }).click();
+
+    // 高地旁邊有瀑布靠著：不能收
+    await pick(yard, '高地');
+    await expect(yard.getByRole('button', { name: '收回倉庫' })).toBeDisabled();
+    await expect(yard.getByText('旁邊有階梯或瀑布靠著，先收它們')).toBeVisible();
+    await yard.getByRole('button', { name: '放好了' }).click();
+
+    // 石燈籠 25
+    await buy('石燈籠', 25);
+    await expect(yard).toHaveAttribute('data-items', /^hill@0,2 waterfall@-0\.5,3\.5 lantern@/);
+    await yard.getByRole('button', { name: '放好了' }).click();
+    await yard.getByRole('button', { name: '佈置好了' }).click();
+    await expect(yard.getByText('已自動儲存')).toBeVisible();
+
+    const saved = (await family.admin.from('profiles').select('yard_config, yard_inventory').eq('id', kid.id).single()).data!;
+    expect(saved.yard_inventory).toEqual({ hill: 1, waterfall: 1, lantern: 1 });
+    expect((saved.yard_config as { items: { kind: string; rot?: number }[] }).items.find((i) => i.kind === 'waterfall')).toMatchObject({ rot: 2 });
+    expect((await family.admin.rpc('get_child_star_balance', { child_id: kid.id })).data).toBe(175);
+    const items = await yard.getAttribute('data-items');
+
+    // 重新整理：瀑布和燈籠都還在原位
+    await page.reload();
+    const choose = page.getByTitle('小溪 的首頁');
+    if (await choose.isVisible().catch(() => false)) await choose.click();
+    yard = await openYard(page, '小溪');
+    await expect(yard).toHaveAttribute('data-items', items!);
+
+    // 繞過畫面多放一道瀑布：伺服器擋下（倉庫只有一道）
+    const extra = { ...(saved.yard_config as object), items: [...(saved.yard_config as { items: object[] }).items, { uid: 'w2', kind: 'waterfall', x: 0.5, z: 3.5, rot: 2 }] };
+    const message = await page.evaluate(
+        async ({ id, config }) => {
+            const mod = '/src/lib/supabase.ts';
+            const { supabase } = (await import(/* @vite-ignore */ mod)) as typeof import('../../src/lib/supabase');
+            const { error } = await supabase.rpc('set_yard_config', { p_profile_id: id, p_config: config });
+            return error?.message ?? '';
+        },
+        { id: kid.id, config: extra },
+    );
+    expect(message).toContain('not in inventory: waterfall');
 });

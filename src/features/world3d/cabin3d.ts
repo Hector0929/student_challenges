@@ -5,7 +5,7 @@
  * 同樣的參數一定長出同樣的屋子（亂數用參數當種子）。
  */
 import * as THREE from 'three';
-import { box, glow, hashSeed, part, seeded } from './kit';
+import { box, glow, hashSeed, NIGHT_GLOW, part, seeded } from './kit';
 import type { Cabin, CabinEnv, CabinWall, CabinRoof, YardSeason } from '../yard/yardModel';
 
 export const CABIN_FLOOR_H = 0.25;
@@ -25,8 +25,11 @@ const ROOF_COLORS: Record<CabinRoof, { main: string; strip: string }> = {
     moss: { main: '#6F8F4B', strip: '#58763A' },
 };
 const STONE = '#B7B1A2';
+/** 門邊壁燈的光暈（共用一份，不會被 disposeTree 釋放） */
+const PORCH_HALO = new THREE.MeshBasicMaterial({ color: '#FFB060', transparent: true, opacity: 0.13, depthWrite: false, blending: THREE.AdditiveBlending });
 
 type Face = 'front' | 'back' | 'left' | 'right';
+const OPPOSITE: Record<Face, Face> = { front: 'back', back: 'front', left: 'right', right: 'left' };
 type CabinShape = Pick<Cabin, 'w' | 'd' | 'wall' | 'roof' | 'door'>;
 
 /** 牆面材質在選單上的代表色（面板的小色塊用） */
@@ -113,6 +116,14 @@ function buildDoor(g: THREE.Group, c: CabinShape, season: YardSeason) {
     box(slot, 0.68, 1.12, 0.08, 0, 0, 0.05, '#7C492E');
     box(slot, 0.5, 0.42, 0.04, 0, 0.55, 0.1, '#A9693D', { shadow: false });
     part(slot, 'ball', 0.09, 0.09, 0.09, 0.22, 0.6, 0.12, '#F1D074', { center: true, shadow: false });
+    // 門邊的壁燈（晚上有光暈）
+    box(slot, 0.06, 0.06, 0.16, -0.58, 1.02, 0.08, '#3F3427', { shadow: false });
+    box(slot, 0.14, 0.18, 0.14, -0.58, 0.88, 0.16, glow('#FFC46B', 0.85), { shadow: false });
+    box(slot, 0.18, 0.04, 0.18, -0.58, 1.06, 0.16, '#3F3427', { shadow: false });
+    const lamp = part(slot, 'ball', 0.9, 0.9, 0.9, -0.58, 0.97, 0.3, PORCH_HALO, { center: true, shadow: false });
+    lamp.name = NIGHT_GLOW;
+    lamp.visible = false;
+    lamp.receiveShadow = false;
     // 門前台階
     box(slot, 1, 0.13, 0.42, 0, -CABIN_FLOOR_H, 0.3, STONE);
     box(slot, 0.84, 0.12, 0.26, 0, -CABIN_FLOOR_H + 0.12, 0.22, STONE);
@@ -128,12 +139,21 @@ function buildDoor(g: THREE.Group, c: CabinShape, season: YardSeason) {
     return slot;
 }
 
-function buildWindows(g: THREE.Group, c: CabinShape) {
+function buildWindows(g: THREE.Group, c: CabinShape, season: YardSeason) {
     const window = (slot: THREE.Group) => {
         box(slot, 0.62, 0.56, 0.05, 0, 0, 0.02, '#F8E7C3');
         box(slot, 0.5, 0.44, 0.05, 0, 0.06, 0.04, '#5A9CAF', { shadow: false });
+        // 晚上窗戶亮起來（白天藏著）
+        const lit = box(slot, 0.5, 0.44, 0.05, 0, 0.06, 0.05, glow('#FFD27A', 0.95), { shadow: false });
+        lit.name = NIGHT_GLOW;
+        lit.visible = false;
         box(slot, 0.04, 0.44, 0.05, 0, 0.06, 0.06, '#F8E7C3', { shadow: false });
         box(slot, 0.7, 0.06, 0.12, 0, -0.04, 0.06, '#F8E7C3', { shadow: false });
+        // 兩邊的窗板和窗下的小花箱
+        for (const a of [-1, 1]) box(slot, 0.16, 0.5, 0.04, a * 0.42, 0.02, 0.03, '#5F8F7A', { shadow: false });
+        box(slot, 0.6, 0.12, 0.16, 0, -0.18, 0.1, '#8A5532', { shadow: false });
+        const blooms = season === 'winter' ? ['#F1F7F3'] : season === 'autumn' ? ['#E08A3C', '#F2C14E'] : ['#F28E87', '#F3CC67', '#F6A6C1'];
+        for (let i = 0; i < 4; i++) part(slot, 'ball', 0.11, 0.1, 0.11, -0.2 + i * 0.13, -0.04, 0.12, blooms[i % blooms.length], { center: true, shadow: false });
     };
     const y = CABIN_FLOOR_H + 0.55;
     for (const face of ['front', 'right', 'back', 'left'] as Face[]) {
@@ -243,9 +263,22 @@ export function buildCabin(c: CabinShape, env: CabinEnv, season: YardSeason): TH
     g.userData.signature = cabinSignature(c, env, season);
     const rnd = seeded(hashSeed(g.userData.signature));
     box(g, c.w, CABIN_FLOOR_H, c.d, 0, 0, 0, '#9A8F7A');
+    // 地基四周的石塊
+    for (let i = 0; i < Math.round((c.w + c.d) * 1.5); i++) {
+        const t = rnd();
+        const side = Math.floor(rnd() * 4);
+        const [x, z] = side === 0 ? [(t - 0.5) * c.w, c.d / 2] : side === 1 ? [c.w / 2, (t - 0.5) * c.d] : side === 2 ? [(t - 0.5) * c.w, -c.d / 2] : [-c.w / 2, (t - 0.5) * c.d];
+        part(g, 'rock', 0.24, 0.16, 0.2, x, -0.02, z, i % 2 ? '#B7B1A2' : '#A59F90', { ry: rnd() * 3, shadow: false });
+    }
+    // 背面的一小堆柴
+    const pile = onFace(g, c, OPPOSITE[c.door], Math.min(0.7, c.w / 2 - 0.5), 0);
+    pile.name = 'woodpile';
+    for (const [x, y] of [[-0.18, 0.08], [0, 0.08], [0.18, 0.08], [-0.09, 0.24], [0.09, 0.24], [0, 0.4]] as const) {
+        part(pile, 'cyl', 0.16, 0.5, 0.16, x, y, 0.22, '#9A6A3E', { center: true, rx: Math.PI / 2, shadow: false });
+    }
     buildWalls(g, c, rnd);
     buildDoor(g, c, season);
-    buildWindows(g, c);
+    buildWindows(g, c, season);
     buildRoof(g, c, env, season, rnd);
     buildSurroundings(g, c, env, season, rnd);
     return g;

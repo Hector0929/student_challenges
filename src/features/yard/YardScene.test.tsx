@@ -127,4 +127,13 @@ describe('YardScene', () => {
         expect(onItemProblem).toHaveBeenLastCalledWith('stairs');
         expect(onItemChange).not.toHaveBeenCalled();
     });
+
+    it('方向鍵移動步道、瀑布這類一格的東西：往哪邊都是一整格', () => {
+        const onItemChange = vi.fn();
+        const path: YardItem = { uid: 'p1', kind: 'path', x: 2.5, z: 2.5, rot: 0 };
+        const props = { ...base, building: true, onItemChange, onItemProblem: vi.fn(), onSelect: vi.fn() };
+        const { getByRole } = render(<YardScene {...props} items={[path]} selected="p1" />);
+        fireEvent.keyDown(getByRole('button', { name: /^石板步道/ }), { key: 'ArrowLeft' });
+        expect(onItemChange).toHaveBeenLastCalledWith({ ...path, x: 1.5 }, true);
+    });
 });

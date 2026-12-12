@@ -54,7 +54,7 @@ export function YardSizeIcon({ n, from = n }: { n: number; from?: number }) {
     );
 }
 
-/** 院子小舖的商品小圖：松樹、圓圓樹、櫻花樹、石頭、花叢、池塘、高地、階梯（小木屋用 CabinIcon） */
+/** 院子小舖的商品小圖：松樹、圓圓樹、櫻花樹、石頭、花叢、池塘、高地、階梯、瀑布、石燈籠、步道、圍籬（小木屋用 CabinIcon） */
 export function YardItemIcon({ kind }: { kind: YardItemKind }) {
     if (kind === 'cabin') return <CabinIcon />;
     return (
@@ -115,6 +115,46 @@ export function YardItemIcon({ kind }: { kind: YardItemKind }) {
                         <rect key={i} x={26 + i * 10} y={62 - (i + 1) * 11} width="48" height="8" rx="1.5" fill={i % 2 ? '#A89374' : '#B8A383'} />
                     ))}
                     <polyline points="22,70 78,70" fill="none" />
+                </g>
+            )}
+            {kind === 'waterfall' && (
+                <g strokeLinejoin="round">
+                    <polygon points="20,12 80,12 80,58 20,58" fill="#7D6248" stroke="#5B4130" strokeWidth="2" />
+                    <rect x="20" y="8" width="60" height="8" fill="#6FAF3C" stroke="#4E7F2E" strokeWidth="2" />
+                    <rect x="38" y="12" width="24" height="52" fill="#4FA7D8" />
+                    <line x1="44" y1="20" x2="44" y2="34" stroke="#E8F7FF" strokeWidth="3" strokeLinecap="round" />
+                    <line x1="54" y1="30" x2="54" y2="48" stroke="#E8F7FF" strokeWidth="3" strokeLinecap="round" />
+                    <ellipse cx="50" cy="66" rx="24" ry="7" fill="#4FA7D8" stroke="#2F7AA8" strokeWidth="2" />
+                    <circle cx="40" cy="62" r="3.5" fill="#F2FBFF" />
+                    <circle cx="60" cy="61" r="3" fill="#F2FBFF" />
+                </g>
+            )}
+            {kind === 'lantern' && (
+                <g stroke="#5E5E5A" strokeWidth="2" strokeLinejoin="round">
+                    <circle cx="50" cy="38" r="24" fill="#FFC46B" opacity="0.25" stroke="none" />
+                    <rect x="36" y="64" width="28" height="7" fill="#9A958A" />
+                    <rect x="45" y="44" width="10" height="20" fill="#B5B0A2" />
+                    <rect x="38" y="40" width="24" height="5" fill="#B5B0A2" />
+                    <rect x="40" y="27" width="20" height="13" fill="#FFB45C" />
+                    <polygon points="30,28 50,14 70,28" fill="#A9A59B" />
+                    <circle cx="50" cy="12" r="3" fill="#A9A59B" />
+                </g>
+            )}
+            {kind === 'path' && (
+                <g stroke="#7A715E" strokeWidth="2">
+                    <ellipse cx="30" cy="62" rx="14" ry="7" fill="#C2B9A3" />
+                    <ellipse cx="54" cy="52" rx="13" ry="6" fill="#CFC6AE" />
+                    <ellipse cx="74" cy="40" rx="12" ry="6" fill="#B1A991" />
+                    <ellipse cx="70" cy="64" rx="6" ry="3" fill="#5E9E44" stroke="none" />
+                </g>
+            )}
+            {kind === 'fence' && (
+                <g stroke="#5B4130" strokeWidth="2" strokeLinejoin="round">
+                    <rect x="14" y="44" width="72" height="7" fill="#A0703F" />
+                    <rect x="14" y="58" width="72" height="7" fill="#A0703F" />
+                    {[20, 50, 80].map((x) => (
+                        <polygon key={x} points={`${x - 5},70 ${x - 5},34 ${x},28 ${x + 5},34 ${x + 5},70`} fill="#7E5631" />
+                    ))}
                 </g>
             )}
             {kind === 'pond' && (

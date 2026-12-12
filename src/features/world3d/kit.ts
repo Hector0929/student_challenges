@@ -48,6 +48,9 @@ export function glow(color: string, strength = 0.55): THREE.MeshLambertMaterial 
     }
     return m;
 }
+/** 晚上才打開的光暈、窗光（名字給院子引擎找，依時間打開或關掉） */
+export const NIGHT_GLOW = 'night-glow';
+
 const glass = new THREE.MeshLambertMaterial({ color: '#9fd8f5', transparent: true, opacity: 0.45, depthWrite: false });
 export const GLASS = glass;
 

@@ -2,7 +2,20 @@ import * as THREE from 'three';
 import { box, disposeTree, part, seeded } from '../world3d/kit';
 import { billboard, drawAvatar } from '../world3d/avatarBillboard';
 import { buildCabin, cabinSignature } from '../world3d/cabin3d';
-import { buildHill, buildPond, buildProp, hillSignature, LEVEL_HEIGHT, pondSignature, propSignature } from '../world3d/yardProps3d';
+import {
+    buildFence,
+    buildHill,
+    buildPond,
+    buildProp,
+    buildWaterfall,
+    fenceSignature,
+    hillSignature,
+    LEVEL_HEIGHT,
+    NIGHT_GLOW,
+    pondSignature,
+    propSignature,
+    waterfallSignature,
+} from '../world3d/yardProps3d';
 import type { AvatarConfig } from '../avatar/avatarParts';
 import type { SeasonId } from '../cosmetics/cosmetics';
 import {
@@ -10,6 +23,8 @@ import {
     cabinDoorFront,
     cabinDoorPosition,
     envOf,
+    fallsIntoPond,
+    fenceLinks,
     findPath,
     HOUSE_CENTER,
     HOUSE_DEPTH,
@@ -21,6 +36,7 @@ import {
     nodeHeights,
     nodeToWorld,
     settle,
+    waterfallDrop,
     withItem,
     worldToNode,
     yardBlocked,
@@ -38,6 +54,8 @@ import {
 
 const GROUND_Y = -0.22;
 /** 不能放的時候整個東西變成這個顏色 */
+/** 草地的亮綠（和房間外的草地同一組顏色） */
+const YARD_GREENS = ['#76B843', '#68AA36', '#88C651', '#7EC049', '#6FB03C'];
 const BAD_MATERIAL = new THREE.MeshLambertMaterial({ color: '#E2574C', transparent: true, opacity: 0.78, flatShading: true });
 
 export interface YardWorldCallbacks {
@@ -68,7 +86,7 @@ export class YardWorld {
     readonly canvas: HTMLCanvasElement;
     private readonly renderer: THREE.WebGLRenderer;
     private readonly scene = new THREE.Scene();
-    private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
+    private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 260);
     private readonly ray = new THREE.Raycaster();
     private readonly ndc = new THREE.Vector2();
     private readonly floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.22);
@@ -86,6 +104,10 @@ export class YardWorld {
     private readonly sun: THREE.DirectionalLight;
     private readonly player = new THREE.Group();
     private season: YardSeason = 'summer';
+    /** 晚上：燈籠和小木屋的窗戶有光暈 */
+    private night = false;
+    private readonly outerTrees = new THREE.Group();
+    private outerHalf = 0;
     private readonly home: YardPoint;
     private readonly roomSize: number;
     /** 院子的邊長（24、28、32） */
@@ -141,8 +163,9 @@ export class YardWorld {
         Object.assign(this.canvas.style, { display: 'block', width: '100%', height: '100%', touchAction: 'none' });
         container.appendChild(this.canvas);
 
-        this.hemi = new THREE.HemisphereLight('#ffffff', '#678345', 1.45);
-        this.sun = new THREE.DirectionalLight('#fff1d2', 2);
+        // 燈光和房間（RoomWorld 室外）一樣
+        this.hemi = new THREE.HemisphereLight('#ffffff', '#6b8f4a', 1.55);
+        this.sun = new THREE.DirectionalLight('#fff4e0', 2.3);
         this.sun.position.set(13, 18, 8);
         this.sun.castShadow = true;
         this.sun.shadow.mapSize.set(1024, 1024);
@@ -154,7 +177,7 @@ export class YardWorld {
         const geometry = new THREE.PlaneGeometry(this.size, this.size, Math.round(this.size * 0.75), Math.round(this.size * 0.75)).rotateX(-Math.PI / 2).toNonIndexed();
         const positions = geometry.attributes.position;
         const random = seeded(3105);
-        const greens = ['#76B843', '#6FAF3C', '#83C24A', '#72B13D', '#8AC651'].map((color) => new THREE.Color(color));
+        const greens = YARD_GREENS.map((color) => new THREE.Color(color));
         const colors: number[] = [];
         for (let i = 0; i < positions.count; i += 3) {
             const color = greens[Math.floor(random() * greens.length)];
@@ -195,17 +218,23 @@ export class YardWorld {
 
     setEnvironment(season: YardSeason, festival: SeasonId | null, minute: number) {
         const phase = minute < 360 || minute >= 19 * 60 ? 'night' : minute < 420 ? 'dawn' : minute < 17 * 60 ? 'day' : 'dusk';
-        const sky = { night: '#17283D', dawn: '#E8A36F', day: '#A8D9F0', dusk: '#E58B64' }[phase];
+        // 和房間一樣明亮：晚上只是天色變成淡藍紫、光弱一點，燈籠和窗戶亮起來
+        const sky = { night: '#A9B9E6', dawn: '#F6D2AE', day: '#BDE6F7', dusk: '#F4C7A1' }[phase];
         this.scene.background = new THREE.Color(sky);
-        const tint = { spring: '#F3FFEA', summer: '#FFFFFF', autumn: '#F2E2B5', winter: '#DDE8DB' }[season];
+        const tint = { spring: '#F7FFF0', summer: '#FFFFFF', autumn: '#FBF2D9', winter: '#F2F8F3' }[season];
         this.groundMaterial.color.set(festival === 'halloween' ? '#F0DCB4' : tint);
-        if (season !== this.season) {
+        if (season !== this.season || !this.outerTrees.children.length) {
             this.season = season;
             this.renderItems();
+            this.plantOuterTrees();
         }
-        this.sun.intensity = phase === 'night' ? 0.18 : phase === 'day' ? 2 : 1;
-        this.hemi.intensity = phase === 'night' ? 0.42 : phase === 'day' ? 1.45 : 0.9;
-        this.sun.color.set(phase === 'night' ? '#9BB8FF' : phase === 'dusk' || phase === 'dawn' ? '#FFBC8A' : '#FFF1D2');
+        if ((phase === 'night') !== this.night) {
+            this.night = phase === 'night';
+            this.showNightGlow(this.itemHolder);
+        }
+        this.sun.intensity = phase === 'night' ? 1.5 : phase === 'day' ? 2.3 : 2;
+        this.hemi.intensity = phase === 'night' ? 1.2 : phase === 'day' ? 1.55 : 1.4;
+        this.sun.color.set(phase === 'night' ? '#D2DCFF' : phase === 'dusk' || phase === 'dawn' ? '#FFD9B0' : '#FFF4E0');
     }
 
     /** 存好的東西：重算擋路的格子；小人剛好被東西壓到就移回房子門口 */
@@ -329,6 +358,7 @@ export class YardWorld {
                 }
                 model = this.buildModel(item);
                 model.userData.uid = item.uid;
+                this.showNightGlow(model);
                 this.models.set(item.uid, model);
                 this.itemHolder.add(model);
             }
@@ -358,14 +388,29 @@ export class YardWorld {
         if (item.kind === 'cabin') return cabinSignature(item, envOf(item, this.view), this.season);
         if (item.kind === 'pond') return pondSignature(item, this.season);
         if (item.kind === 'hill') return hillSignature(item, this.season);
-        return propSignature(item, this.season);
+        if (item.kind === 'waterfall') return waterfallSignature(this.waterfallShape(item), this.season);
+        if (item.kind === 'fence') return fenceSignature({ ...item, links: fenceLinks(this.view, item) }, this.season);
+        return propSignature({ ...item, kind: item.kind }, this.season);
     }
 
     private buildModel(item: YardItem): THREE.Group {
         if (item.kind === 'cabin') return buildCabin(item, envOf(item, this.view), this.season);
         if (item.kind === 'pond') return buildPond(item, this.season);
         if (item.kind === 'hill') return buildHill(item, this.season);
-        return buildProp(item, this.season);
+        if (item.kind === 'waterfall') return buildWaterfall(this.waterfallShape(item), this.season);
+        if (item.kind === 'fence') return buildFence({ ...item, links: fenceLinks(this.view, item) }, this.season);
+        return buildProp({ ...item, kind: item.kind }, this.season);
+    }
+
+    private waterfallShape(item: YardItem & { rot: number }) {
+        return { uid: item.uid, rot: item.rot, drop: waterfallDrop(this.view, item), intoPond: fallsIntoPond(this.view, item) };
+    }
+
+    /** 晚上打開光暈，白天關掉 */
+    private showNightGlow(root: THREE.Object3D) {
+        root.traverse((o) => {
+            if (o.name === NIGHT_GLOW) o.visible = this.night;
+        });
     }
 
     /** 東西在 p 這一點的高度順序（不在上面就是 -1）：高地是它的層數，放在上面的東西再高半層 */
@@ -437,6 +482,49 @@ export class YardWorld {
             box(edge, w, 0.5, d, x, -0.7, z, '#8A6A45', { shadow: false });
         }
         this.scene.add(edge);
+        this.buildSurroundings(half);
+    }
+
+    /** 院子外面的草地和松樹（和房間外圍一樣的亮綠；樹只種在後面兩邊，不擋住院子） */
+    private buildSurroundings(half: number) {
+        const span = this.size * 7;
+        const geometry = new THREE.PlaneGeometry(span, span, 80, 80).rotateX(-Math.PI / 2).toNonIndexed();
+        const random = seeded(777);
+        const greens = YARD_GREENS.map((color) => new THREE.Color(color));
+        const colors: number[] = [];
+        for (let i = 0; i < geometry.attributes.position.count; i += 3) {
+            const color = greens[Math.floor(random() * greens.length)];
+            for (let corner = 0; corner < 3; corner++) colors.push(color.r, color.g, color.b);
+        }
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        geometry.computeVertexNormals();
+        const lawn = new THREE.Mesh(geometry, this.groundMaterial);
+        lawn.position.y = -0.72;
+        lawn.receiveShadow = true;
+        this.scene.add(lawn);
+        this.scene.add(this.outerTrees);
+        this.outerHalf = half;
+    }
+
+    /** 院子外圍的松樹（季節變了要重種） */
+    private plantOuterTrees() {
+        for (const tree of [...this.outerTrees.children]) {
+            this.outerTrees.remove(tree);
+            disposeTree(tree);
+        }
+        const half = this.outerHalf;
+        const random = seeded(911);
+        const count = Math.round(this.size * 0.9);
+        for (let i = 0; i < count; i++) {
+            const along = (random() - 0.5) * (this.size + 6);
+            const out = half + 1.6 + random() * 4.5;
+            // 一半種在後面（-z），一半種在左邊（-x）
+            const [x, z] = i % 2 ? [along, -out] : [-out, along];
+            const tree = buildProp({ uid: `outer${i}`, kind: random() > 0.25 ? 'pine' : 'oak', rot: 0 }, this.season);
+            tree.scale.setScalar(0.85 + random() * 0.45);
+            tree.position.set(x, -0.72, z);
+            this.outerTrees.add(tree);
+        }
     }
 
     private buildHouse() {
@@ -484,6 +572,9 @@ export class YardWorld {
         this.last = now;
         this.time += delta;
         this.stepPlayer(delta);
+        if (!this.reducedMotion) {
+            for (const model of this.models.values()) (model.userData.animate as ((t: number) => void) | undefined)?.(this.time);
+        }
         this.player.position.y = this.playerPosition.y + (this.walking && !this.reducedMotion ? Math.abs(Math.sin(this.time * 12)) * 0.05 : 0);
         this.placeSelection();
         this.placeMarkers();

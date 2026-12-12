@@ -1,5 +1,5 @@
 -- ============================================================
--- 院子小舖：用星幣買院子裡的東西（小木屋、樹、石頭、花叢、池塘、高地），放進倉庫（profiles.yard_inventory）
+-- 院子小舖：用星幣買院子裡的東西（小木屋、樹、石頭、花叢、池塘、高地、瀑布、石燈籠、步道、圍籬），放進倉庫（profiles.yard_inventory）
 -- 前端商品清單：src/features/yard/yardModel.ts 的 YARD_ITEMS（價格必須和下面的表一致，測試會比對）
 --
 -- 第一棟小木屋免費，不用買（set_yard_config 會多算一棟）；階梯不單獨賣，每買一塊高地送一組。
@@ -70,7 +70,11 @@ BEGIN
             ('rock', '石頭', 15, 5),
             ('flower', '花叢', 10, 6),
             ('pond', '池塘', 60, 7),
-            ('hill', '高地', 80, 8)
+            ('hill', '高地', 80, 8),
+            ('waterfall', '瀑布', 120, 9),
+            ('lantern', '石燈籠', 25, 10),
+            ('path', '石板步道', 10, 11),
+            ('fence', '木圍籬', 15, 12)
     ),
     wanted AS (
         SELECT key AS kind, value::text::int AS n FROM jsonb_each(p_items)

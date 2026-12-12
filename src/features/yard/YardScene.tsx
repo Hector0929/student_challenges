@@ -3,7 +3,7 @@ import { canUseWebGL } from '../room/three/RoomWorld';
 import type { SeasonId } from '../cosmetics/cosmetics';
 import { YardWorld } from './YardWorld';
 import type { AvatarConfig } from '../avatar/avatarParts';
-import { isResizable, itemProblem, moveItem, resizeItem, settle, yardItemInfo, YARD_SIZE, type ItemProblem, type YardItem, type YardSeason } from './yardModel';
+import { isResizable, isTileItem, itemProblem, moveItem, resizeItem, settle, yardItemInfo, YARD_SIZE, type ItemProblem, type YardItem, type YardSeason } from './yardModel';
 
 interface YardSceneProps {
     season: YardSeason;
@@ -212,7 +212,9 @@ export const YardScene: React.FC<YardSceneProps> = ({
             tryItem(target, true);
             return;
         }
-        tryItem(moveItem(item, item.x + arrow[0] * 0.5, item.z + arrow[1] * 0.5), true);
+        // 階梯、瀑布、步道、圍籬對齊格子中心：一次一整格（走半格往回會被吸回原地）
+        const n = isTileItem(item) ? 1 : 0.5;
+        tryItem(moveItem(item, item.x + arrow[0] * n, item.z + arrow[1] * n), true);
     };
 
     const ready = webgl && !error;

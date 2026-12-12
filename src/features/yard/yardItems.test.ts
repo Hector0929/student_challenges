@@ -6,7 +6,11 @@ import {
     baseHeight,
     cabinDoorFront,
     findPath,
+    fallsIntoPond,
+    fenceLinks,
     hasLoad,
+    loadProblem,
+    waterfallDrop,
     itemRect,
     nodeHeights,
     settle,
@@ -47,7 +51,7 @@ const blockedAt = (items: YardItem[], x: number, z: number, size = 24) => {
 describe('院子小舖的商品', () => {
     it('每一種都有名字和價格；第一棟小木屋免費', () => {
         const kinds = YARD_ITEMS.map((i) => i.kind);
-        expect(kinds).toEqual(['cabin', 'pine', 'oak', 'sakura', 'rock', 'flower', 'pond', 'hill', 'stairs']);
+        expect(kinds).toEqual(['cabin', 'pine', 'oak', 'sakura', 'rock', 'flower', 'pond', 'hill', 'stairs', 'waterfall', 'lantern', 'path', 'fence']);
         for (const item of YARD_ITEMS.filter((i) => !('bundled' in i))) {
             expect(item.name.length).toBeGreaterThan(0);
             expect(item.price).toBeGreaterThanOrEqual(10);
@@ -362,5 +366,101 @@ describe('高地與階梯', () => {
         const out = normalizeYard({ v: 2, items: [prop('pine', 2.5, 2.5, 't'), { ...hill(3, 3, 'up'), level: 7 }, { ...hill(3, 3, 'low'), level: 1 }] }).items;
         expect(out.map((i) => i.uid)).toEqual(['low', 'up', 't']);
         expect(out.map((i) => ('level' in i ? i.level : null))).toEqual([1, 2, null]);
+    });
+});
+
+describe('瀑布與小裝飾', () => {
+    const hill = (x: number, z: number, uid = `h${x},${z}`, level = 1): YardItem => ({ uid, kind: 'hill', x, z, level });
+    const tile = (kind: 'waterfall' | 'lantern' | 'path' | 'fence' | 'stairs', x: number, z: number, rot = 0, uid = `${kind}${x},${z}`): YardItem => ({ uid, kind, x, z, rot });
+    // 高地 x 2～4、z 2～4
+    const h = hill(3, 3, 'h');
+
+    it('瀑布只能靠在懸崖旁邊，自動轉向高的那邊；平地上不行', () => {
+        expect(moveItem(tile('waterfall', 0.5, 0.5), 2.2, 4.9)).toMatchObject({ x: 2.5, z: 4.5 });
+        expect(settle([h], tile('waterfall', 2.5, 4.5))).toMatchObject({ rot: 2 });
+        expect(settle([h], tile('waterfall', 1.5, 2.5))).toMatchObject({ rot: 1 });
+        expect(itemProblem([h], tile('waterfall', 2.5, 4.5))).toBeNull();
+        expect(itemProblem([h], tile('waterfall', 8.5, 8.5))).toBe('waterfall');
+        expect(itemProblem([], tile('waterfall', 0.5, 0.5))).toBe('waterfall');
+        // 斜對角不算靠著
+        expect(itemProblem([h], tile('waterfall', 4.5, 4.5))).toBe('waterfall');
+    });
+
+    it('瀑布的落差：從懸崖頂一路流到腳下的地', () => {
+        const top = settle([h], hill(3, 3, 'top'));
+        const fall = settle([h, top], tile('waterfall', 2.5, 4.5));
+        expect(waterfallDrop([h, top, fall], fall)).toBe(2);
+        expect(waterfallDrop([h, fall], fall)).toBe(1);
+        // 放在第一層上、靠著第二層：落差一層，底部在第一層
+        const wide = [hill(3, 3, 'a'), hill(3, 5, 'b')];
+        const upper = settle(wide, hill(3, 3, 'up'));
+        const mid = settle([...wide, upper], tile('waterfall', 2.5, 4.5));
+        expect(itemProblem([...wide, upper], mid)).toBeNull();
+        expect(baseHeight([...wide, upper, mid], mid)).toBe(1);
+        expect(waterfallDrop([...wide, upper, mid], mid)).toBe(1);
+    });
+
+    it('瀑布前面那一格是水，不能走；下面可以是池塘', () => {
+        const fall = settle([h], tile('waterfall', 2.5, 4.5));
+        expect(blockedAt([h, fall], 2.5, 4.5)).toBe(true);
+        expect(blockedAt([h, fall], 2.5, 5.5)).toBe(false);
+        const p = pond(3, 5.5, 2, 2);
+        expect(itemProblem([h, p], fall)).toBeNull();
+        expect(itemProblem([h, fall], p)).toBeNull();
+        expect(fallsIntoPond([h, fall, p], fall)).toBe(true);
+        expect(fallsIntoPond([h, fall], fall)).toBe(false);
+        expect(itemProblem([h, fall], prop('rock', 2.5, 4.5))).toBe('onWaterfall');
+    });
+
+    it('有階梯或瀑布靠著的高地不能搬、不能收；疊高也不能讓階梯接不上', () => {
+        const fall = settle([h], tile('waterfall', 2.5, 4.5));
+        expect(hasLoad([h, fall], h)).toBe(true);
+        expect(loadProblem([h, fall], h)).toBe('leaning');
+        expect(itemProblem([h, fall], { ...h, x: 7 })).toBe('leaning');
+        const steps = settle([h], tile('stairs', 2.5, 4.5));
+        expect(loadProblem([h, steps], h)).toBe('leaning');
+        // 在階梯靠著的地方再疊一層，階梯就不是剛好高一層了
+        expect(itemProblem([h, steps], hill(3, 3, 'up'))).toBe('leaning');
+        // 瀑布不怕變高
+        expect(itemProblem([h, fall], hill(3, 3, 'up'))).toBeNull();
+        expect(loadProblem([h, prop('pine', 2.5, 2.5, 't')], h)).toBe('onTop');
+        expect(loadProblem([h], h)).toBeNull();
+    });
+
+    it('燈籠、圍籬擋路；步道可以走；都要整個放在同一層', () => {
+        expect(blockedAt([tile('lantern', 0.5, 0.5)], 0.5, 0.5)).toBe(true);
+        expect(blockedAt([tile('fence', 0.5, 0.5)], 0.5, 0.5)).toBe(true);
+        expect(blockedAt([tile('path', 0.5, 0.5)], 0.5, 0.5)).toBe(false);
+        expect(moveItem(tile('path', 0.5, 0.5), 1.1, 1.9)).toMatchObject({ x: 1.5, z: 1.5 });
+        expect(moveItem(tile('fence', 0.5, 0.5), -0.2, 0.3)).toMatchObject({ x: -0.5, z: 0.5 });
+        expect(moveItem(tile('lantern', 0.5, 0.5), 1.1, 1.9)).toMatchObject({ x: 1, z: 2 });
+        expect(itemProblem([h], tile('path', 2.5, 2.5))).toBeNull();
+        expect(itemProblem([tile('path', 0.5, 0.5, 0, 'p')], tile('fence', 0.5, 0.5))).toBe('onPath');
+        expect(itemProblem([tile('fence', 0.5, 0.5, 0, 'f')], tile('lantern', 0.5, 0.5))).toBe('fence');
+    });
+
+    it('圍籬會連起來：四個方向有沒有同一層的圍籬', () => {
+        const a = tile('fence', 0.5, 0.5, 0, 'a');
+        const b = tile('fence', 1.5, 0.5, 0, 'b');
+        const c = tile('fence', 0.5, 1.5, 0, 'c');
+        // [+z, +x, -z, -x]
+        expect(fenceLinks([a, b, c], a)).toEqual([true, true, false, false]);
+        expect(fenceLinks([a, b, c], b)).toEqual([false, false, false, true]);
+        expect(fenceLinks([a], a)).toEqual([false, false, false, false]);
+        // 高地上的圍籬不會和地上的連
+        const up = tile('fence', 2.5, 3.5, 0, 'up');
+        expect(fenceLinks([h, up, tile('fence', 1.5, 3.5, 0, 'down')], up)).toEqual([false, false, false, false]);
+    });
+
+    it('瀑布旁邊的小木屋算水邊', () => {
+        const fall = settle([h], tile('waterfall', 2.5, 4.5));
+        expect(envOf(cabin({ x: 0.5, z: 6, w: 2, d: 2 }), [h, fall])).toBe('water');
+    });
+
+    it('讀檔：瀑布、步道、圍籬對齊格子中心；沒有懸崖的瀑布搬到懸崖旁邊', () => {
+        const out = normalizeYard({ v: 2, items: [{ uid: 'w', kind: 'waterfall', x: 9, z: 9, rot: 0 }, h, { uid: 'f', kind: 'fence', x: 0.2, z: 0.7, rot: 5 }] }).items;
+        const fall = out.find((i) => i.uid === 'w')!;
+        expect(itemProblem(out, fall)).toBeNull();
+        expect(out.find((i) => i.uid === 'f')).toMatchObject({ x: 0.5, z: 0.5, rot: 0 });
     });
 });

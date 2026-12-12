@@ -17,7 +17,7 @@ import {
     CABIN_ROOFS,
     CABIN_WALLS,
     envOf,
-    hasLoad,
+    loadProblem,
     ITEM_PROBLEM_TEXT,
     itemProblem,
     MAX_HILL_LEVEL,
@@ -27,6 +27,8 @@ import {
     normalizeYard,
     placedCount,
     settle,
+    fallsIntoPond,
+    waterfallDrop,
     withItem,
     yardItemInfo,
     YARD_ITEMS,
@@ -206,11 +208,12 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
     const takeOut = (kind: YardItemKind, stock: YardInventory = inventory) => {
         if (availableCount(kind, stock, items) < 1) return;
         if (items.length >= MAX_YARD_ITEMS) return setProblem(`院子最多放 ${MAX_YARD_ITEMS} 個東西`);
-        // 階梯放在最近放的那塊高地旁邊
+        // 階梯、瀑布放在最近放的那塊高地旁邊
+        const leans = kind === 'stairs' || kind === 'waterfall';
         const lastHill = [...items].reverse().find((i) => i.kind === 'hill');
-        const near = kind === 'stairs' && lastHill ? { x: lastHill.x, z: lastHill.z + 1.5 } : { x: 0.5, z: 2 };
+        const near = leans && lastHill ? { x: lastHill.x, z: lastHill.z + 1.5 } : { x: 0.5, z: 2 };
         const item = newItem(items, kind, near, roomSize, yardSize);
-        if (!item) return setProblem(kind === 'stairs' ? '先放一塊高地，階梯才有地方靠' : '院子沒有空地了，先收一些東西吧');
+        if (!item) return setProblem(leans ? `先放一塊高地，${yardItemInfo(kind).name}才有地方靠` : '院子沒有空地了，先收一些東西吧');
         commit([...items, item]);
         setSelected(item.uid);
         setProblem(null);
@@ -230,16 +233,17 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
 
     const chosen = building ? items.find((i) => i.uid === selected) ?? null : null;
     const chosenCabin = chosen?.kind === 'cabin' ? chosen : null;
-    const chosenLoaded = !!chosen && hasLoad(items, chosen);
+    /** 選到的高地上面或旁邊有東西靠著：不能收 */
+    const chosenLoad = chosen ? loadProblem(items, chosen) : null;
     const storeChosen = () => {
         if (!chosen) return;
-        if (chosenLoaded) return setProblem(ITEM_PROBLEM_TEXT.onTop);
+        if (chosenLoad) return setProblem(ITEM_PROBLEM_TEXT[chosenLoad]);
         commit(items.filter((i) => i.uid !== chosen.uid));
         select(null);
     };
     const rotateChosen = () => {
         if (!chosen || chosen.kind === 'cabin' || chosen.kind === 'pond' || chosen.kind === 'hill') return;
-        // 階梯只能轉到也接得上高地的方向（只有一邊接得上就不會變）
+        // 階梯、瀑布只能轉到也靠得上高地的方向（只有一邊靠得上就不會變）
         const next = settle(items, { ...chosen, rot: (chosen.rot + 1) % 4 });
         commit(withItem(items, next));
     };
@@ -397,13 +401,13 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
                             <div role="group" aria-label={`${yardItemInfo(chosen.kind).name}的動作`} className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
                                 {chosen.kind !== 'cabin' && chosen.kind !== 'pond' && chosen.kind !== 'hill' && (
                                     <button type="button" onClick={rotateChosen} className={choiceClass(false)}>
-                                        <RotateCw size={15} aria-hidden="true" /> {chosen.kind === 'stairs' ? '換方向' : '轉一轉'}
+                                        <RotateCw size={15} aria-hidden="true" /> {chosen.kind === 'stairs' || chosen.kind === 'waterfall' ? '換方向' : '轉一轉'}
                                     </button>
                                 )}
-                                <button type="button" onClick={storeChosen} disabled={chosenLoaded} title={chosenLoaded ? ITEM_PROBLEM_TEXT.onTop : undefined} className={choiceClass(false)}>
+                                <button type="button" onClick={storeChosen} disabled={!!chosenLoad} title={chosenLoad ? ITEM_PROBLEM_TEXT[chosenLoad] : undefined} className={choiceClass(false)}>
                                     <Archive size={15} aria-hidden="true" /> 收回倉庫
                                 </button>
-                                {chosenLoaded && <span className="font-body text-xs text-[#6B5A44]">上面還有東西，先收上面的</span>}
+                                {chosenLoad && <span className="font-body text-xs text-[#6B5A44]">{chosenLoad === 'onTop' ? '上面還有東西，先收上面的' : '旁邊有階梯或瀑布靠著，先收它們'}</span>}
                             </div>
                             {chosenCabin && (
                                 <>
@@ -511,6 +515,13 @@ function describe(item: YardItem, items: YardItem[]) {
     if (item.kind === 'pond') return `池塘（寬 ${item.w}・深 ${item.d}）`;
     if (item.kind === 'hill') return `高地（第 ${item.level} 層）：上面可以放東西，最多疊 ${MAX_HILL_LEVEL} 層`;
     if (item.kind === 'stairs') return '階梯：靠在高地旁邊，小人走這裡上去';
+    if (item.kind === 'waterfall') {
+        const drop = waterfallDrop(items, item);
+        return `瀑布：從 ${drop} 層高的懸崖流下來${fallsIntoPond(items, item) ? '，流進池塘' : ''}`;
+    }
+    if (item.kind === 'lantern') return '石燈籠：天黑了會亮起來';
+    if (item.kind === 'path') return '石板步道：一格一格接成一條路，小人可以走';
+    if (item.kind === 'fence') return '木圍籬：排在一起會自己連起來';
     return `${yardItemInfo(item.kind).name}：拖它可以搬家`;
 }
 

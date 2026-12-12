@@ -1,32 +1,50 @@
 /**
- * 院子裡買來的擺設：松樹、圓圓樹、櫻花樹、石頭、花叢、池塘（積木風，和小木屋同一套 kit）。
- * 原點在格子中心的地面，同一個編號每次長得一樣（用 uid 當亂數種子）。
+ * 院子裡買來的擺設：松樹、圓圓樹、櫻花樹、石頭、花叢、池塘、高地、階梯、瀑布、石燈籠、步道、圍籬
+ * （積木風，和小木屋同一套 kit）。原點在格子中心的地面，同一個編號每次長得一樣（用 uid 當亂數種子）。
+ *
+ * 晚上才亮的光暈取名 NIGHT_GLOW，引擎依時間打開或關掉；
+ * 會動的東西（瀑布）在 userData.animate 放一個 (秒數) => void，減少動態時引擎不呼叫。
  */
 import * as THREE from 'three';
-import { box, hashSeed, part, seeded } from './kit';
+import { box, glow, hashSeed, NIGHT_GLOW, part, seeded } from './kit';
 import type { HillItem, PondItem, PropItem, YardSeason } from '../yard/yardModel';
 
-type PropShape = Pick<PropItem, 'uid' | 'kind' | 'rot'>;
+type PropShape = Pick<PropItem, 'uid' | 'rot'> & { kind: BuilderKind };
 type PondShape = Pick<PondItem, 'uid' | 'w' | 'd'>;
 
 function buildPine(g: THREE.Group, season: YardSeason, rnd: () => number) {
+    // 三層低多邊形的亮綠松樹（和房間外圍的樹同一種綠），下層深、上層亮
     const s = 0.92 + rnd() * 0.2;
-    part(g, 'cyl', 0.36 * s, 0.85 * s, 0.36 * s, 0, 0, 0, '#76502F');
-    const lower = season === 'autumn' ? '#8E9A3E' : rnd() > 0.5 ? '#3E8D3A' : '#4C9A3E';
-    const upper = season === 'autumn' ? '#A7A64A' : '#5AA241';
-    part(g, 'cone', 1.6 * s, 2.2 * s, 1.6 * s, 0, 0.5 * s, 0, lower, { ry: rnd() * Math.PI });
-    part(g, 'cone', 1.12 * s, 1.65 * s, 1.12 * s, 0, 1.15 * s, 0, upper, { ry: rnd() * Math.PI });
-    if (season === 'winter') part(g, 'cone', 0.8 * s, 1.05 * s, 0.8 * s, 0, 1.78 * s, 0, '#E8F1EB');
+    part(g, 'cyl', 0.3 * s, 0.75 * s, 0.3 * s, 0, 0, 0, '#7C4D2B');
+    const greens = season === 'autumn' ? ['#5E9437', '#6FA43E', '#86B24A'] : ['#46912B', '#56A637', '#6CC56E'];
+    const tiers = [
+        [1.6, 1.35, 0.42],
+        [1.28, 1.2, 0.98],
+        [0.92, 1.05, 1.5],
+    ] as const;
+    tiers.forEach(([w, h, y], i) => {
+        part(g, 'cone', w * s, h * s, w * s, (rnd() - 0.5) * 0.06, y * s, (rnd() - 0.5) * 0.06, greens[i], { ry: rnd() * Math.PI });
+        if (season === 'winter') part(g, 'cone', w * 0.62 * s, h * 0.5 * s, w * 0.62 * s, 0, (y + h * 0.5) * s, 0, '#F1F7F3', { ry: rnd() * Math.PI, shadow: false });
+    });
 }
 
 function buildOak(g: THREE.Group, season: YardSeason, rnd: () => number) {
     const s = 0.9 + rnd() * 0.2;
-    part(g, 'cyl', 0.34 * s, 1.1 * s, 0.34 * s, 0, 0, 0, '#7A5232');
-    const leaves = { spring: ['#79C04E', '#8ACB57'], summer: ['#4F9E3C', '#5FAE45'], autumn: ['#D9832F', '#E6A93A'], winter: ['#9C8F74', '#AFA389'] }[season];
-    part(g, 'ball', 1.5 * s, 1.3 * s, 1.5 * s, 0, 1.55 * s, 0, leaves[0], { center: true });
-    part(g, 'ball', 0.95 * s, 0.85 * s, 0.95 * s, 0.42 * s, 2.0 * s, -0.2 * s, leaves[1], { center: true });
-    part(g, 'ball', 0.8 * s, 0.7 * s, 0.8 * s, -0.45 * s, 1.85 * s, 0.25 * s, leaves[1], { center: true });
-    if (season === 'winter') part(g, 'ball', 1.0 * s, 0.45 * s, 1.0 * s, 0.05 * s, 2.25 * s, 0, '#EEF4F0', { center: true, shadow: false });
+    part(g, 'cyl', 0.32 * s, 1.1 * s, 0.32 * s, 0, 0, 0, '#7C4D2B');
+    part(g, 'cyl', 0.13 * s, 0.6 * s, 0.13 * s, 0.22 * s, 0.85 * s, 0, '#7C4D2B', { rz: -0.7 });
+    part(g, 'cyl', 0.13 * s, 0.55 * s, 0.13 * s, -0.2 * s, 0.9 * s, 0.05 * s, '#7C4D2B', { rz: 0.7 });
+    const leaves = { spring: ['#6CB842', '#86CC55', '#9AD866'], summer: ['#4FA23A', '#5FB646', '#72C653'], autumn: ['#D9832F', '#E6A93A', '#F0C14C'], winter: ['#A89C80', '#B8AD93', '#C7BEA8'] }[season];
+    // 下面深一點、上面亮一點，一團一團的樹冠
+    const clusters = [
+        [0, 1.5, 0, 1.45, 0],
+        [0.42, 1.75, 0.2, 0.95, 1],
+        [-0.42, 1.72, -0.15, 0.95, 1],
+        [0.1, 1.85, -0.45, 0.95, 1],
+        [-0.15, 2.2, 0.15, 1.0, 2],
+        [0.35, 2.3, -0.1, 0.7, 2],
+    ] as const;
+    for (const [x, y, z, r, tone] of clusters) part(g, 'ball', r * s, r * 0.85 * s, r * s, x * s, y * s, z * s, leaves[tone], { center: true, ry: rnd() * 3 });
+    if (season === 'winter') part(g, 'ball', 1.0 * s, 0.4 * s, 1.0 * s, 0, 2.55 * s, 0, '#F1F7F3', { center: true, shadow: false });
 }
 
 function buildSakura(g: THREE.Group, season: YardSeason, rnd: () => number) {
@@ -45,11 +63,16 @@ function buildSakura(g: THREE.Group, season: YardSeason, rnd: () => number) {
 }
 
 function buildRock(g: THREE.Group, season: YardSeason, rnd: () => number) {
-    const color = rnd() > 0.5 ? '#A3A6A8' : '#BCB8A5';
-    part(g, 'rock', 0.85, 0.55, 0.7, 0, -0.02, 0, color, { ry: rnd() * Math.PI });
-    part(g, 'rock', 0.42, 0.3, 0.38, 0.36, -0.02, 0.26, color, { ry: rnd() * Math.PI });
-    if (season === 'winter') part(g, 'ball', 0.5, 0.14, 0.4, -0.05, 0.47, 0, '#EEF4F0', { center: true, shadow: false });
-    else part(g, 'ball', 0.3, 0.08, 0.26, -0.12, 0.48, 0.05, '#6E9A45', { center: true, shadow: false });
+    const colors = rnd() > 0.5 ? ['#B4B7B9', '#9FA3A6'] : ['#C6C1AE', '#AFAA97'];
+    part(g, 'rock', 0.82, 0.58, 0.7, -0.04, -0.02, 0, colors[0], { ry: rnd() * Math.PI });
+    part(g, 'rock', 0.44, 0.34, 0.4, 0.36, -0.02, 0.24, colors[1], { ry: rnd() * Math.PI });
+    part(g, 'rock', 0.26, 0.2, 0.24, -0.38, -0.02, 0.3, colors[1], { ry: rnd() * Math.PI });
+    for (let i = 0; i < 3; i++) part(g, 'rock', 0.1, 0.07, 0.1, (rnd() - 0.5) * 0.9, 0, 0.35 + rnd() * 0.1, '#C9CBC8', { ry: rnd() * 3, shadow: false });
+    if (season === 'winter') part(g, 'ball', 0.52, 0.14, 0.42, -0.05, 0.5, 0, '#F1F7F3', { center: true, shadow: false });
+    else {
+        part(g, 'ball', 0.34, 0.09, 0.28, -0.12, 0.5, 0.05, '#6FB03C', { center: true, shadow: false });
+        for (let i = 0; i < 3; i++) part(g, 'cone', 0.06, 0.18, 0.06, -0.45 + i * 0.08, 0, -0.25 + rnd() * 0.1, '#5FA63A', { shadow: false });
+    }
 }
 
 function buildFlower(g: THREE.Group, season: YardSeason, rnd: () => number) {
@@ -72,7 +95,41 @@ function buildStairs(g: THREE.Group, season: YardSeason, rnd: () => number) {
     }
 }
 
-const BUILDERS = { pine: buildPine, oak: buildOak, sakura: buildSakura, rock: buildRock, flower: buildFlower, stairs: buildStairs } as const;
+export { NIGHT_GLOW };
+/** 光暈共用一份材質（不會被 disposeTree 釋放） */
+const HALO = new THREE.MeshBasicMaterial({ color: '#FFB060', transparent: true, opacity: 0.13, depthWrite: false, blending: THREE.AdditiveBlending });
+function halo(g: THREE.Object3D, r: number, x: number, y: number, z: number) {
+    const m = part(g, 'ball', r, r, r, x, y, z, HALO, { center: true, shadow: false });
+    m.name = NIGHT_GLOW;
+    m.visible = false;
+    m.receiveShadow = false;
+    return m;
+}
+
+/** 石燈籠：石座、燈室（會發光）、屋頂形的蓋子；晚上有光暈 */
+function buildLantern(g: THREE.Group, season: YardSeason, rnd: () => number) {
+    const stone = rnd() > 0.5 ? '#A9A59B' : '#B5B0A2';
+    box(g, 0.5, 0.12, 0.5, 0, 0, 0, '#9A958A');
+    box(g, 0.18, 0.42, 0.18, 0, 0.12, 0, stone);
+    box(g, 0.38, 0.08, 0.38, 0, 0.54, 0, stone);
+    box(g, 0.3, 0.26, 0.3, 0, 0.62, 0, stone);
+    box(g, 0.2, 0.18, 0.32, 0, 0.66, 0, glow('#FFB45C', 0.9), { shadow: false });
+    box(g, 0.32, 0.18, 0.2, 0, 0.66, 0, glow('#FFB45C', 0.9), { shadow: false });
+    part(g, 'pyramid', 0.62, 0.22, 0.62, 0, 0.88, 0, season === 'winter' ? '#E8F1EB' : stone, { ry: Math.PI / 4 });
+    part(g, 'ball', 0.1, 0.1, 0.1, 0, 1.13, 0, stone, { center: true, shadow: false });
+    halo(g, 1.3, 0, 0.75, 0);
+}
+
+/** 石板步道：一格裡兩三塊扁平的石板（可以一格一格連成一條路） */
+function buildPath(g: THREE.Group, season: YardSeason, rnd: () => number) {
+    const colors = season === 'winter' ? ['#D5D9DA', '#E2E5E5'] : ['#C2B9A3', '#B1A991', '#CFC6AE'];
+    const layout = rnd() > 0.5 ? [[-0.2, -0.18, 0.5, 0.44], [0.22, 0.2, 0.44, 0.5]] : [[-0.18, 0.2, 0.52, 0.42], [0.2, -0.2, 0.46, 0.46], [0.3, 0.32, 0.22, 0.2]];
+    for (const [x, z, w, d] of layout) part(g, 'cyl', w, 0.05, d, x, 0, z, colors[Math.floor(rnd() * colors.length)], { ry: rnd() * Math.PI, shadow: false });
+    if (season !== 'winter') for (let i = 0; i < 3; i++) box(g, 0.08, 0.06, 0.08, (rnd() - 0.5) * 0.9, 0, (rnd() - 0.5) * 0.9, '#5E9E44', { shadow: false });
+}
+
+const BUILDERS = { pine: buildPine, oak: buildOak, sakura: buildSakura, rock: buildRock, flower: buildFlower, stairs: buildStairs, lantern: buildLantern, path: buildPath } as const;
+type BuilderKind = keyof typeof BUILDERS;
 
 /** 一層高地有多高（世界座標） */
 export const LEVEL_HEIGHT = 1;
@@ -96,8 +153,8 @@ export function buildPond(item: PondShape, season: YardSeason): THREE.Group {
     const { w, d } = item;
     part(g, 'cyl', w, 0.16, d, 0, 0.02, 0, '#9C8D65', { center: true, shadow: false });
     part(g, 'cyl', w - 0.3, 0.12, d - 0.3, 0, 0.08, 0, '#4D9A56', { center: true, shadow: false });
-    part(g, 'cyl', w - 0.55, 0.1, d - 0.55, 0, 0.14, 0, season === 'winter' ? '#BFDDEB' : '#3C91C0', { center: true, shadow: false });
-    part(g, 'cyl', (w - 0.55) * 0.7, 0.04, (d - 0.55) * 0.65, -0.12, 0.2, -0.1, season === 'winter' ? '#DDEEF5' : '#55A9D4', { center: true, shadow: false });
+    part(g, 'cyl', w - 0.55, 0.1, d - 0.55, 0, 0.14, 0, season === 'winter' ? '#CFE6F0' : '#3F9BD3', { center: true, shadow: false });
+    part(g, 'cyl', (w - 0.55) * 0.7, 0.04, (d - 0.55) * 0.65, -0.12, 0.2, -0.1, season === 'winter' ? '#E3F1F7' : '#5BB2E0', { center: true, shadow: false });
     const rnd = seeded(hashSeed(item.uid));
     // 石岸上的小石頭
     const stones = Math.round((w + d) * 1.2);
@@ -106,10 +163,20 @@ export function buildPond(item: PondShape, season: YardSeason): THREE.Group {
         part(g, 'rock', 0.26, 0.18, 0.22, Math.cos(a) * (w / 2 - 0.1), 0.02, Math.sin(a) * (d / 2 - 0.1), i % 2 ? '#A3A6A8' : '#BCB8A5', { ry: rnd() * 3, shadow: false });
     }
     if (season !== 'winter') {
-        // 荷葉
+        // 荷葉，有的開一朵粉紅色的花
         for (let i = 0; i < Math.min(3, w + d - 3); i++) {
-            part(g, 'cyl', 0.34, 0.03, 0.34, (rnd() - 0.5) * (w - 1.2), 0.22, (rnd() - 0.5) * (d - 1.2), '#6FAF3C', { center: true, shadow: false });
+            const x = (rnd() - 0.5) * (w - 1.2);
+            const z = (rnd() - 0.5) * (d - 1.2);
+            part(g, 'cyl', 0.36, 0.03, 0.36, x, 0.22, z, '#6FB03C', { center: true, shadow: false });
+            if (i === 0) part(g, 'ball', 0.14, 0.12, 0.14, x + 0.05, 0.28, z, '#F6A6C1', { center: true, shadow: false });
         }
+        // 岸邊的蘆葦
+        for (let i = 0; i < 5; i++) {
+            const a = -Math.PI * 0.75 + i * 0.12;
+            part(g, 'cone', 0.07, 0.5 + rnd() * 0.25, 0.07, Math.cos(a) * (w / 2 - 0.3), 0.08, Math.sin(a) * (d / 2 - 0.3), i % 2 ? '#5FA63A' : '#7DBB4A', { shadow: false });
+        }
+        // 水面的反光
+        part(g, 'cyl', 0.5, 0.02, 0.12, (w - 0.55) * 0.18, 0.205, (d - 0.55) * 0.12, '#A8DDF5', { center: true, shadow: false, ry: 0.4 });
     }
     return g;
 }
@@ -148,3 +215,104 @@ export function buildHill(item: HillShape, season: YardSeason): THREE.Group {
     return g;
 }
 export const hillSignature = (item: HillShape, season: YardSeason) => ['hill', item.uid, item.level, season].join('|');
+
+/* ============================================================
+ * 瀑布：靠在懸崖上，從 drop 層高的地方流到腳下；模型往 +z 靠著懸崖（轉 rot × 90 度）
+ * ============================================================ */
+export interface WaterfallShape {
+    uid: string;
+    rot: number;
+    /** 懸崖有幾層高 */
+    drop: number;
+    /** 下面是池塘：直接流進去，不另外做水潭 */
+    intoPond: boolean;
+}
+export function buildWaterfall(item: WaterfallShape, season: YardSeason): THREE.Group {
+    const g = new THREE.Group();
+    g.name = 'waterfall';
+    g.userData.signature = waterfallSignature(item, season);
+    g.rotation.y = (item.rot * Math.PI) / 2;
+    const frozen = season === 'winter';
+    const top = Math.max(1, item.drop) * LEVEL_HEIGHT;
+    const water = frozen ? '#CDE6F1' : '#4FA7D8';
+    const light = frozen ? '#E6F3F8' : '#8FD0F0';
+    const rnd = seeded(hashSeed(item.uid));
+    // 懸崖頂的出水口和往下的水幕（貼著懸崖面 z = 0.5）
+    box(g, 0.82, 0.06, 0.4, 0, top - 0.02, 0.66, light, { shadow: false });
+    box(g, 0.78, top - 0.04, 0.1, 0, 0.04, 0.44, water, { shadow: false });
+    box(g, 0.5, top - 0.1, 0.04, 0.06, 0.08, 0.38, light, { shadow: false });
+    for (const x of [-0.46, 0.46]) part(g, 'rock', 0.22, 0.2, 0.24, x, top - 0.12, 0.5, '#8E8A80', { ry: rnd() * 3, shadow: false });
+    if (frozen) {
+        // 結冰：水幕停住，懸崖頂垂下冰柱
+        for (let i = 0; i < 5; i++) part(g, 'cone', 0.08, 0.3 + rnd() * 0.25, 0.08, -0.3 + i * 0.15, top - 0.5, 0.36, '#F2F9FC', { rx: Math.PI, shadow: false });
+    } else {
+        // 往下流的白色水紋（會動）
+        const streaks = new THREE.Group();
+        streaks.name = 'streaks';
+        const lines = [-0.26, -0.06, 0.14, 0.3].map((x) => {
+            const m = box(streaks, 0.05, 0.36, 0.02, x, 0, 0.37, '#E8F7FF', { shadow: false });
+            m.userData.phase = rnd();
+            return m;
+        });
+        g.add(streaks);
+        const span = top - 0.4;
+        const place = (t: number) => {
+            for (const m of lines) m.position.y = 0.2 + span - ((t * 0.9 + (m.userData.phase as number) * span) % span) + 0.18;
+        };
+        place(0);
+        g.userData.animate = place;
+    }
+    if (!item.intoPond) {
+        // 落水處的小水潭和石頭
+        part(g, 'cyl', 1.0, 0.06, 0.86, 0, 0, 0.02, '#9C8D65', { center: false, shadow: false });
+        part(g, 'cyl', 0.8, 0.06, 0.68, 0, 0.03, 0.04, water, { shadow: false });
+        for (let i = 0; i < 4; i++) {
+            const a = Math.PI * (0.2 + i * 0.2) + Math.PI;
+            part(g, 'rock', 0.2, 0.14, 0.18, Math.cos(a) * 0.46, 0.01, 0.04 + Math.sin(a) * 0.4, '#A3A6A8', { ry: rnd() * 3, shadow: false });
+        }
+    }
+    if (!frozen) {
+        // 水花：幾顆白色小球，會一縮一放
+        const splash = new THREE.Group();
+        splash.name = 'splash';
+        const drops = [[-0.2, 0.3], [0.05, 0.22], [0.24, 0.32]].map(([x, z]) => part(splash, 'ball', 0.18, 0.12, 0.18, x, 0.12, z, '#F2FBFF', { center: true, shadow: false }));
+        g.add(splash);
+        const flow = g.userData.animate as (t: number) => void;
+        g.userData.animate = (t: number) => {
+            flow(t);
+            drops.forEach((m, i) => m.scale.setScalar(0.14 + 0.06 * Math.abs(Math.sin(t * 5 + i * 1.7))));
+        };
+    }
+    return g;
+}
+export const waterfallSignature = (item: WaterfallShape, season: YardSeason) => ['waterfall', item.uid, item.rot, item.drop, item.intoPond, season].join('|');
+
+/* ============================================================
+ * 木圍籬：一格一段，中間一根柱子，往有圍籬的方向伸出橫木（自動連起來、轉角）
+ * links 是 [+z, +x, -z, -x]；都沒有連的時候照 rot 擺一段直的
+ * ============================================================ */
+export interface FenceShape {
+    uid: string;
+    rot: number;
+    links: readonly boolean[];
+}
+export function buildFence(item: FenceShape, season: YardSeason): THREE.Group {
+    const g = new THREE.Group();
+    g.name = 'fence';
+    g.userData.signature = fenceSignature(item, season);
+    const wood = hashSeed(item.uid) % 2 ? '#A0703F' : '#966A3D';
+    box(g, 0.14, 0.72, 0.14, 0, 0, 0, '#7E5631');
+    if (season === 'winter') box(g, 0.17, 0.06, 0.17, 0, 0.72, 0, '#EEF4F0', { shadow: false });
+    const links = item.links.some(Boolean) ? item.links : item.rot % 2 ? [false, true, false, true] : [true, false, true, false];
+    links.forEach((on, dir) => {
+        if (!on) return;
+        const alongX = dir % 2 === 1;
+        const sign = dir === 0 || dir === 1 ? 1 : -1;
+        for (const y of [0.24, 0.52]) {
+            if (alongX) box(g, 0.5, 0.1, 0.06, sign * 0.25, y, 0, wood);
+            else box(g, 0.06, 0.1, 0.5, 0, y, sign * 0.25, wood);
+        }
+    });
+    return g;
+}
+export const fenceSignature = (item: FenceShape, season: YardSeason) => ['fence', item.uid, item.rot, item.links.map(Number).join(''), season].join('|');

@@ -224,7 +224,7 @@ export const CABIN_ENV_TEXT: Record<CabinEnv, string> = {
 };
 
 /* ============================================================
- * 院子裡的東西：小木屋、樹、石頭、花叢、池塘
+ * 院子裡的東西：小木屋、樹、石頭、花叢、池塘、高地、瀑布、小裝飾
  * 一開始院子是空的；除了第一棟小木屋，全部要用星幣買（價格以 add_yard_items.sql 為準）。
  * ============================================================ */
 export const YARD_ITEMS = [
@@ -238,6 +238,10 @@ export const YARD_ITEMS = [
     { kind: 'hill', name: '高地', unit: '塊', price: 80 },
     /** 不單獨賣：每買一塊高地送一組 */
     { kind: 'stairs', name: '階梯', unit: '組', price: 0, bundled: 'hill' },
+    { kind: 'waterfall', name: '瀑布', unit: '道', price: 120 },
+    { kind: 'lantern', name: '石燈籠', unit: '盞', price: 25 },
+    { kind: 'path', name: '石板步道', unit: '塊', price: 10 },
+    { kind: 'fence', name: '木圍籬', unit: '段', price: 15 },
 ] as const;
 export type YardItemKind = (typeof YARD_ITEMS)[number]['kind'];
 export type PropKind = Exclude<YardItemKind, 'cabin' | 'pond' | 'hill'>;
@@ -255,7 +259,10 @@ interface ItemBase {
 }
 export type CabinItem = ItemBase & Cabin & { kind: 'cabin' };
 export type PondItem = ItemBase & { kind: 'pond'; w: number; d: number };
-/** 樹、石頭、花叢、階梯：一格大小，rot 是轉了幾個 90 度（0～3）；階梯的 rot 是往哪邊爬（見 STAIR_DIRS） */
+/**
+ * 樹、石頭、花叢、燈籠、階梯、瀑布、步道、圍籬：一格大小，rot 是轉了幾個 90 度（0～3）。
+ * 階梯的 rot 是往哪邊爬、瀑布的 rot 是靠著哪邊的懸崖（都見 STAIR_DIRS）。
+ */
 export type PropItem = ItemBase & { kind: PropKind; rot: number };
 /** 高地：2×2，level 是頂面在第幾層（1～3，疊在別的高地上就比較高） */
 export type HillItem = ItemBase & { kind: 'hill'; level: number };
@@ -272,7 +279,27 @@ export const EMPTY_YARD: YardConfig = { v: 2, items: [] };
 /** 倉庫：每一種總共買了幾個（profiles.yard_inventory；放出來的也算在裡面） */
 export type YardInventory = Partial<Record<YardItemKind, number>>;
 
-export type ItemProblem = 'outside' | 'house' | 'cabin' | 'pond' | 'tree' | 'rock' | 'flower' | 'onStairs' | 'door' | 'path' | 'uneven' | 'tooHigh' | 'stairs' | 'onTop';
+export type ItemProblem =
+    | 'outside'
+    | 'house'
+    | 'cabin'
+    | 'pond'
+    | 'tree'
+    | 'rock'
+    | 'flower'
+    | 'onStairs'
+    | 'onWaterfall'
+    | 'lantern'
+    | 'onPath'
+    | 'fence'
+    | 'door'
+    | 'path'
+    | 'uneven'
+    | 'tooHigh'
+    | 'stairs'
+    | 'waterfall'
+    | 'onTop'
+    | 'leaning';
 export const ITEM_PROBLEM_TEXT: Record<ItemProblem, string> = {
     outside: '超出院子了',
     house: '太靠近房子了',
@@ -282,14 +309,42 @@ export const ITEM_PROBLEM_TEXT: Record<ItemProblem, string> = {
     rock: '壓到石頭了',
     flower: '壓到花叢了',
     onStairs: '壓到階梯了',
+    onWaterfall: '碰到瀑布了',
+    lantern: '碰到燈籠了',
+    onPath: '壓到步道了',
+    fence: '碰到圍籬了',
     door: '門口被擋住了，走不進去',
     path: '會擋住小木屋的門口',
     uneven: '高低不平，要整個放在同一層上',
     tooHigh: `高地最多疊 ${MAX_HILL_LEVEL} 層`,
     stairs: '階梯要靠在高一層的地旁邊',
+    waterfall: '瀑布要靠在懸崖旁邊',
     onTop: '上面還有東西，先把上面的收起來',
+    leaning: '旁邊有靠著它的階梯或瀑布，先收起來',
 };
-const OVERLAP_PROBLEM: Record<YardItemKind, ItemProblem> = { cabin: 'cabin', pond: 'pond', pine: 'tree', oak: 'tree', sakura: 'tree', rock: 'rock', flower: 'flower', stairs: 'onStairs', hill: 'uneven' };
+const OVERLAP_PROBLEM: Record<YardItemKind, ItemProblem> = {
+    cabin: 'cabin',
+    pond: 'pond',
+    pine: 'tree',
+    oak: 'tree',
+    sakura: 'tree',
+    rock: 'rock',
+    flower: 'flower',
+    stairs: 'onStairs',
+    hill: 'uneven',
+    waterfall: 'onWaterfall',
+    lantern: 'lantern',
+    path: 'onPath',
+    fence: 'fence',
+};
+/** 對齊格子中心的東西（一整格一個） */
+const TILE_KINDS = new Set<YardItemKind>(['stairs', 'waterfall', 'path', 'fence']);
+/** 對齊格子中心、一次搬一整格的東西 */
+export const isTileItem = (item: YardItem) => TILE_KINDS.has(item.kind);
+/** 靠著高一層的地才放得住的東西 */
+const isLeaner = (item: YardItem): item is PropItem => item.kind === 'stairs' || item.kind === 'waterfall';
+/** 瀑布可以流進池塘：這兩種可以疊在一起 */
+const canShare = (a: YardItem, b: YardItem) => (a.kind === 'waterfall' && b.kind === 'pond') || (a.kind === 'pond' && b.kind === 'waterfall');
 const isTree = (kind: YardItemKind) => kind === 'pine' || kind === 'oak' || kind === 'sakura';
 
 const snapHalf = (n: number) => Math.round(n * 2) / 2;
@@ -327,14 +382,18 @@ const markEllipse = (set: Set<string>, size: number, cx: number, cz: number, rx:
 const markRect = (set: Set<string>, size: number, cx: number, cz: number, hx: number, hz: number) =>
     markNodes(set, size, cx, cz, Math.max(hx, hz) + 0.5, (dx, dz) => Math.abs(dx) <= hx && Math.abs(dz) <= hz);
 
-/** 院子裡走不過去的格子（0.5 格網格）：房子、小木屋、池塘、樹、石頭；花叢、高地頂面、階梯可以走（高低差另外看 nodeHeights） */
+/**
+ * 院子裡走不過去的格子（0.5 格網格）：房子、小木屋、池塘、樹、石頭、燈籠、圍籬、瀑布前面的水。
+ * 花叢、步道、高地頂面、階梯可以走（高低差另外看 nodeHeights）。
+ */
 export function yardBlocked(items: readonly YardItem[], size: number = YARD_SIZE): Set<string> {
     const set = new Set<string>();
     markRect(set, size, HOUSE_CENTER.x, HOUSE_CENTER.z, 2.5, 2.25);
     for (const item of items) {
         if (item.kind === 'cabin') markRect(set, size, item.x, item.z, item.w / 2 + 0.15, item.d / 2 + 0.15);
         else if (item.kind === 'pond') markEllipse(set, size, item.x, item.z, item.w / 2 - 0.1, item.d / 2 - 0.1);
-        else if (item.kind !== 'flower' && item.kind !== 'hill' && item.kind !== 'stairs') markEllipse(set, size, item.x, item.z, 0.45, 0.45);
+        else if (item.kind === 'waterfall' || item.kind === 'fence') markRect(set, size, item.x, item.z, 0.45, 0.45);
+        else if (item.kind !== 'flower' && item.kind !== 'hill' && item.kind !== 'stairs' && item.kind !== 'path') markEllipse(set, size, item.x, item.z, 0.45, 0.45);
     }
     return set;
 }
@@ -386,33 +445,65 @@ export function baseHeight(items: readonly YardItem[], item: YardItem): number {
 export function settle<T extends YardItem>(others: readonly YardItem[], item: T): T {
     const terrain = terrainOf(others.filter((i) => i.uid !== item.uid));
     if (item.kind === 'hill') return { ...item, level: Math.max(...heightsUnder(terrain, itemRect(item))) + 1 };
-    if (item.kind === 'stairs') {
-        const ix = Math.floor(item.x);
-        const iz = Math.floor(item.z);
-        const here = terrain.get(tileKey(ix, iz)) ?? 0;
+    if (isLeaner(item)) {
         for (let k = 0; k < 4; k++) {
             const rot = (item.rot + k) % 4;
-            const [dx, dz] = STAIR_DIRS[rot];
-            if ((terrain.get(tileKey(ix + dx, iz + dz)) ?? 0) === here + 1) return { ...item, rot };
+            if (leanOk(terrain, { ...item, rot })) return { ...item, rot };
         }
     }
     return item;
 }
 
-/** 階梯有沒有接到高一層的地（rot 那個方向） */
-function stairsOk(terrain: ReadonlyMap<string, number>, item: PropItem) {
+/** rot 那個方向的鄰格比腳下高多少 */
+function leanRise(terrain: ReadonlyMap<string, number>, item: PropItem) {
     const ix = Math.floor(item.x);
     const iz = Math.floor(item.z);
     const [dx, dz] = STAIR_DIRS[item.rot] ?? STAIR_DIRS[0];
-    return (terrain.get(tileKey(ix + dx, iz + dz)) ?? 0) === (terrain.get(tileKey(ix, iz)) ?? 0) + 1;
+    return (terrain.get(tileKey(ix + dx, iz + dz)) ?? 0) - (terrain.get(tileKey(ix, iz)) ?? 0);
+}
+/** 階梯要剛好接到高一層的地；瀑布要靠著比腳下高的懸崖（多高都可以） */
+function leanOk(terrain: ReadonlyMap<string, number>, item: PropItem) {
+    const rise = leanRise(terrain, item);
+    return item.kind === 'stairs' ? rise === 1 : rise > 0;
+}
+const stairsOk = leanOk;
+
+/** 瀑布從懸崖頂流到腳下有幾層高（沒有靠著懸崖是 0） */
+export function waterfallDrop(items: readonly YardItem[], item: YardItem): number {
+    if (item.kind !== 'waterfall') return 0;
+    return Math.max(0, leanRise(terrainOf(items.filter((i) => i.uid !== item.uid)), item));
 }
 
-/** 高地上面有沒有東西（有的話不能搬、不能收） */
-export function hasLoad(items: readonly YardItem[], hill: YardItem): boolean {
+/** 瀑布下面剛好是池塘：直接流進池塘，不另外做水潭 */
+export function fallsIntoPond(items: readonly YardItem[], item: YardItem): boolean {
+    if (item.kind !== 'waterfall') return false;
+    const r = itemRect(item);
+    return items.some((i) => i.kind === 'pond' && overlaps(r, itemRect(i)));
+}
+
+/** before 裡靠得好好的階梯、瀑布，換成 after 的地形以後還靠得住嗎 */
+function breaksLean(before: readonly YardItem[], after: readonly YardItem[]) {
+    const was = terrainOf(before);
+    const now = terrainOf(after);
+    return after.some((i) => isLeaner(i) && leanOk(was, i) && !leanOk(now, i));
+}
+
+/** 高地正上方有沒有東西 */
+function hasTopLoad(items: readonly YardItem[], hill: YardItem) {
     if (hill.kind !== 'hill') return false;
     const r = itemRect(hill);
     return items.some((i) => i.uid !== hill.uid && overlaps(r, itemRect(i)) && (i.kind !== 'hill' || i.level > hill.level));
 }
+
+/** 高地為什麼不能收：上面有東西（onTop）、旁邊有階梯或瀑布靠著（leaning） */
+export function loadProblem(items: readonly YardItem[], hill: YardItem): 'onTop' | 'leaning' | null {
+    if (hill.kind !== 'hill') return null;
+    if (hasTopLoad(items, hill)) return 'onTop';
+    if (breaksLean(items, items.filter((i) => i.uid !== hill.uid))) return 'leaning';
+    return null;
+}
+/** 高地上面或旁邊有沒有靠著它的東西（有的話不能搬、不能收） */
+export const hasLoad = (items: readonly YardItem[], hill: YardItem) => loadProblem(items, hill) !== null;
 
 /** 尋路用的每一格高度：高地頂面是層數；階梯從低的一邊慢慢升到高的一邊 */
 export function nodeHeights(items: readonly YardItem[], size: number = YARD_SIZE): Map<string, number> {
@@ -456,15 +547,17 @@ export function itemProblem(items: readonly YardItem[], raw: YardItem, roomSize 
     if (r.x0 < -half || r.x1 > half || r.z0 < -half || r.z1 > half) return 'outside';
     if (overlaps(r, HOUSE_ZONE)) return 'house';
     const original = items.find((i) => i.uid === item.uid);
-    if (original && hasLoad(items, original) && (original.x !== item.x || original.z !== item.z)) return 'onTop';
-    const hit = others.find((other) => other.kind !== 'hill' && overlaps(r, itemRect(other)));
+    if (original && hasTopLoad(items, original) && (original.x !== item.x || original.z !== item.z)) return 'onTop';
+    const hit = others.find((other) => other.kind !== 'hill' && !canShare(item, other) && overlaps(r, itemRect(other)));
     if (hit) return OVERLAP_PROBLEM[hit.kind];
     const terrain = terrainOf(others);
     const under = heightsUnder(terrain, r);
     if (under.some((h) => h !== under[0])) return 'uneven';
     if (item.kind === 'hill' && item.level > MAX_HILL_LEVEL) return 'tooHigh';
     if (item.kind === 'stairs' && !stairsOk(terrain, item)) return 'stairs';
+    if (item.kind === 'waterfall' && !leanOk(terrain, item)) return 'waterfall';
     const all = [...others, item];
+    if (item.kind === 'hill' && breaksLean(items, all)) return 'leaning';
     const cabins = all.filter((i): i is CabinItem => i.kind === 'cabin');
     if (!cabins.length) return null;
     const heights = nodeHeights(all, size);
@@ -485,15 +578,23 @@ export const canPlace = (items: readonly YardItem[], item: YardItem, roomSize = 
 export function envOf(c: Cabin, items: readonly YardItem[]): CabinEnv {
     const r = itemRect(c);
     const near = (test: (i: YardItem) => boolean, gap: number) => items.some((i) => test(i) && rectGap(r, itemRect(i)) < gap);
-    if (near((i) => i.kind === 'pond', 1.45)) return 'water';
+    if (near((i) => i.kind === 'pond' || i.kind === 'waterfall', 1.45)) return 'water';
     if (near((i) => isTree(i.kind), 1.4)) return 'wood';
     return 'open';
 }
 
-/** 搬家：中心對齊半格（高地對齊整格，階梯對齊格子中心） */
+/** 圍籬四個方向（+z、+x、-z、-x，同 STAIR_DIRS）有沒有同一層的圍籬可以連起來 */
+export function fenceLinks(items: readonly YardItem[], item: YardItem): [boolean, boolean, boolean, boolean] {
+    const height = baseHeight(items, item);
+    const link = ([dx, dz]: readonly [number, number]) =>
+        items.some((i) => i.kind === 'fence' && i.uid !== item.uid && i.x === item.x + dx && i.z === item.z + dz && baseHeight(items, i) === height);
+    return [link(STAIR_DIRS[0]), link(STAIR_DIRS[1]), link(STAIR_DIRS[2]), link(STAIR_DIRS[3])];
+}
+
+/** 搬家：中心對齊半格（高地對齊整格，階梯、瀑布、步道、圍籬對齊格子中心） */
 export function moveItem<T extends YardItem>(item: T, x: number, z: number): T {
     if (item.kind === 'hill') return { ...item, x: Math.round(x) + 0, z: Math.round(z) + 0 };
-    if (item.kind === 'stairs') return { ...item, x: Math.floor(x) + 0.5, z: Math.floor(z) + 0.5 };
+    if (TILE_KINDS.has(item.kind)) return { ...item, x: Math.floor(x) + 0.5, z: Math.floor(z) + 0.5 };
     return { ...item, x: snapHalf(x), z: snapHalf(z) };
 }
 
@@ -593,9 +694,9 @@ function normalizeItem(raw: unknown): YardItem | null {
     if (kind === 'hill') {
         return { ...base, kind, x: Math.round(base.x), z: Math.round(base.z), level: Number.isInteger(r.level) && (r.level as number) >= 1 ? Math.min(MAX_HILL_LEVEL, r.level as number) : 1 };
     }
-    if (kind === 'stairs') {
+    if (TILE_KINDS.has(kind)) {
         const rot = Number.isInteger(r.rot) && (r.rot as number) >= 0 && (r.rot as number) <= 3 ? (r.rot as number) : 0;
-        return { ...base, kind, x: Math.floor(base.x) + 0.5, z: Math.floor(base.z) + 0.5, rot };
+        return { ...base, kind: kind as PropKind, x: Math.floor(base.x) + 0.5, z: Math.floor(base.z) + 0.5, rot };
     }
     if (kind === 'pond') {
         return { ...base, kind, w: isNum(r.w) ? clampInt(r.w, POND_SIZE.min, POND_SIZE.max) : POND_SIZE.min, d: isNum(r.d) ? clampInt(r.d, POND_SIZE.min, POND_SIZE.max) : POND_SIZE.min };
@@ -614,9 +715,9 @@ export function normalizeYard(raw: unknown, size: number = YARD_SIZE): YardConfi
     if (r.v !== 2 || !Array.isArray(r.items)) return EMPTY_YARD;
     const items: YardItem[] = [];
     const uids = new Set<string>();
-    // 高地先放（低的在前，上面那層才有地方疊），階梯和其他東西接在後面
+    // 高地先放（低的在前，上面那層才有地方疊），階梯、瀑布和其他東西接在後面
     const parsed = r.items.map(normalizeItem).filter((i): i is YardItem => !!i);
-    const order = (i: YardItem) => (i.kind === 'hill' ? i.level : i.kind === 'stairs' ? MAX_HILL_LEVEL + 1 : MAX_HILL_LEVEL + 2);
+    const order = (i: YardItem) => (i.kind === 'hill' ? i.level : isLeaner(i) ? MAX_HILL_LEVEL + 1 : MAX_HILL_LEVEL + 2);
     const sorted = parsed.map((item, index) => ({ item, index })).sort((a, b) => order(a.item) - order(b.item) || a.index - b.index);
     for (const { item: parsedItem } of sorted) {
         if (items.length >= MAX_YARD_ITEMS) break;
