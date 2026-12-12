@@ -109,4 +109,22 @@ describe('YardScene', () => {
         fireEvent.keyDown(getByRole('button', { name: /松樹/ }), { key: 'ArrowRight' });
         expect(onItemChange).toHaveBeenLastCalledWith({ ...east, x: 12 }, true);
     });
+
+    it('方向鍵移動高地一次一格，半路不平就跳上旁邊的高地；階梯離開高地就不能放', () => {
+        const onItemChange = vi.fn();
+        const onItemProblem = vi.fn();
+        const low: YardItem = { uid: 'h1', kind: 'hill', x: 3, z: 3, level: 1 };
+        const other: YardItem = { uid: 'h2', kind: 'hill', x: 1, z: 3, level: 1 };
+        const props = { ...base, building: true, onItemChange, onItemProblem, onSelect: vi.fn() };
+        const { getAllByRole, rerender, getByRole } = render(<YardScene {...props} items={[low, other]} selected="h2" />);
+        fireEvent.keyDown(getAllByRole('button', { name: /^高地/ })[1], { key: 'ArrowRight' });
+        expect(onItemChange).toHaveBeenLastCalledWith({ ...other, x: 3, level: 2 }, true);
+
+        const steps: YardItem = { uid: 's1', kind: 'stairs', x: 3.5, z: 4.5, rot: 0 };
+        rerender(<YardScene {...props} items={[low, steps]} selected="s1" />);
+        onItemChange.mockClear();
+        fireEvent.keyDown(getByRole('button', { name: /^階梯/ }), { key: 'ArrowDown' });
+        expect(onItemProblem).toHaveBeenLastCalledWith('stairs');
+        expect(onItemChange).not.toHaveBeenCalled();
+    });
 });

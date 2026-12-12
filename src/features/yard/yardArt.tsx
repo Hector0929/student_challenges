@@ -54,7 +54,7 @@ export function YardSizeIcon({ n, from = n }: { n: number; from?: number }) {
     );
 }
 
-/** 院子小舖的商品小圖：松樹、圓圓樹、櫻花樹、石頭、花叢、池塘（小木屋用 CabinIcon） */
+/** 院子小舖的商品小圖：松樹、圓圓樹、櫻花樹、石頭、花叢、池塘、高地、階梯（小木屋用 CabinIcon） */
 export function YardItemIcon({ kind }: { kind: YardItemKind }) {
     if (kind === 'cabin') return <CabinIcon />;
     return (
@@ -98,6 +98,23 @@ export function YardItemIcon({ kind }: { kind: YardItemKind }) {
                     {[[36, 54, '#F28E87'], [50, 48, '#F3CC67'], [64, 54, '#EBDDF7'], [43, 60, '#F6A6C1'], [58, 61, '#F28E87']].map(([x, y, c]) => (
                         <circle key={`${x}${y}`} cx={x as number} cy={y as number} r="6" fill={c as string} stroke="#8A5A4A" strokeWidth="1.2" />
                     ))}
+                </g>
+            )}
+            {kind === 'hill' && (
+                <g stroke="#5B4130" strokeWidth="2" strokeLinejoin="round">
+                    <polygon points="14,52 50,70 86,52 86,34 50,52 14,34" fill="#8A6A45" />
+                    <polygon points="50,52 86,34 86,52 50,70" fill="#6E5A4A" />
+                    <polygon points="14,34 50,16 86,34 50,52" fill="#6FAF3C" />
+                    <circle cx="30" cy="50" r="3" fill="#9A958A" stroke="none" />
+                    <circle cx="70" cy="56" r="3" fill="#9A958A" stroke="none" />
+                </g>
+            )}
+            {kind === 'stairs' && (
+                <g stroke="#5B4130" strokeWidth="2" strokeLinejoin="round" fill="#B8A383">
+                    {[0, 1, 2, 3].map((i) => (
+                        <rect key={i} x={26 + i * 10} y={62 - (i + 1) * 11} width="48" height="8" rx="1.5" fill={i % 2 ? '#A89374' : '#B8A383'} />
+                    ))}
+                    <polyline points="22,70 78,70" fill="none" />
                 </g>
             )}
             {kind === 'pond' && (

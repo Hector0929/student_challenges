@@ -3,7 +3,7 @@ import { canUseWebGL } from '../room/three/RoomWorld';
 import type { SeasonId } from '../cosmetics/cosmetics';
 import { YardWorld } from './YardWorld';
 import type { AvatarConfig } from '../avatar/avatarParts';
-import { isResizable, itemProblem, moveItem, resizeItem, yardItemInfo, YARD_SIZE, type ItemProblem, type YardItem, type YardSeason } from './yardModel';
+import { isResizable, itemProblem, moveItem, resizeItem, settle, yardItemInfo, YARD_SIZE, type ItemProblem, type YardItem, type YardSeason } from './yardModel';
 
 interface YardSceneProps {
     season: YardSeason;
@@ -26,6 +26,8 @@ interface YardSceneProps {
     /** 不能放的原因（null = 可以放），拖拉途中也會呼叫 */
     onItemProblem?: (problem: ItemProblem | null, reverted?: boolean) => void;
     onEnterCabin?: (uid: string) => void;
+    /** 點了走不到的地方（higher：那裡比較高，要階梯） */
+    onUnreachable?: (higher: boolean) => void;
     onReturn: () => void;
     onWorldReady: (world: YardWorld | null) => void;
 }
@@ -52,6 +54,7 @@ export const YardScene: React.FC<YardSceneProps> = ({
     onItemChange,
     onItemProblem,
     onEnterCabin,
+    onUnreachable,
     onReturn,
     onWorldReady,
 }) => {
@@ -62,7 +65,7 @@ export const YardScene: React.FC<YardSceneProps> = ({
     const depthRef = useRef<HTMLButtonElement>(null);
     const [itemMarkers] = useState(() => new Map<string, HTMLElement>());
     const worldRef = useRef<YardWorld | null>(null);
-    const handlers = useRef({ onReturn, onEnterCabin, onSelect, onItemChange, onItemProblem });
+    const handlers = useRef({ onReturn, onEnterCabin, onSelect, onItemChange, onItemProblem, onUnreachable });
     const environmentRef = useRef({ season, festival, minute });
     const itemsRef = useRef(items);
     const buildingRef = useRef(building);
@@ -72,8 +75,8 @@ export const YardScene: React.FC<YardSceneProps> = ({
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
-        handlers.current = { onReturn, onEnterCabin, onSelect, onItemChange, onItemProblem };
-    }, [onReturn, onEnterCabin, onSelect, onItemChange, onItemProblem]);
+        handlers.current = { onReturn, onEnterCabin, onSelect, onItemChange, onItemProblem, onUnreachable };
+    }, [onReturn, onEnterCabin, onSelect, onItemChange, onItemProblem, onUnreachable]);
 
     useEffect(() => {
         const container = mountRef.current;
@@ -86,6 +89,7 @@ export const YardScene: React.FC<YardSceneProps> = ({
                     onError: (reason) => setError(reason),
                     onEnterCabin: (uid) => handlers.current.onEnterCabin?.(uid),
                     onSelect: (uid) => handlers.current.onSelect?.(uid),
+                    onUnreachable: (higher) => handlers.current.onUnreachable?.(higher),
                     onItemDrag: (next, problem) => {
                         handlers.current.onItemChange?.(next, false);
                         handlers.current.onItemProblem?.(problem);
@@ -150,7 +154,9 @@ export const YardScene: React.FC<YardSceneProps> = ({
     }, [selected]);
 
     /** 試著換成 next：能放就套用，不能放就說原因 */
-    const tryItem = (next: YardItem, commit: boolean) => {
+    const tryItem = (moved: YardItem, commit: boolean) => {
+        // 高地自動算疊在第幾層、階梯自動轉向高地
+        const next = settle(itemsRef.current, moved);
         const problem = itemProblem(itemsRef.current, next, roomSize, yardSize);
         handlers.current.onItemProblem?.(problem);
         if (problem) return false;
@@ -198,6 +204,14 @@ export const YardScene: React.FC<YardSceneProps> = ({
         if (!arrow || !item || !building) return;
         event.preventDefault();
         if (selectedRef.current !== uid) handlers.current.onSelect?.(uid);
+        if (item.kind === 'hill') {
+            // 高地一次一整格；半路高低不平就直接跳到下一個 2 格的位置（疊上旁邊的高地）
+            const step = (n: number) => settle(itemsRef.current, moveItem(item, item.x + arrow[0] * n, item.z + arrow[1] * n));
+            const one = step(1);
+            const target = itemProblem(itemsRef.current, one, roomSize, yardSize) === 'uneven' ? step(2) : one;
+            tryItem(target, true);
+            return;
+        }
         tryItem(moveItem(item, item.x + arrow[0] * 0.5, item.z + arrow[1] * 0.5), true);
     };
 
@@ -212,7 +226,7 @@ export const YardScene: React.FC<YardSceneProps> = ({
             <div ref={mountRef} role="img" aria-label="院子地圖，可點選地面讓小人走過去" className="yard-scene relative h-full w-full overflow-hidden">
                 {!webgl && <p className="absolute inset-0 grid place-items-center p-4 text-center font-body text-white">這台裝置沒辦法顯示 3D 院子</p>}
                 {error && <p role="alert" className="absolute inset-0 grid place-items-center p-4 text-center font-body text-white">{error}</p>}
-                <p className="sr-only">點選院子中的位置可以移動。房子、小木屋、樹、石頭和池塘無法穿越。</p>
+                <p className="sr-only">點選院子中的位置可以移動。房子、小木屋、樹、石頭和池塘無法穿越；高地要走階梯上去。</p>
             </div>
             <button
                 ref={doorRef}

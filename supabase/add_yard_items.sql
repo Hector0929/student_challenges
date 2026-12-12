@@ -1,8 +1,8 @@
 -- ============================================================
--- 院子小舖：用星幣買院子裡的東西（小木屋、樹、石頭、花叢、池塘），放進倉庫（profiles.yard_inventory）
+-- 院子小舖：用星幣買院子裡的東西（小木屋、樹、石頭、花叢、池塘、高地），放進倉庫（profiles.yard_inventory）
 -- 前端商品清單：src/features/yard/yardModel.ts 的 YARD_ITEMS（價格必須和下面的表一致，測試會比對）
 --
--- 第一棟小木屋免費，不用買（set_yard_config 會多算一棟）。
+-- 第一棟小木屋免費，不用買（set_yard_config 會多算一棟）；階梯不單獨賣，每買一塊高地送一組。
 -- 花的星幣和裝扮小舖算在一起（game_id 一樣用 cosmetics: 開頭）：
 -- 家長關掉裝扮小舖、或設了每週上限，院子小舖也一起照規則。
 --
@@ -69,7 +69,8 @@ BEGIN
             ('sakura', '櫻花樹', 40, 4),
             ('rock', '石頭', 15, 5),
             ('flower', '花叢', 10, 6),
-            ('pond', '池塘', 60, 7)
+            ('pond', '池塘', 60, 7),
+            ('hill', '高地', 80, 8)
     ),
     wanted AS (
         SELECT key AS kind, value::text::int AS n FROM jsonb_each(p_items)

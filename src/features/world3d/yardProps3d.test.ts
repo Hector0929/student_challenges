@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildPond, buildProp } from './yardProps3d';
+import { buildHill, buildPond, buildProp, LEVEL_HEIGHT } from './yardProps3d';
 
 const snapshot = (g: THREE.Object3D) => {
     g.updateMatrixWorld(true);
@@ -14,7 +14,7 @@ const size = (g: THREE.Object3D) => new THREE.Box3().setFromObject(g).getSize(ne
 
 describe('院子擺設的 3D 模型', () => {
     it('同一個編號每次長得一樣，不同編號會有一點不一樣', () => {
-        for (const kind of ['pine', 'oak', 'sakura', 'rock', 'flower'] as const) {
+        for (const kind of ['pine', 'oak', 'sakura', 'rock', 'flower', 'stairs'] as const) {
             const a = buildProp({ uid: 'i1', kind, rot: 0 }, 'spring');
             expect(snapshot(a)).toEqual(snapshot(buildProp({ uid: 'i1', kind, rot: 0 }, 'spring')));
             expect(a.children.length).toBeGreaterThan(0);
@@ -41,5 +41,19 @@ describe('院子擺設的 3D 模型', () => {
         expect(small.x).toBeCloseTo(2, 0);
         expect(big.x).toBeGreaterThan(4.5);
         expect(big.z).toBeGreaterThan(2.5);
+    });
+
+    it('高地 2×2、一層高；階梯往 +z 爬到一層高', () => {
+        const hill = buildHill({ uid: 'h', level: 2 }, 'summer');
+        const box = new THREE.Box3().setFromObject(hill);
+        expect(box.max.y).toBeCloseTo(LEVEL_HEIGHT, 1);
+        expect(box.min.y).toBeCloseTo(0, 1);
+        expect(size(hill).x).toBeLessThan(2.3);
+        const stairs = buildProp({ uid: 's', kind: 'stairs', rot: 0 }, 'summer');
+        const meshes: THREE.Mesh[] = [];
+        stairs.traverse((o) => (o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh));
+        const tallest = meshes.reduce((a, b) => (b.scale.y > a.scale.y ? b : a));
+        expect(tallest.scale.y).toBeCloseTo(LEVEL_HEIGHT);
+        expect(tallest.position.z).toBeGreaterThan(0);
     });
 });

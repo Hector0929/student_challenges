@@ -48,7 +48,7 @@ BEGIN
         RAISE EXCEPTION 'not allowed' USING ERRCODE = '42501';
     END IF;
 
-    -- 放出來的數量不能超過倉庫（第一棟小木屋免費）
+    -- 放出來的數量不能超過倉庫（第一棟小木屋免費、階梯跟著高地）
     SELECT COALESCE(yard_inventory, '{}'::jsonb) INTO v_inventory FROM profiles WHERE id = p_profile_id;
     SELECT placed.kind INTO v_over
     FROM (
@@ -56,7 +56,12 @@ BEGIN
         FROM jsonb_array_elements(COALESCE(p_config->'items', '[]'::jsonb)) AS item
         GROUP BY item->>'kind'
     ) placed
-    WHERE placed.n > COALESCE((v_inventory->>placed.kind)::int, 0) + CASE WHEN placed.kind = 'cabin' THEN 1 ELSE 0 END
+    WHERE placed.n > CASE
+        WHEN placed.kind = 'cabin' THEN 1 + COALESCE((v_inventory->>'cabin')::int, 0)
+        -- 階梯跟著高地：買幾塊高地就能放幾組階梯
+        WHEN placed.kind = 'stairs' THEN COALESCE((v_inventory->>'hill')::int, 0)
+        ELSE COALESCE((v_inventory->>placed.kind)::int, 0)
+    END
     LIMIT 1;
     IF v_over IS NOT NULL THEN
         RAISE EXCEPTION 'not in inventory: %', v_over USING ERRCODE = '22023';

@@ -246,3 +246,75 @@ test('用星幣買樹和池塘放進倉庫、收回倉庫，買屋頂、擴建�
     }, kid.id);
     expect(errors).toEqual([expect.stringContaining('not in inventory: cabin'), expect.stringContaining('not in inventory: pine'), 'ok']);
 });
+
+test('高地：買來放平地、疊成兩層，上面有東西不能收；小人走階梯上高台、走進小木屋', async ({ page }) => {
+    test.setTimeout(150_000);
+    const family = await createFamily([{ name: '小山', stars: 300 }]);
+    const kid = family.children[0];
+    await login(page, family, '小山');
+    let yard = await openYard(page, '小山');
+    await yard.getByRole('button', { name: '佈置院子' }).click();
+    const shop = yard.getByRole('group', { name: '院子小舖' });
+    // 還沒有高地：階梯是「買高地送」，按不了
+    await expect(shop.getByRole('button', { name: '階梯（買高地送）' })).toBeDisabled();
+
+    // 一次買 3 塊高地（240）：拿一塊出來放在平地上
+    await shop.getByRole('button', { name: '高地（要 80 星幣）' }).click();
+    const offer = yard.getByRole('group', { name: '買高地' });
+    await offer.getByRole('button', { name: '3 塊' }).click();
+    await offer.getByRole('button', { name: '買下來' }).click();
+    await expect(yard).toHaveAttribute('data-items', 'hill@0,2');
+    await yard.getByRole('button', { name: '放好了' }).click();
+    await expect(shop.getByRole('button', { name: '階梯（倉庫 3）' })).toBeEnabled();
+
+    // 第二塊也先放平地（旁邊），再用方向鍵往左推：跳上第一塊，變成兩層
+    await shop.getByRole('button', { name: '高地（倉庫 2）' }).click();
+    await expect(yard).toHaveAttribute('data-items', 'hill@0,2 hill@2,2');
+    await yard.getByRole('button', { name: /^高地（選好了/ }).press('ArrowLeft');
+    await expect(yard).toHaveAttribute('data-items', 'hill@0,2 hill@0,2');
+    await expect(yard.getByRole('status').filter({ hasText: '第 2 層' })).toBeVisible();
+    await yard.getByRole('button', { name: '放好了' }).click();
+
+    // 下面那塊上面有東西：不能收
+    await pick(yard, '高地');
+    await expect(yard.getByRole('button', { name: '收回倉庫' })).toBeDisabled();
+    await yard.getByRole('button', { name: '放好了' }).click();
+    await yard.getByRole('button', { name: '佈置好了' }).click();
+    await expect(yard.getByText('已自動儲存')).toBeVisible();
+
+    const saved = (await family.admin.from('profiles').select('yard_config, yard_inventory').eq('id', kid.id).single()).data!;
+    expect(saved.yard_inventory).toEqual({ hill: 3 });
+    expect((saved.yard_config as { items: { kind: string; level: number }[] }).items.map((i) => i.level)).toEqual([1, 2]);
+    expect((await family.admin.rpc('get_child_star_balance', { child_id: kid.id })).data).toBe(60);
+
+    // 高台：兩塊高地拼成 2×4，小木屋蓋在後半，門口在前半；前面放階梯
+    await family.admin
+        .from('profiles')
+        .update({
+            yard_config: {
+                v: 2,
+                items: [
+                    { uid: 'a', kind: 'hill', x: 1, z: 2, level: 1 },
+                    { uid: 'b', kind: 'hill', x: 1, z: 4, level: 1 },
+                    { uid: 'c', kind: 'cabin', x: 1, z: 2, w: 2, d: 2, wall: 'log', roof: 'shingle', door: 'front' },
+                    { uid: 's', kind: 'stairs', x: 1.5, z: 5.5, rot: 2 },
+                ],
+            },
+        })
+        .eq('id', kid.id);
+    await page.reload();
+    const choose = page.getByTitle('小山 的首頁');
+    if (await choose.isVisible().catch(() => false)) await choose.click();
+    yard = await openYard(page, '小山');
+    await expect(yard).toHaveAttribute('data-items', 'hill@1,2 hill@1,4 stairs@1.5,5.5 cabin@1,2');
+    await yard.getByRole('button', { name: '走進小木屋' }).click();
+    await expect(page.getByRole('dialog', { name: '小山 的小木屋' })).toBeVisible({ timeout: 30_000 });
+    await page.keyboard.press('Escape');
+
+    // 把階梯移開：會擋住小木屋的路，不能放
+    await yard.getByRole('button', { name: '佈置院子' }).click();
+    await pick(yard, '階梯');
+    await yard.getByRole('button', { name: /^階梯（選好了/ }).press('ArrowRight');
+    await expect(yard.getByRole('status').filter({ hasText: '階梯要靠在高一層的地旁邊' })).toBeVisible();
+    await expect(yard).toHaveAttribute('data-items', /stairs@1\.5,5\.5/);
+});

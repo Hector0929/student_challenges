@@ -3,7 +3,14 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
     availableCount,
+    baseHeight,
     cabinDoorFront,
+    findPath,
+    hasLoad,
+    itemRect,
+    nodeHeights,
+    settle,
+    terrainHeight,
     canPlace,
     CABIN_ROOFS,
     CABIN_WALLS,
@@ -40,13 +47,15 @@ const blockedAt = (items: YardItem[], x: number, z: number, size = 24) => {
 describe('院子小舖的商品', () => {
     it('每一種都有名字和價格；第一棟小木屋免費', () => {
         const kinds = YARD_ITEMS.map((i) => i.kind);
-        expect(kinds).toEqual(['cabin', 'pine', 'oak', 'sakura', 'rock', 'flower', 'pond']);
-        for (const item of YARD_ITEMS) {
+        expect(kinds).toEqual(['cabin', 'pine', 'oak', 'sakura', 'rock', 'flower', 'pond', 'hill', 'stairs']);
+        for (const item of YARD_ITEMS.filter((i) => !('bundled' in i))) {
             expect(item.name.length).toBeGreaterThan(0);
             expect(item.price).toBeGreaterThanOrEqual(10);
             expect(item.price).toBeLessThanOrEqual(300);
         }
         expect(YARD_ITEMS.find((i) => i.kind === 'cabin')!.free).toBe(1);
+        // 階梯不單獨賣：每買一塊高地送一組
+        expect(YARD_ITEMS.find((i) => i.kind === 'stairs')).toMatchObject({ bundled: 'hill', price: 0 });
     });
 
     it('小木屋材質清單沒變', () => {
@@ -236,15 +245,122 @@ describe('院子小舖的價格和資料庫一致', () => {
 
     it('每一種東西在 buy_yard_items 的價格表裡，價格一樣', () => {
         const rows = [...sql.matchAll(/\('([a-z]+)', '([^']+)', (\d+), \d+\)/g)].map((m) => [m[1], Number(m[3])]);
-        expect(Object.fromEntries(rows)).toEqual(Object.fromEntries(YARD_ITEMS.map((i) => [i.kind, i.price])));
+        expect(Object.fromEntries(rows)).toEqual(Object.fromEntries(YARD_ITEMS.filter((i) => !('bundled' in i)).map((i) => [i.kind, i.price])));
     });
 
-    it('存檔時檢查放的數量不能超過倉庫，第一棟小木屋免費；最多 80 個', () => {
-        expect(config).toContain("CASE WHEN placed.kind = 'cabin' THEN 1 ELSE 0 END");
+    it('存檔時檢查放的數量不能超過倉庫，第一棟小木屋免費、階梯跟著高地；最多 80 個', () => {
+        expect(config).toContain("WHEN placed.kind = 'cabin' THEN 1 + ");
+        expect(config).toContain("WHEN placed.kind = 'stairs' THEN COALESCE((v_inventory->>'hill')::int, 0)");
         expect(config).toContain(`> ${MAX_YARD_ITEMS}`);
     });
 
     it('舊資料只清一次', () => {
         expect(sql).toContain("IF NOT EXISTS (SELECT 1 FROM public.app_migrations WHERE name = 'yard_v2_reset')");
+    });
+});
+
+describe('高地與階梯', () => {
+    const hill = (x: number, z: number, uid = `h${x},${z}`, level = 1): YardItem => ({ uid, kind: 'hill', x, z, level });
+    const stairs = (x: number, z: number, rot = 0, uid = `s${x},${z}`): YardItem => ({ uid, kind: 'stairs', x, z, rot });
+    /** 4 塊高地拼成 4×4 的平台：x -2～2、z -1～3 */
+    const platform = [hill(-1, 0, 'a'), hill(1, 0, 'b'), hill(-1, 2, 'c'), hill(1, 2, 'd')];
+
+    it('高地 2×2，對齊整格；階梯一格，對齊格子中心', () => {
+        expect(itemRect(hill(0, 0))).toEqual({ x0: -1, x1: 1, z0: -1, z1: 1 });
+        expect(moveItem(hill(0, 0), 0.6, -0.4)).toMatchObject({ x: 1, z: 0 });
+        expect(moveItem(stairs(0.5, 0.5), 1.1, -0.2)).toMatchObject({ x: 1.5, z: -0.5 });
+    });
+
+    it('疊高地：放在哪一層自動算好，最多 3 層；要整塊放在同一層上', () => {
+        const one = hill(3, 3, 'one');
+        expect(settle([], one)).toMatchObject({ level: 1 });
+        expect(itemProblem([], one)).toBeNull();
+        const two = settle([one], hill(3, 3, 'two'));
+        expect(two).toMatchObject({ level: 2 });
+        const three = settle([one, two], hill(3, 3, 'three'));
+        expect(three).toMatchObject({ level: 3 });
+        expect(itemProblem([one, two, three], hill(3, 3, 'four'))).toBe('tooHigh');
+        // 一半在高地上、一半在地上：不平
+        expect(itemProblem([one], hill(4, 3, 'half'))).toBe('uneven');
+        // 兩塊一樣高的並排，上面可以橫跨
+        const side = hill(5, 3, 'side');
+        expect(itemProblem([one, side], hill(4, 3, 'bridge'))).toBeNull();
+        expect(terrainHeight([one, two], 3.5, 3.5)).toBe(2);
+        expect(terrainHeight([one, two], 6.5, 3.5)).toBe(0);
+    });
+
+    it('東西可以放在高地上，但不能跨在懸崖邊；高地不能蓋在東西上', () => {
+        const h = hill(3, 3);
+        expect(itemProblem([h], prop('pine', 2.5, 2.5))).toBeNull();
+        expect(itemProblem([h], prop('pine', 4, 2.5))).toBe('uneven');
+        expect(itemProblem([prop('rock', 3.5, 3.5)], h)).toBe('rock');
+        expect(baseHeight([h], prop('pine', 2.5, 2.5))).toBe(1);
+        const top = settle([h], hill(3, 3, 'top'));
+        expect(baseHeight([h, top], top)).toBe(1);
+    });
+
+    it('上面有東西的高地不能搬、不能收', () => {
+        const h = hill(3, 3, 'h');
+        const tree = prop('pine', 2.5, 2.5, 't');
+        expect(hasLoad([h, tree], h)).toBe(true);
+        expect(hasLoad([h], h)).toBe(false);
+        expect(itemProblem([h, tree], { ...h, x: 6 })).toBe('onTop');
+        const upper = settle([h], hill(3, 3, 'u'));
+        expect(hasLoad([h, upper], h)).toBe(true);
+        expect(hasLoad([h, upper], upper)).toBe(false);
+    });
+
+    it('階梯要靠在高一層的高地旁邊，自動轉向高地', () => {
+        const h = hill(3, 3);
+        // 高地 x 2～4、z 2～4；階梯放在前面（z 4～5）要往 -z 爬
+        expect(settle([h], stairs(2.5, 4.5, 0))).toMatchObject({ rot: 2 });
+        expect(settle([h], stairs(4.5, 2.5, 0))).toMatchObject({ rot: 3 });
+        expect(itemProblem([h], stairs(2.5, 4.5))).toBeNull();
+        expect(itemProblem([h], stairs(8.5, 8.5))).toBe('stairs');
+        // 高地上面也可以放階梯，接到第二層
+        const top = settle([h], hill(3, 3, 'top'));
+        expect(itemProblem([h], stairs(2.5, 2.5))).toBe('stairs');
+        expect(baseHeight([h, top], stairs(2.5, 4.5))).toBe(0);
+    });
+
+    it('走路：高低差一層走不上去，要靠階梯', () => {
+        const blocked = new Set<string>();
+        const heights = new Map([[yardPointKey(1, 0), 1], [yardPointKey(2, 0), 1]]);
+        expect(findPath({ x: 0, z: 0 }, { x: 2, z: 0 }, blocked, 3)).not.toBeNull();
+        expect(findPath({ x: 0, z: 0 }, { x: 2, z: 0 }, blocked, 3, new Map([...heights, [yardPointKey(1, 1), 1], [yardPointKey(1, 2), 1]]))).toBeNull();
+        const ramp = new Map([[yardPointKey(1, 0), 0.5], [yardPointKey(2, 0), 1]]);
+        expect(findPath({ x: 0, z: 0 }, { x: 2, z: 0 }, blocked, 3, ramp)).not.toBeNull();
+    });
+
+    it('高台上的小木屋：沒有階梯走不到門口，放了階梯就可以', () => {
+        const house = cabin({ uid: 'cab', x: 0, z: 0.5, w: 2, d: 2 });
+        expect(baseHeight(platform, house)).toBe(1);
+        expect(itemProblem(platform, house)).toBe('door');
+        const steps = settle(platform, stairs(0.5, 3.5));
+        expect(steps).toMatchObject({ rot: 2 });
+        expect(itemProblem([...platform, steps], house)).toBeNull();
+        // 階梯收掉會擋住小木屋的路
+        expect(itemProblem([...platform, house], { ...steps, x: 8.5, z: 8.5 })).toBe('stairs');
+        expect(nodeHeights([...platform, steps]).get(yardPointKey(worldToNode(0.25, 3.25).x, worldToNode(0.25, 3.25).z))).toBe(0.75);
+    });
+
+    it('新拿出來的高地先放平地，不會自動疊上去', () => {
+        const first = newItem([], 'hill')!;
+        expect(first).toMatchObject({ kind: 'hill', level: 1 });
+        const second = newItem([first], 'hill')!;
+        expect(second).toMatchObject({ level: 1 });
+        expect(itemProblem([first], second)).toBeNull();
+    });
+
+    it('倉庫：每買一塊高地送一組階梯', () => {
+        expect(availableCount('stairs', { hill: 2 }, [])).toBe(2);
+        expect(availableCount('stairs', { hill: 2 }, [stairs(0.5, 0.5)])).toBe(1);
+        expect(availableCount('stairs', {}, [])).toBe(0);
+    });
+
+    it('讀檔：高地先放（低的在前），壞掉的層數重算', () => {
+        const out = normalizeYard({ v: 2, items: [prop('pine', 2.5, 2.5, 't'), { ...hill(3, 3, 'up'), level: 7 }, { ...hill(3, 3, 'low'), level: 1 }] }).items;
+        expect(out.map((i) => i.uid)).toEqual(['low', 'up', 't']);
+        expect(out.map((i) => ('level' in i ? i.level : null))).toEqual([1, 2, null]);
     });
 });

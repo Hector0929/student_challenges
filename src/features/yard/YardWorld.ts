@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { box, disposeTree, part, seeded } from '../world3d/kit';
 import { billboard, drawAvatar } from '../world3d/avatarBillboard';
 import { buildCabin, cabinSignature } from '../world3d/cabin3d';
-import { buildPond, buildProp, pondSignature, propSignature } from '../world3d/yardProps3d';
+import { buildHill, buildPond, buildProp, hillSignature, LEVEL_HEIGHT, pondSignature, propSignature } from '../world3d/yardProps3d';
 import type { AvatarConfig } from '../avatar/avatarParts';
 import type { SeasonId } from '../cosmetics/cosmetics';
 import {
+    baseHeight,
     cabinDoorFront,
     cabinDoorPosition,
     envOf,
@@ -17,7 +18,9 @@ import {
     itemProblem,
     itemRect,
     moveItem,
+    nodeHeights,
     nodeToWorld,
+    settle,
     withItem,
     worldToNode,
     yardBlocked,
@@ -42,6 +45,8 @@ export interface YardWorldCallbacks {
     onError?: (message: string) => void;
     /** 走到小木屋門口了 */
     onEnterCabin?: (uid: string) => void;
+    /** 點了走不到的地方：higher = 那裡比較高（要階梯才上得去） */
+    onUnreachable?: (higher: boolean) => void;
     /** 佈置模式點了某個東西（null = 點到空地） */
     onSelect?: (uid: string | null) => void;
     /** 佈置模式拖東西：拖的途中（problem 是目前位置不能放的原因） */
@@ -70,6 +75,8 @@ export class YardWorld {
     private readonly resize: ResizeObserver;
     private readonly pointers = new Map<number, [number, number]>();
     private blocked: Set<string>;
+    /** 每一格的高度（高地、階梯）：小人走路和尋路用 */
+    private heights = new Map<string, number>();
     private readonly path: THREE.Vector3[] = [];
     private readonly callbacks: YardWorldCallbacks;
     private readonly reducedMotion: boolean;
@@ -207,14 +214,19 @@ export class YardWorld {
         this.view = items;
         this.badUid = null;
         this.blocked = yardBlocked(items, this.size);
+        this.heights = nodeHeights(items, this.size);
         this.renderItems();
-        const here = worldToNode(this.playerPosition.x, this.playerPosition.z, this.size);
+        let here = worldToNode(this.playerPosition.x, this.playerPosition.z, this.size);
         if (this.blocked.has(yardPointKey(here.x, here.z))) {
+            here = this.home;
             const [x, z] = nodeToWorld(this.home, this.size);
-            this.playerPosition.set(x, GROUND_Y, z);
-            this.player.position.x = x;
-            this.player.position.z = z;
+            this.playerPosition.x = x;
+            this.playerPosition.z = z;
         }
+        // 腳下多了或少了高地：站到新的高度上
+        this.playerPosition.y = this.nodeY(here);
+        this.player.position.x = this.playerPosition.x;
+        this.player.position.z = this.playerPosition.z;
         if (this.path.length) {
             this.path.length = 0;
             this.arrival = null;
@@ -243,14 +255,25 @@ export class YardWorld {
         }
     }
 
-    /** 螢幕上的一點對到的地面（世界座標）；點到院子外面就回傳 null */
-    pickFloor(clientX: number, clientY: number): { x: number; z: number } | null {
+    /**
+     * 螢幕上的一點對到的地面（世界座標）：先看有沒有點到高地或階梯（頂面），沒有才算平地。
+     * exclude：拖高地時不要點到自己。
+     */
+    pickFloor(clientX: number, clientY: number, exclude?: string): { x: number; z: number } | null {
         const rect = this.canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return null;
         this.ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, 1 - ((clientY - rect.top) / rect.height) * 2);
         this.ray.setFromCamera(this.ndc, this.camera);
+        const terrain = [...this.models.values()].filter((m) => (m.name === 'hill' || m.name === 'stairs') && m.userData.uid !== exclude);
+        const hit = terrain.length ? this.ray.intersectObjects(terrain, true)[0] : undefined;
+        if (hit) return { x: hit.point.x, z: hit.point.z };
         const position = this.ray.ray.intersectPlane(this.floor, new THREE.Vector3());
         return position ? { x: position.x, z: position.z } : null;
+    }
+
+    /** 這一格小人腳底的高度（世界座標） */
+    private nodeY(point: YardPoint) {
+        return GROUND_Y + (this.heights.get(yardPointKey(point.x, point.z)) ?? 0) * LEVEL_HEIGHT;
     }
 
     walkToCabin(uid: string) {
@@ -309,7 +332,7 @@ export class YardWorld {
                 this.models.set(item.uid, model);
                 this.itemHolder.add(model);
             }
-            model.position.set(item.x, GROUND_Y, item.z);
+            model.position.set(item.x, GROUND_Y + baseHeight(this.view, item) * LEVEL_HEIGHT, item.z);
             const bad = this.badUid === item.uid;
             model.traverse((o) => {
                 const mesh = o as THREE.Mesh;
@@ -334,20 +357,32 @@ export class YardWorld {
     private signatureOf(item: YardItem) {
         if (item.kind === 'cabin') return cabinSignature(item, envOf(item, this.view), this.season);
         if (item.kind === 'pond') return pondSignature(item, this.season);
+        if (item.kind === 'hill') return hillSignature(item, this.season);
         return propSignature(item, this.season);
     }
 
     private buildModel(item: YardItem): THREE.Group {
         if (item.kind === 'cabin') return buildCabin(item, envOf(item, this.view), this.season);
         if (item.kind === 'pond') return buildPond(item, this.season);
+        if (item.kind === 'hill') return buildHill(item, this.season);
         return buildProp(item, this.season);
+    }
+
+    /** 東西在 p 這一點的高度順序（不在上面就是 -1）：高地是它的層數，放在上面的東西再高半層 */
+    private itemTop(item: YardItem, p: { x: number; z: number }) {
+        const r = itemRect(item);
+        if (p.x < r.x0 - 0.2 || p.x > r.x1 + 0.2 || p.z < r.z0 - 0.2 || p.z > r.z1 + 0.2) return -1;
+        return item.kind === 'hill' ? item.level : baseHeight(this.view, item) + 0.5;
     }
 
     /** 點到哪個東西：先看地面上的範圍（小的優先），再看模型本身（樹冠、屋頂） */
     private hitItem(clientX: number, clientY: number): YardItem | null {
         const p = this.pickFloor(clientX, clientY);
         if (p) {
+            // 高地上面的東西優先（站在高地頂面的那一層），再來才是高地本身
+            const top = Math.max(...this.view.map((i) => this.itemTop(i, p)));
             const under = this.view
+                .filter((item) => this.itemTop(item, p) === top)
                 .filter((item) => {
                     const r = itemRect(item);
                     return p.x >= r.x0 - 0.2 && p.x <= r.x1 + 0.2 && p.z >= r.z0 - 0.2 && p.z <= r.z1 + 0.2;
@@ -449,7 +484,7 @@ export class YardWorld {
         this.last = now;
         this.time += delta;
         this.stepPlayer(delta);
-        this.player.position.y = -0.22 + (this.walking && !this.reducedMotion ? Math.abs(Math.sin(this.time * 12)) * 0.05 : 0);
+        this.player.position.y = this.playerPosition.y + (this.walking && !this.reducedMotion ? Math.abs(Math.sin(this.time * 12)) * 0.05 : 0);
         this.placeSelection();
         this.placeMarkers();
         this.placePlayerMarker();
@@ -467,17 +502,14 @@ export class YardWorld {
         }
         this.walking = true;
         const target = this.path[0];
-        const dx = target.x - this.playerPosition.x;
-        const dz = target.z - this.playerPosition.z;
-        const distance = Math.hypot(dx, dz);
+        const offset = target.clone().sub(this.playerPosition);
+        const distance = offset.length();
         const step = delta * 2.6;
         if (distance <= step) {
-            this.playerPosition.x = target.x;
-            this.playerPosition.z = target.z;
+            this.playerPosition.copy(target);
             this.path.shift();
         } else {
-            this.playerPosition.x += (dx / distance) * step;
-            this.playerPosition.z += (dz / distance) * step;
+            this.playerPosition.addScaledVector(offset, step / distance);
         }
         this.player.position.x = this.playerPosition.x;
         this.player.position.z = this.playerPosition.z;
@@ -489,7 +521,7 @@ export class YardWorld {
         if (!item) return;
         const r = itemRect(item);
         this.selection.scale.set(r.x1 - r.x0 + 0.35, 1, r.z1 - r.z0 + 0.35);
-        this.selection.position.set(item.x, -0.2, item.z);
+        this.selection.position.set(item.x, -0.2 + (item.kind === 'hill' ? item.level : baseHeight(this.view, item)) * LEVEL_HEIGHT + 0.01, item.z);
     }
 
     /** 把 HTML 按鈕放到 3D 位置上（看不到就藏起來，鍵盤也不會停在上面） */
@@ -508,18 +540,24 @@ export class YardWorld {
         for (const [uid, el] of this.markers.items ?? []) {
             const item = this.view.find((i) => i.uid === uid);
             if (!item) this.placeMarker(el, 0, 0, 0, false);
-            else if (this.building) this.placeMarker(el, item.x, 0.8, item.z, true);
+            else if (this.building) this.placeMarker(el, item.x, 0.8 + this.topOf(item), item.z, true);
             else if (item.kind === 'cabin') {
                 const door = cabinDoorPosition(item);
-                this.placeMarker(el, door.x + door.nx * 0.1, 0.8, door.z + door.nz * 0.1, true);
+                this.placeMarker(el, door.x + door.nx * 0.1, 0.8 + this.topOf(item), door.z + door.nz * 0.1, true);
             } else this.placeMarker(el, 0, 0, 0, false);
         }
         const selected = this.building && this.selected ? this.view.find((i) => i.uid === this.selected) : undefined;
         const resizable = !!selected && isResizable(selected) && !this.drag;
         const w = selected && isResizable(selected) ? selected.w : 0;
         const d = selected && isResizable(selected) ? selected.d : 0;
-        this.placeMarker(this.markers.widthHandle, (selected?.x ?? 0) + w / 2 + 0.55, 0.15, selected?.z ?? 0, resizable);
-        this.placeMarker(this.markers.depthHandle, selected?.x ?? 0, 0.15, (selected?.z ?? 0) + d / 2 + 0.55, resizable);
+        const y = 0.15 + (selected ? this.topOf(selected) : 0);
+        this.placeMarker(this.markers.widthHandle, (selected?.x ?? 0) + w / 2 + 0.55, y, selected?.z ?? 0, resizable);
+        this.placeMarker(this.markers.depthHandle, selected?.x ?? 0, y, (selected?.z ?? 0) + d / 2 + 0.55, resizable);
+    }
+
+    /** 東西底部離地多高（高地算頂面，按鈕才會在高地上面） */
+    private topOf(item: YardItem) {
+        return (item.kind === 'hill' ? item.level : baseHeight(this.view, item)) * LEVEL_HEIGHT;
     }
 
     private placePlayerMarker() {
@@ -536,15 +574,17 @@ export class YardWorld {
         el.style.height = `${height}px`;
     }
 
+    /** 走到 target；走不到回傳 false */
     private walkTo(target: YardPoint, arrival: YardWorld['arrival'] = null) {
         const start = worldToNode(this.playerPosition.x, this.playerPosition.z, this.size);
-        const path = findPath(start, target, this.blocked, yardGridSize(this.size));
-        if (!path) return;
+        const path = findPath(start, target, this.blocked, yardGridSize(this.size), this.heights);
+        if (!path) return false;
         this.path.splice(0, this.path.length, ...path.slice(1).map((point) => {
             const [x, z] = nodeToWorld(point, this.size);
-            return new THREE.Vector3(x, GROUND_Y, z);
+            return new THREE.Vector3(x, this.nodeY(point), z);
         }));
         this.arrival = arrival;
+        return true;
     }
 
     private beginGesture() {
@@ -566,7 +606,7 @@ export class YardWorld {
         this.pointers.set(event.pointerId, [event.clientX, event.clientY]);
         if (this.pointers.size === 2 && this.drag) this.endDrag();
         const hit = this.pointers.size === 1 && this.building ? this.hitItem(event.clientX, event.clientY) : null;
-        const p = hit && this.pickFloor(event.clientX, event.clientY);
+        const p = hit && this.pickFloor(event.clientX, event.clientY, hit.uid);
         if (hit && p) {
             this.selected = hit.uid;
             this.callbacks.onSelect?.(hit.uid);
@@ -601,10 +641,10 @@ export class YardWorld {
         this.pointers.set(event.pointerId, [event.clientX, event.clientY]);
         const drag = this.drag;
         if (drag) {
-            const p = this.pickFloor(event.clientX, event.clientY);
+            const p = this.pickFloor(event.clientX, event.clientY, drag.uid);
             const current = this.view.find((i) => i.uid === drag.uid);
             if (!p || !current) return;
-            const next = moveItem(current, p.x + drag.dx, p.z + drag.dz);
+            const next = settle(this.items, moveItem(current, p.x + drag.dx, p.z + drag.dz));
             if (next.x === current.x && next.z === current.z) return;
             drag.moved = true;
             drag.problem = itemProblem(this.items, next, this.roomSize, this.size);
@@ -662,7 +702,11 @@ export class YardWorld {
         }
         const target = this.nodeAt(event.clientX, event.clientY);
         if (!target) return;
-        this.walkTo(target, Math.hypot(target.x - this.home.x, target.z - this.home.z) <= 1 ? { to: 'home' } : null);
+        if (!this.walkTo(target, Math.hypot(target.x - this.home.x, target.z - this.home.z) <= 1 ? { to: 'home' } : null)) {
+            const here = worldToNode(this.playerPosition.x, this.playerPosition.z, this.size);
+            const height = (p: YardPoint) => this.heights.get(yardPointKey(p.x, p.z)) ?? 0;
+            if (!this.blocked.has(yardPointKey(target.x, target.z))) this.callbacks.onUnreachable?.(height(target) !== height(here));
+        }
     };
 
     /** 放手：能放就留在新位置，不能放就回到拖之前的位置 */

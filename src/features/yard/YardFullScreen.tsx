@@ -17,13 +17,16 @@ import {
     CABIN_ROOFS,
     CABIN_WALLS,
     envOf,
+    hasLoad,
     ITEM_PROBLEM_TEXT,
     itemProblem,
+    MAX_HILL_LEVEL,
     MAX_YARD_ITEMS,
     newItem,
     normalizeInventory,
     normalizeYard,
     placedCount,
+    settle,
     withItem,
     yardItemInfo,
     YARD_ITEMS,
@@ -81,6 +84,14 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
     const [problem, setProblem] = useState<string | null>(null);
     const [saveState, setSaveState] = useState<SaveState>('idle');
     const [offer, setOffer] = useState<Offer | null>(null);
+    /** 走不到時的提示（幾秒後消失） */
+    const [notice, setNotice] = useState<string | null>(null);
+    const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const onUnreachable = useCallback((higher: boolean) => {
+        setNotice(higher ? '那裡比較高，要有階梯才走得上去' : '那裡走不過去喔');
+        if (noticeTimer.current) clearTimeout(noticeTimer.current);
+        noticeTimer.current = setTimeout(() => setNotice(null), 2500);
+    }, []);
     const editable = !!saveYard;
     const owned = shop?.owned ?? EMPTY_OWNED;
 
@@ -97,6 +108,7 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
 
     useEffect(() => () => {
         if (leaveTimer.current) clearTimeout(leaveTimer.current);
+        if (noticeTimer.current) clearTimeout(noticeTimer.current);
     }, []);
 
     /* ---------- 自動存檔：改完稍等一下再存，離開前一定存 ---------- */
@@ -194,8 +206,11 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
     const takeOut = (kind: YardItemKind, stock: YardInventory = inventory) => {
         if (availableCount(kind, stock, items) < 1) return;
         if (items.length >= MAX_YARD_ITEMS) return setProblem(`院子最多放 ${MAX_YARD_ITEMS} 個東西`);
-        const item = newItem(items, kind, { x: 0.5, z: 2 }, roomSize, yardSize);
-        if (!item) return setProblem('院子沒有空地了，先收一些東西吧');
+        // 階梯放在最近放的那塊高地旁邊
+        const lastHill = [...items].reverse().find((i) => i.kind === 'hill');
+        const near = kind === 'stairs' && lastHill ? { x: lastHill.x, z: lastHill.z + 1.5 } : { x: 0.5, z: 2 };
+        const item = newItem(items, kind, near, roomSize, yardSize);
+        if (!item) return setProblem(kind === 'stairs' ? '先放一塊高地，階梯才有地方靠' : '院子沒有空地了，先收一些東西吧');
         commit([...items, item]);
         setSelected(item.uid);
         setProblem(null);
@@ -215,14 +230,18 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
 
     const chosen = building ? items.find((i) => i.uid === selected) ?? null : null;
     const chosenCabin = chosen?.kind === 'cabin' ? chosen : null;
+    const chosenLoaded = !!chosen && hasLoad(items, chosen);
     const storeChosen = () => {
         if (!chosen) return;
+        if (chosenLoaded) return setProblem(ITEM_PROBLEM_TEXT.onTop);
         commit(items.filter((i) => i.uid !== chosen.uid));
         select(null);
     };
     const rotateChosen = () => {
-        if (!chosen || chosen.kind === 'cabin' || chosen.kind === 'pond') return;
-        commit(withItem(items, { ...chosen, rot: (chosen.rot + 1) % 4 }));
+        if (!chosen || chosen.kind === 'cabin' || chosen.kind === 'pond' || chosen.kind === 'hill') return;
+        // 階梯只能轉到也接得上高地的方向（只有一邊接得上就不會變）
+        const next = settle(items, { ...chosen, rot: (chosen.rot + 1) % 4 });
+        commit(withItem(items, next));
     };
 
     /* ---------- 小木屋的樣子：牆面、屋頂（沒買的先試看看）、門 ---------- */
@@ -266,7 +285,9 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
     const hasCabin = items.some((i) => i.kind === 'cabin');
     const hint = building
         ? problem ?? (shown ? describe(shown, items) : '點下面的東西放進院子，拖它可以搬家')
-        : !editable
+        : notice
+          ? notice
+          : !editable
           ? visitSummary(name, items, yardSize)
           : hasCabin
             ? '點小木屋可以走進去'
@@ -321,6 +342,7 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
                     onItemChange={onItemChange}
                     onItemProblem={onItemProblem}
                     onEnterCabin={onEnterCabin}
+                    onUnreachable={onUnreachable}
                     onReturn={back}
                     onWorldReady={handleWorldReady}
                 />
@@ -339,7 +361,7 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
                     </p>
                 )}
                 <div
-                    role={building || !editable ? 'status' : undefined}
+                    role={building || !editable || notice ? 'status' : undefined}
                     className={`pointer-events-none absolute left-1/2 max-w-[92%] -translate-x-1/2 rounded-full border-2 px-4 py-2 text-center font-body text-xs shadow-md sm:text-sm ${building ? 'bottom-2' : 'bottom-3'} ${problem ? 'border-red-400 bg-red-50 text-red-700' : 'border-[#604A30]/70 bg-[#FFF8E9]/90 text-[#51422F]'}`}
                 >
                     {hint}
@@ -373,14 +395,15 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
                     {chosen ? (
                         <>
                             <div role="group" aria-label={`${yardItemInfo(chosen.kind).name}的動作`} className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                                {chosen.kind !== 'cabin' && chosen.kind !== 'pond' && (
+                                {chosen.kind !== 'cabin' && chosen.kind !== 'pond' && chosen.kind !== 'hill' && (
                                     <button type="button" onClick={rotateChosen} className={choiceClass(false)}>
-                                        <RotateCw size={15} aria-hidden="true" /> 轉一轉
+                                        <RotateCw size={15} aria-hidden="true" /> {chosen.kind === 'stairs' ? '換方向' : '轉一轉'}
                                     </button>
                                 )}
-                                <button type="button" onClick={storeChosen} className={choiceClass(false)}>
+                                <button type="button" onClick={storeChosen} disabled={chosenLoaded} title={chosenLoaded ? ITEM_PROBLEM_TEXT.onTop : undefined} className={choiceClass(false)}>
                                     <Archive size={15} aria-hidden="true" /> 收回倉庫
                                 </button>
+                                {chosenLoaded && <span className="font-body text-xs text-[#6B5A44]">上面還有東西，先收上面的</span>}
                             </div>
                             {chosenCabin && (
                                 <>
@@ -424,8 +447,9 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
                                 {YARD_ITEMS.map((info) => {
                                     const stock = availableCount(info.kind, inventory, items);
                                     const free = info.kind === 'cabin' && stock > 0 && !(inventory.cabin ?? 0) && placedCount('cabin', items) === 0;
-                                    const status = stock > 0 ? (free ? '免費' : `倉庫 ${stock}`) : `要 ${info.price} 星幣`;
-                                    const disabled = stock < 1 && !shop;
+                                    const bundled = 'bundled' in info;
+                                    const status = stock > 0 ? (free ? '免費' : `倉庫 ${stock}`) : bundled ? '買高地送' : `要 ${info.price} 星幣`;
+                                    const disabled = stock < 1 && (!shop || bundled);
                                     return (
                                         <button
                                             key={info.kind}
@@ -440,7 +464,7 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
                                             </span>
                                             <span aria-hidden="true">{info.name}</span>
                                             <span aria-hidden="true" className={`flex items-center gap-0.5 text-[11px] ${stock > 0 ? 'text-green-800' : 'text-amber-800'}`}>
-                                                {stock > 0 ? (
+                                                {stock > 0 || bundled ? (
                                                     status
                                                 ) : (
                                                     <>
@@ -485,6 +509,8 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
 function describe(item: YardItem, items: YardItem[]) {
     if (item.kind === 'cabin') return `${CABIN_ENV_TEXT[envOf(item, items)]}（寬 ${item.w}・深 ${item.d}）`;
     if (item.kind === 'pond') return `池塘（寬 ${item.w}・深 ${item.d}）`;
+    if (item.kind === 'hill') return `高地（第 ${item.level} 層）：上面可以放東西，最多疊 ${MAX_HILL_LEVEL} 層`;
+    if (item.kind === 'stairs') return '階梯：靠在高地旁邊，小人走這裡上去';
     return `${yardItemInfo(item.kind).name}：拖它可以搬家`;
 }
 

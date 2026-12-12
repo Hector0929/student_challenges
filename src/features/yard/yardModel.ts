@@ -41,8 +41,28 @@ function isInBounds(point: YardPoint, size: number) {
     return Number.isInteger(point.x) && Number.isInteger(point.z) && point.x >= 0 && point.z >= 0 && point.x < size && point.z < size;
 }
 
-/** 以半格為單位進行八方向 BFS，回傳包含起點和終點的路徑。 */
-export function findPath(start: YardPoint, goal: YardPoint, blocked: ReadonlySet<string>, size = YARD_GRID_SIZE): YardPoint[] | null {
+/** 一步最多能上下多高（一層高地是 1；階梯每半格升 0.5） */
+const STEP_LIMIT = 0.5;
+type Heights = ReadonlyMap<string, number> | undefined;
+const heightOf = (heights: Heights, x: number, z: number) => heights?.get(yardPointKey(x, z)) ?? 0;
+
+/** 從 current 走一步到 next 可不可以：不能撞到障礙、不能斜穿牆角、高低差不能太大 */
+function canStep(current: YardPoint, next: YardPoint, blocked: ReadonlySet<string>, heights: Heights) {
+    const here = heightOf(heights, current.x, current.z);
+    if (Math.abs(heightOf(heights, next.x, next.z) - here) > STEP_LIMIT) return false;
+    if (next.x !== current.x && next.z !== current.z) {
+        for (const [x, z] of [[next.x, current.z], [current.x, next.z]]) {
+            if (blocked.has(yardPointKey(x, z)) || Math.abs(heightOf(heights, x, z) - here) > STEP_LIMIT) return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * 以半格為單位進行八方向 BFS，回傳包含起點和終點的路徑。
+ * heights：每一格的高度（沒有就是 0），高低差超過半層走不過去（要走階梯）。
+ */
+export function findPath(start: YardPoint, goal: YardPoint, blocked: ReadonlySet<string>, size = YARD_GRID_SIZE, heights?: ReadonlyMap<string, number>): YardPoint[] | null {
     if (!isInBounds(start, size) || !isInBounds(goal, size) || blocked.has(yardPointKey(start.x, start.z)) || blocked.has(yardPointKey(goal.x, goal.z))) return null;
 
     const startKey = yardPointKey(start.x, start.z);
@@ -68,10 +88,7 @@ export function findPath(start: YardPoint, goal: YardPoint, blocked: ReadonlySet
         for (const direction of DIRECTIONS) {
             const next = { x: current.x + direction.x, z: current.z + direction.z };
             const nextKey = yardPointKey(next.x, next.z);
-            if (previous.has(nextKey) || blocked.has(nextKey) || !isInBounds(next, size)) continue;
-            if (direction.x && direction.z) {
-                if (blocked.has(yardPointKey(next.x, current.z)) || blocked.has(yardPointKey(current.x, next.z))) continue;
-            }
+            if (previous.has(nextKey) || blocked.has(nextKey) || !isInBounds(next, size) || !canStep(current, next, blocked, heights)) continue;
             previous.set(nextKey, currentKey);
             points.set(nextKey, next);
             queue.push(next);
@@ -96,7 +113,7 @@ export function yardDoorPosition(roomSize: number): YardPoint {
 }
 
 /** 從 start 走得到的所有格子（八方向，和 findPath 的走法一樣） */
-export function reachableFrom(start: YardPoint, blocked: ReadonlySet<string>, size = YARD_GRID_SIZE): Set<string> {
+export function reachableFrom(start: YardPoint, blocked: ReadonlySet<string>, size = YARD_GRID_SIZE, heights?: ReadonlyMap<string, number>): Set<string> {
     const seen = new Set<string>();
     if (!isInBounds(start, size) || blocked.has(yardPointKey(start.x, start.z))) return seen;
     seen.add(yardPointKey(start.x, start.z));
@@ -106,8 +123,7 @@ export function reachableFrom(start: YardPoint, blocked: ReadonlySet<string>, si
         for (const direction of DIRECTIONS) {
             const next = { x: current.x + direction.x, z: current.z + direction.z };
             const key = yardPointKey(next.x, next.z);
-            if (seen.has(key) || blocked.has(key) || !isInBounds(next, size)) continue;
-            if (direction.x && direction.z && (blocked.has(yardPointKey(next.x, current.z)) || blocked.has(yardPointKey(current.x, next.z)))) continue;
+            if (seen.has(key) || blocked.has(key) || !isInBounds(next, size) || !canStep(current, next, blocked, heights)) continue;
             seen.add(key);
             queue.push(next);
         }
@@ -219,9 +235,14 @@ export const YARD_ITEMS = [
     { kind: 'rock', name: '石頭', unit: '顆', price: 15 },
     { kind: 'flower', name: '花叢', unit: '叢', price: 10 },
     { kind: 'pond', name: '池塘', unit: '個', price: 60 },
+    { kind: 'hill', name: '高地', unit: '塊', price: 80 },
+    /** 不單獨賣：每買一塊高地送一組 */
+    { kind: 'stairs', name: '階梯', unit: '組', price: 0, bundled: 'hill' },
 ] as const;
 export type YardItemKind = (typeof YARD_ITEMS)[number]['kind'];
-export type PropKind = Exclude<YardItemKind, 'cabin' | 'pond'>;
+export type PropKind = Exclude<YardItemKind, 'cabin' | 'pond' | 'hill'>;
+/** 高地最多疊幾層 */
+export const MAX_HILL_LEVEL = 3;
 export const yardItemInfo = (kind: YardItemKind) => YARD_ITEMS.find((i) => i.kind === kind)!;
 /** 一個院子最多放幾個東西（存檔大小、手機效能） */
 export const MAX_YARD_ITEMS = 80;
@@ -234,9 +255,13 @@ interface ItemBase {
 }
 export type CabinItem = ItemBase & Cabin & { kind: 'cabin' };
 export type PondItem = ItemBase & { kind: 'pond'; w: number; d: number };
-/** 樹、石頭、花叢：一格大小，rot 是轉了幾個 90 度（0～3） */
+/** 樹、石頭、花叢、階梯：一格大小，rot 是轉了幾個 90 度（0～3）；階梯的 rot 是往哪邊爬（見 STAIR_DIRS） */
 export type PropItem = ItemBase & { kind: PropKind; rot: number };
-export type YardItem = CabinItem | PondItem | PropItem;
+/** 高地：2×2，level 是頂面在第幾層（1～3，疊在別的高地上就比較高） */
+export type HillItem = ItemBase & { kind: 'hill'; level: number };
+export type YardItem = CabinItem | PondItem | PropItem | HillItem;
+/** 階梯 rot 0～3 往哪邊爬：+z、+x、-z、-x（模型轉 rot × 90 度剛好對上） */
+export const STAIR_DIRS: readonly (readonly [number, number])[] = [[0, 1], [1, 0], [0, -1], [-1, 0]];
 
 export interface YardConfig {
     v: 2;
@@ -247,7 +272,7 @@ export const EMPTY_YARD: YardConfig = { v: 2, items: [] };
 /** 倉庫：每一種總共買了幾個（profiles.yard_inventory；放出來的也算在裡面） */
 export type YardInventory = Partial<Record<YardItemKind, number>>;
 
-export type ItemProblem = 'outside' | 'house' | 'cabin' | 'pond' | 'tree' | 'rock' | 'flower' | 'door' | 'path';
+export type ItemProblem = 'outside' | 'house' | 'cabin' | 'pond' | 'tree' | 'rock' | 'flower' | 'onStairs' | 'door' | 'path' | 'uneven' | 'tooHigh' | 'stairs' | 'onTop';
 export const ITEM_PROBLEM_TEXT: Record<ItemProblem, string> = {
     outside: '超出院子了',
     house: '太靠近房子了',
@@ -256,10 +281,15 @@ export const ITEM_PROBLEM_TEXT: Record<ItemProblem, string> = {
     tree: '碰到樹木了',
     rock: '壓到石頭了',
     flower: '壓到花叢了',
+    onStairs: '壓到階梯了',
     door: '門口被擋住了，走不進去',
     path: '會擋住小木屋的門口',
+    uneven: '高低不平，要整個放在同一層上',
+    tooHigh: `高地最多疊 ${MAX_HILL_LEVEL} 層`,
+    stairs: '階梯要靠在高一層的地旁邊',
+    onTop: '上面還有東西，先把上面的收起來',
 };
-const OVERLAP_PROBLEM: Record<YardItemKind, ItemProblem> = { cabin: 'cabin', pond: 'pond', pine: 'tree', oak: 'tree', sakura: 'tree', rock: 'rock', flower: 'flower' };
+const OVERLAP_PROBLEM: Record<YardItemKind, ItemProblem> = { cabin: 'cabin', pond: 'pond', pine: 'tree', oak: 'tree', sakura: 'tree', rock: 'rock', flower: 'flower', stairs: 'onStairs', hill: 'uneven' };
 const isTree = (kind: YardItemKind) => kind === 'pine' || kind === 'oak' || kind === 'sakura';
 
 const snapHalf = (n: number) => Math.round(n * 2) / 2;
@@ -271,8 +301,9 @@ const KINDS = new Set<string>(YARD_ITEMS.map((i) => i.kind));
 type Rect = { x0: number; x1: number; z0: number; z1: number };
 /** 東西佔的長方形（小木屋、池塘看寬深，其他都是一格） */
 export function itemRect(item: YardItem | Cabin): Rect {
-    const w = 'w' in item ? item.w : 1;
-    const d = 'd' in item ? item.d : 1;
+    const big = 'kind' in item && item.kind === 'hill';
+    const w = 'w' in item ? item.w : big ? 2 : 1;
+    const d = 'd' in item ? item.d : big ? 2 : 1;
     return { x0: item.x - w / 2, x1: item.x + w / 2, z0: item.z - d / 2, z1: item.z + d / 2 };
 }
 const overlaps = (a: Rect, b: Rect) => a.x0 < b.x1 - 1e-6 && b.x0 < a.x1 - 1e-6 && a.z0 < b.z1 - 1e-6 && b.z0 < a.z1 - 1e-6;
@@ -296,14 +327,14 @@ const markEllipse = (set: Set<string>, size: number, cx: number, cz: number, rx:
 const markRect = (set: Set<string>, size: number, cx: number, cz: number, hx: number, hz: number) =>
     markNodes(set, size, cx, cz, Math.max(hx, hz) + 0.5, (dx, dz) => Math.abs(dx) <= hx && Math.abs(dz) <= hz);
 
-/** 院子裡走不過去的格子（0.5 格網格）：房子、小木屋、池塘、樹、石頭；花叢可以踩過去 */
+/** 院子裡走不過去的格子（0.5 格網格）：房子、小木屋、池塘、樹、石頭；花叢、高地頂面、階梯可以走（高低差另外看 nodeHeights） */
 export function yardBlocked(items: readonly YardItem[], size: number = YARD_SIZE): Set<string> {
     const set = new Set<string>();
     markRect(set, size, HOUSE_CENTER.x, HOUSE_CENTER.z, 2.5, 2.25);
     for (const item of items) {
         if (item.kind === 'cabin') markRect(set, size, item.x, item.z, item.w / 2 + 0.15, item.d / 2 + 0.15);
         else if (item.kind === 'pond') markEllipse(set, size, item.x, item.z, item.w / 2 - 0.1, item.d / 2 - 0.1);
-        else if (item.kind !== 'flower') markEllipse(set, size, item.x, item.z, 0.45, 0.45);
+        else if (item.kind !== 'flower' && item.kind !== 'hill' && item.kind !== 'stairs') markEllipse(set, size, item.x, item.z, 0.45, 0.45);
     }
     return set;
 }
@@ -317,25 +348,131 @@ export function withItem(items: readonly YardItem[], item: YardItem): YardItem[]
     return next;
 }
 
+/* ============================================================
+ * 地形：高地疊出來的高度（每一整格一個數字，沒有高地是 0）
+ * ============================================================ */
+const tileKey = (ix: number, iz: number) => `${ix},${iz}`;
+/** 長方形蓋到的每一整格 [ix, iz]（格子 ix 是 x 從 ix 到 ix+1） */
+function tilesUnder(r: Rect): [number, number][] {
+    const out: [number, number][] = [];
+    for (let ix = Math.floor(r.x0 + 1e-6); ix < Math.ceil(r.x1 - 1e-6); ix++) {
+        for (let iz = Math.floor(r.z0 + 1e-6); iz < Math.ceil(r.z1 - 1e-6); iz++) out.push([ix, iz]);
+    }
+    return out;
+}
+/** 每一格的高度（只記不是 0 的） */
+export function terrainOf(items: readonly YardItem[]): Map<string, number> {
+    const terrain = new Map<string, number>();
+    for (const item of items) {
+        if (item.kind !== 'hill') continue;
+        for (const [ix, iz] of tilesUnder(itemRect(item))) terrain.set(tileKey(ix, iz), Math.max(terrain.get(tileKey(ix, iz)) ?? 0, item.level));
+    }
+    return terrain;
+}
+const heightsUnder = (terrain: ReadonlyMap<string, number>, r: Rect) => tilesUnder(r).map(([ix, iz]) => terrain.get(tileKey(ix, iz)) ?? 0);
+/** (x, z) 這一點的地面高度 */
+export const terrainHeight = (items: readonly YardItem[], x: number, z: number) => terrainOf(items).get(tileKey(Math.floor(x), Math.floor(z))) ?? 0;
+
+/** 東西底部在第幾層（高地是它下面那一層；其他東西看腳下的地） */
+export function baseHeight(items: readonly YardItem[], item: YardItem): number {
+    if (item.kind === 'hill') return item.level - 1;
+    return Math.max(0, ...heightsUnder(terrainOf(items.filter((i) => i.uid !== item.uid)), itemRect(item)));
+}
+
+/**
+ * 放下去之前自動調整：高地算出疊在第幾層；階梯轉向旁邊高一層的地（先試現在的方向）。
+ * others 是院子裡其他的東西（不含自己）。
+ */
+export function settle<T extends YardItem>(others: readonly YardItem[], item: T): T {
+    const terrain = terrainOf(others.filter((i) => i.uid !== item.uid));
+    if (item.kind === 'hill') return { ...item, level: Math.max(...heightsUnder(terrain, itemRect(item))) + 1 };
+    if (item.kind === 'stairs') {
+        const ix = Math.floor(item.x);
+        const iz = Math.floor(item.z);
+        const here = terrain.get(tileKey(ix, iz)) ?? 0;
+        for (let k = 0; k < 4; k++) {
+            const rot = (item.rot + k) % 4;
+            const [dx, dz] = STAIR_DIRS[rot];
+            if ((terrain.get(tileKey(ix + dx, iz + dz)) ?? 0) === here + 1) return { ...item, rot };
+        }
+    }
+    return item;
+}
+
+/** 階梯有沒有接到高一層的地（rot 那個方向） */
+function stairsOk(terrain: ReadonlyMap<string, number>, item: PropItem) {
+    const ix = Math.floor(item.x);
+    const iz = Math.floor(item.z);
+    const [dx, dz] = STAIR_DIRS[item.rot] ?? STAIR_DIRS[0];
+    return (terrain.get(tileKey(ix + dx, iz + dz)) ?? 0) === (terrain.get(tileKey(ix, iz)) ?? 0) + 1;
+}
+
+/** 高地上面有沒有東西（有的話不能搬、不能收） */
+export function hasLoad(items: readonly YardItem[], hill: YardItem): boolean {
+    if (hill.kind !== 'hill') return false;
+    const r = itemRect(hill);
+    return items.some((i) => i.uid !== hill.uid && overlaps(r, itemRect(i)) && (i.kind !== 'hill' || i.level > hill.level));
+}
+
+/** 尋路用的每一格高度：高地頂面是層數；階梯從低的一邊慢慢升到高的一邊 */
+export function nodeHeights(items: readonly YardItem[], size: number = YARD_SIZE): Map<string, number> {
+    const heights = new Map<string, number>();
+    const terrain = terrainOf(items);
+    const grid = yardGridSize(size);
+    for (const [key, h] of terrain) {
+        const [ix, iz] = key.split(',').map(Number);
+        for (const [fx, fz] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
+            const n = worldToNode(ix + fx, iz + fz, size);
+            if (n.x >= 0 && n.z >= 0 && n.x < grid && n.z < grid) heights.set(yardPointKey(n.x, n.z), h);
+        }
+    }
+    for (const item of items) {
+        if (item.kind !== 'stairs' || !stairsOk(terrain, item)) continue;
+        const ix = Math.floor(item.x);
+        const iz = Math.floor(item.z);
+        const low = terrain.get(tileKey(ix, iz)) ?? 0;
+        const [dx, dz] = STAIR_DIRS[item.rot];
+        for (const [fx, fz] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
+            // 沿著爬的方向，在這一格裡走了多遠（0.25 或 0.75）
+            const along = dx ? (dx > 0 ? fx : 1 - fx) : dz > 0 ? fz : 1 - fz;
+            const n = worldToNode(ix + fx, iz + fz, size);
+            heights.set(yardPointKey(n.x, n.z), low + along);
+        }
+    }
+    return heights;
+}
+
 /**
  * item 放在這裡有什麼問題（可以放就回傳 null）。items 是院子裡現在的東西（拖的是自己時不算疊到自己）。
- * 規則：不能超出院子、不能壓到房子、不能疊在別的東西上，房子門口要走得到每一棟小木屋的門口。
+ * 規則：不能超出院子、不能壓到房子、不能疊在別的東西上（高地上面可以放）、要整個放在同一層、
+ * 高地最多 3 層、階梯要接到高一層的地、上面有東西的高地不能搬，
+ * 房子門口要走得到每一棟小木屋的門口（高低差要靠階梯）。
  */
-export function itemProblem(items: readonly YardItem[], item: YardItem, roomSize = 7, size: number = YARD_SIZE): ItemProblem | null {
+export function itemProblem(items: readonly YardItem[], raw: YardItem, roomSize = 7, size: number = YARD_SIZE): ItemProblem | null {
+    const others = items.filter((i) => i.uid !== raw.uid);
+    const item = settle(others, raw);
     const r = itemRect(item);
     const half = size / 2;
     if (r.x0 < -half || r.x1 > half || r.z0 < -half || r.z1 > half) return 'outside';
     if (overlaps(r, HOUSE_ZONE)) return 'house';
-    const others = items.filter((i) => i.uid !== item.uid);
-    const hit = others.find((other) => overlaps(r, itemRect(other)));
+    const original = items.find((i) => i.uid === item.uid);
+    if (original && hasLoad(items, original) && (original.x !== item.x || original.z !== item.z)) return 'onTop';
+    const hit = others.find((other) => other.kind !== 'hill' && overlaps(r, itemRect(other)));
     if (hit) return OVERLAP_PROBLEM[hit.kind];
+    const terrain = terrainOf(others);
+    const under = heightsUnder(terrain, r);
+    if (under.some((h) => h !== under[0])) return 'uneven';
+    if (item.kind === 'hill' && item.level > MAX_HILL_LEVEL) return 'tooHigh';
+    if (item.kind === 'stairs' && !stairsOk(terrain, item)) return 'stairs';
     const all = [...others, item];
     const cabins = all.filter((i): i is CabinItem => i.kind === 'cabin');
     if (!cabins.length) return null;
-    const reach = reachableFrom(yardHomeNode(roomSize, size), yardBlocked(all, size), yardGridSize(size));
+    const heights = nodeHeights(all, size);
+    const reach = reachableFrom(yardHomeNode(roomSize, size), yardBlocked(all, size), yardGridSize(size), heights);
     const stuck = (c: CabinItem) => {
         const front = cabinDoorFront(c, size);
-        return !reach.has(yardPointKey(front.x, front.z));
+        // 門口要走得到，而且要和小木屋在同一層（不能門開在懸崖上）
+        return !reach.has(yardPointKey(front.x, front.z)) || heightOf(heights, front.x, front.z) !== baseHeight(all, c);
     };
     if (item.kind === 'cabin' && stuck(item)) return 'door';
     if (cabins.some(stuck)) return 'path';
@@ -353,8 +490,10 @@ export function envOf(c: Cabin, items: readonly YardItem[]): CabinEnv {
     return 'open';
 }
 
-/** 搬家：中心對齊半格 */
+/** 搬家：中心對齊半格（高地對齊整格，階梯對齊格子中心） */
 export function moveItem<T extends YardItem>(item: T, x: number, z: number): T {
+    if (item.kind === 'hill') return { ...item, x: Math.round(x) + 0, z: Math.round(z) + 0 };
+    if (item.kind === 'stairs') return { ...item, x: Math.floor(x) + 0.5, z: Math.floor(z) + 0.5 };
     return { ...item, x: snapHalf(x), z: snapHalf(z) };
 }
 
@@ -369,14 +508,23 @@ export function resizeItem<T extends YardItem>(item: T, axis: 'w' | 'd', n: numb
 export const isResizable = (item: YardItem): item is CabinItem | PondItem => item.kind === 'cabin' || item.kind === 'pond';
 
 /** 從 item 現在的位置往外找最近能放的地方（大小、樣子不變）；整個院子都放不下就回傳 null */
-export function findSpot<T extends YardItem>(items: readonly YardItem[], item: T, roomSize = 7, size: number = YARD_SIZE): T | null {
+export function findSpot<T extends YardItem>(items: readonly YardItem[], item: T, roomSize = 7, size: number = YARD_SIZE, prefer?: (spot: T) => boolean): T | null {
     const half = size / 2;
     const candidates: T[] = [];
+    const seen = new Set<string>();
     for (let x = -half; x <= half; x += 0.5) {
-        for (let z = -half; z <= half; z += 0.5) candidates.push({ ...item, x, z });
+        for (let z = -half; z <= half; z += 0.5) {
+            const candidate = moveItem(item, x, z);
+            const key = `${candidate.x},${candidate.z}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            candidates.push(candidate);
+        }
     }
     candidates.sort((a, b) => Math.hypot(a.x - item.x, a.z - item.z) - Math.hypot(b.x - item.x, b.z - item.z));
-    return candidates.find((candidate) => canPlace(items, candidate, roomSize, size)) ?? null;
+    const others = items.filter((i) => i.uid !== item.uid);
+    const spot = candidates.find((candidate) => (!prefer || prefer(settle(others, candidate))) && canPlace(items, candidate, roomSize, size));
+    return spot ? settle(others, spot) : null;
 }
 
 /** 新的編號：比現在最大的數字再大 1 */
@@ -389,7 +537,15 @@ function nextUid(items: readonly YardItem[]) {
 export function newItem(items: readonly YardItem[], kind: YardItemKind, near: { x: number; z: number } = { x: DEFAULT_CABIN.x, z: DEFAULT_CABIN.z }, roomSize = 7, size: number = YARD_SIZE): YardItem | null {
     const base = { uid: nextUid(items), x: snapHalf(near.x), z: snapHalf(near.z) };
     const item: YardItem =
-        kind === 'cabin' ? { ...DEFAULT_CABIN, ...base, kind } : kind === 'pond' ? { ...base, kind, w: POND_SIZE.min, d: POND_SIZE.min } : { ...base, kind, rot: 0 };
+        kind === 'cabin'
+            ? { ...DEFAULT_CABIN, ...base, kind }
+            : kind === 'pond'
+              ? { ...base, kind, w: POND_SIZE.min, d: POND_SIZE.min }
+              : kind === 'hill'
+                ? { ...base, kind, level: 1 }
+                : { ...base, kind, rot: 0 };
+    // 新的高地先找平地放，不要一拿出來就疊到別的高地上
+    if (kind === 'hill') return findSpot(items, item, roomSize, size, (spot) => spot.kind === 'hill' && spot.level === 1) ?? findSpot(items, item, roomSize, size);
     return findSpot(items, item, roomSize, size);
 }
 
@@ -402,7 +558,9 @@ export function placedCount(kind: YardItemKind, items: readonly YardItem[]) {
 export function availableCount(kind: YardItemKind, inventory: YardInventory, items: readonly YardItem[]) {
     const info = yardItemInfo(kind);
     const free = 'free' in info ? info.free : 0;
-    return Math.max(0, (inventory[kind] ?? 0) + free - placedCount(kind, items));
+    // 階梯跟著高地：買幾塊高地就有幾組階梯
+    const owned = 'bundled' in info ? inventory[info.bundled] ?? 0 : inventory[kind] ?? 0;
+    return Math.max(0, owned + free - placedCount(kind, items));
 }
 
 export function normalizeInventory(raw: unknown): YardInventory {
@@ -432,6 +590,13 @@ function normalizeItem(raw: unknown): YardItem | null {
             door: pick(CABIN_DOORS, r.door, DEFAULT_CABIN.door),
         };
     }
+    if (kind === 'hill') {
+        return { ...base, kind, x: Math.round(base.x), z: Math.round(base.z), level: Number.isInteger(r.level) && (r.level as number) >= 1 ? Math.min(MAX_HILL_LEVEL, r.level as number) : 1 };
+    }
+    if (kind === 'stairs') {
+        const rot = Number.isInteger(r.rot) && (r.rot as number) >= 0 && (r.rot as number) <= 3 ? (r.rot as number) : 0;
+        return { ...base, kind, x: Math.floor(base.x) + 0.5, z: Math.floor(base.z) + 0.5, rot };
+    }
     if (kind === 'pond') {
         return { ...base, kind, w: isNum(r.w) ? clampInt(r.w, POND_SIZE.min, POND_SIZE.max) : POND_SIZE.min, d: isNum(r.d) ? clampInt(r.d, POND_SIZE.min, POND_SIZE.max) : POND_SIZE.min };
     }
@@ -449,13 +614,16 @@ export function normalizeYard(raw: unknown, size: number = YARD_SIZE): YardConfi
     if (r.v !== 2 || !Array.isArray(r.items)) return EMPTY_YARD;
     const items: YardItem[] = [];
     const uids = new Set<string>();
-    for (const rawItem of r.items) {
+    // 高地先放（低的在前，上面那層才有地方疊），階梯和其他東西接在後面
+    const parsed = r.items.map(normalizeItem).filter((i): i is YardItem => !!i);
+    const order = (i: YardItem) => (i.kind === 'hill' ? i.level : i.kind === 'stairs' ? MAX_HILL_LEVEL + 1 : MAX_HILL_LEVEL + 2);
+    const sorted = parsed.map((item, index) => ({ item, index })).sort((a, b) => order(a.item) - order(b.item) || a.index - b.index);
+    for (const { item: parsedItem } of sorted) {
         if (items.length >= MAX_YARD_ITEMS) break;
-        let item = normalizeItem(rawItem);
-        if (!item) continue;
+        let item = parsedItem;
         if (!item.uid || uids.has(item.uid)) item = { ...item, uid: nextUid(items) };
         while (uids.has(item.uid)) item = { ...item, uid: `${item.uid}x` };
-        const placed = canPlace(items, item, 7, size) ? item : findSpot(items, item, 7, size);
+        const placed = canPlace(items, item, 7, size) ? settle(items, item) : findSpot(items, item, 7, size);
         if (!placed) continue;
         uids.add(placed.uid);
         items.push(placed);

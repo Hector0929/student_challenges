@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { box, hashSeed, part, seeded } from './kit';
-import type { PondItem, PropItem, YardSeason } from '../yard/yardModel';
+import type { HillItem, PondItem, PropItem, YardSeason } from '../yard/yardModel';
 
 type PropShape = Pick<PropItem, 'uid' | 'kind' | 'rot'>;
 type PondShape = Pick<PondItem, 'uid' | 'w' | 'd'>;
@@ -63,7 +63,19 @@ function buildFlower(g: THREE.Group, season: YardSeason, rnd: () => number) {
     }
 }
 
-const BUILDERS = { pine: buildPine, oak: buildOak, sakura: buildSakura, rock: buildRock, flower: buildFlower } as const;
+/** 階梯：一格，往 +z 爬一層（四階，每階 0.25；模型轉 rot × 90 度對到要爬的方向） */
+function buildStairs(g: THREE.Group, season: YardSeason, rnd: () => number) {
+    const stone = season === 'winter' ? ['#C9CDCF', '#D8DBDC'] : ['#A89374', '#B8A383'];
+    for (let i = 0; i < 4; i++) box(g, 0.84, (i + 1) * LEVEL_HEIGHT * 0.25, 0.25, 0, 0, -0.375 + i * 0.25, stone[i % 2]);
+    for (const x of [-0.47, 0.47]) {
+        for (let i = 0; i < 4; i++) part(g, 'rock', 0.16, 0.12, 0.2, x, (i + 1) * LEVEL_HEIGHT * 0.25 - 0.04, -0.375 + i * 0.25, '#8E8A80', { ry: rnd() * 3, shadow: false });
+    }
+}
+
+const BUILDERS = { pine: buildPine, oak: buildOak, sakura: buildSakura, rock: buildRock, flower: buildFlower, stairs: buildStairs } as const;
+
+/** 一層高地有多高（世界座標） */
+export const LEVEL_HEIGHT = 1;
 
 /** 樹、石頭、花叢（新的 Group，用完記得 disposeTree） */
 export function buildProp(item: PropShape, season: YardSeason): THREE.Group {
@@ -102,3 +114,37 @@ export function buildPond(item: PondShape, season: YardSeason): THREE.Group {
     return g;
 }
 export const pondSignature = (item: PondShape, season: YardSeason) => ['pond', item.uid, item.w, item.d, season].join('|');
+
+type HillShape = Pick<HillItem, 'uid' | 'level'>;
+const HILL_SIDES = ['#8A6A45', '#7D6248', '#6E5A4A'];
+
+/** 高地：2×2、一層高的土塊，頂面是草地；疊得越高土越深色。原點在它底部的中心 */
+export function buildHill(item: HillShape, season: YardSeason): THREE.Group {
+    const g = new THREE.Group();
+    g.name = 'hill';
+    g.userData.signature = hillSignature(item, season);
+    const h = LEVEL_HEIGHT;
+    const side = HILL_SIDES[Math.min(HILL_SIDES.length, Math.max(1, item.level)) - 1];
+    const top = { spring: '#7DBF4A', summer: '#6FAF3C', autumn: '#A9A44A', winter: '#E6EEE8' }[season];
+    box(g, 2, h - 0.14, 2, 0, 0, 0, side);
+    box(g, 2.02, 0.16, 2.02, 0, h - 0.16, 0, top);
+    const rnd = seeded(hashSeed(item.uid));
+    // 側面的石頭和垂下來的草
+    for (let i = 0; i < 6; i++) {
+        const face = i % 4;
+        const along = (rnd() - 0.5) * 1.6;
+        const y = 0.15 + rnd() * (h - 0.45);
+        const [x, z] = face === 0 ? [along, 0.96] : face === 1 ? [0.96, along] : face === 2 ? [along, -0.96] : [-0.96, along];
+        part(g, 'rock', 0.26, 0.2, 0.26, x, y, z, '#9A958A', { ry: rnd() * 3, shadow: false });
+    }
+    if (season !== 'winter') {
+        for (let i = 0; i < 8; i++) {
+            const face = i % 4;
+            const along = (rnd() - 0.5) * 1.8;
+            const [x, z] = face === 0 ? [along, 1.02] : face === 1 ? [1.02, along] : face === 2 ? [along, -1.02] : [-1.02, along];
+            box(g, face % 2 ? 0.06 : 0.22, 0.18 + rnd() * 0.12, face % 2 ? 0.22 : 0.06, x, h - 0.42, z, top, { shadow: false });
+        }
+    }
+    return g;
+}
+export const hillSignature = (item: HillShape, season: YardSeason) => ['hill', item.uid, item.level, season].join('|');
