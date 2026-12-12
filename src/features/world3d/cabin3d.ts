@@ -223,6 +223,12 @@ function buildRoof(g: THREE.Group, c: CabinShape, env: CabinEnv, season: YardSea
     const base = y0 + rise * (1 - 0.45) - 0.1;
     box(chimney, 0.34, rise * 0.45 + 0.55, 0.34, cx, base, cz, c.wall === 'stone' ? '#8E8A80' : '#9B573A');
     box(chimney, 0.42, 0.1, 0.42, cx, base + rise * 0.45 + 0.55, cz, '#5E4A3A');
+    // 煙囪冒的煙（幾團白煙往上飄、慢慢變大；引擎用 userData.animate 讓它動）
+    const smoke = new THREE.Group();
+    smoke.name = 'smoke';
+    smoke.position.set(cx, base + rise * 0.45 + 0.75, cz);
+    for (let i = 0; i < 3; i++) part(smoke, 'ball', 0.24, 0.22, 0.24, 0, i * 0.32, 0, '#F4F4F2', { center: true, shadow: false });
+    chimney.add(smoke);
     roof.add(chimney);
 
     // 林間：屋頂長青苔
@@ -281,6 +287,18 @@ export function buildCabin(c: CabinShape, env: CabinEnv, season: YardSeason): TH
     buildWindows(g, c, season);
     buildRoof(g, c, env, season, rnd);
     buildSurroundings(g, c, env, season, rnd);
+    const smoke = g.getObjectByName('smoke');
+    if (smoke) {
+        // 每團煙從煙囪口往上飄 1 格，越高越大，飄到頂又從煙囪口重新開始
+        const place = (t: number) =>
+            smoke.children.forEach((puff, i) => {
+                const k = (t * 0.35 + i / smoke.children.length) % 1;
+                puff.position.set(Math.sin(k * 3 + i) * 0.08, k * 1.0, k * 0.1);
+                puff.scale.set(0.16 + k * 0.32, 0.15 + k * 0.28, 0.16 + k * 0.32);
+            });
+        place(0);
+        g.userData.animate = place;
+    }
     return g;
 }
 

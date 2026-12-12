@@ -14,7 +14,7 @@ const size = (g: THREE.Object3D) => new THREE.Box3().setFromObject(g).getSize(ne
 
 describe('院子擺設的 3D 模型', () => {
     it('同一個編號每次長得一樣，不同編號會有一點不一樣', () => {
-        for (const kind of ['pine', 'oak', 'sakura', 'rock', 'flower', 'stairs', 'lantern', 'path'] as const) {
+        for (const kind of ['pine', 'oak', 'sakura', 'rock', 'flower', 'stairs', 'lantern', 'path', 'bush', 'barrel', 'crate', 'bench'] as const) {
             const a = buildProp({ uid: 'i1', kind, rot: 0 }, 'spring');
             expect(snapshot(a)).toEqual(snapshot(buildProp({ uid: 'i1', kind, rot: 0 }, 'spring')));
             expect(a.children.length).toBeGreaterThan(0);
@@ -23,7 +23,7 @@ describe('院子擺設的 3D 模型', () => {
     });
 
     it('都待在自己那一格裡（樹冠可以稍微超出）', () => {
-        for (const kind of ['pine', 'oak', 'sakura', 'rock', 'flower'] as const) {
+        for (const kind of ['pine', 'oak', 'sakura', 'rock', 'flower', 'bush', 'barrel', 'crate', 'bench'] as const) {
             const s = size(buildProp({ uid: 'i3', kind, rot: 1 }, 'summer'));
             expect(s.x, kind).toBeLessThan(2);
             expect(s.z, kind).toBeLessThan(2);

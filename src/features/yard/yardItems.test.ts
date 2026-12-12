@@ -54,7 +54,7 @@ const blockedAt = (items: YardItem[], x: number, z: number, size = 24) => {
 describe('院子小舖的商品', () => {
     it('每一種都有名字和價格；第一棟小木屋免費', () => {
         const kinds = YARD_ITEMS.map((i) => i.kind);
-        expect(kinds).toEqual(['cabin', 'pine', 'oak', 'sakura', 'rock', 'flower', 'pond', 'hill', 'stairs', 'waterfall', 'lantern', 'path', 'fence']);
+        expect(kinds).toEqual(['cabin', 'pine', 'oak', 'sakura', 'rock', 'flower', 'pond', 'hill', 'stairs', 'waterfall', 'lantern', 'path', 'fence', 'bush', 'barrel', 'crate', 'bench']);
         for (const item of YARD_ITEMS.filter((i) => !('bundled' in i))) {
             expect(item.name.length).toBeGreaterThan(0);
             expect(item.price).toBeGreaterThanOrEqual(10);
@@ -428,6 +428,17 @@ describe('瀑布與小裝飾', () => {
         expect(itemProblem([h, fall], hill(3, 3, 'up'))).toBeNull();
         expect(loadProblem([h, prop('pine', 2.5, 2.5, 't')], h)).toBe('onTop');
         expect(loadProblem([h], h)).toBeNull();
+    });
+
+    it('灌木叢、木桶、木箱、長椅：一格、對齊半格、擋路，碰到會說是什麼', () => {
+        for (const kind of ['bush', 'barrel', 'crate', 'bench'] as const) {
+            const item: YardItem = { uid: kind, kind, x: 0.5, z: 0.5, rot: 0 };
+            expect(itemRect(item)).toEqual({ x0: 0, x1: 1, z0: 0, z1: 1 });
+            expect(moveItem(item, 1.1, 1.9)).toMatchObject({ x: 1, z: 2 });
+            expect(blockedAt([item], 0.5, 0.5)).toBe(true);
+        }
+        expect(itemProblem([{ uid: 'b', kind: 'bush', x: 0.5, z: 0.5, rot: 0 }], prop('rock', 0.5, 0.5))).toBe('bush');
+        expect(itemProblem([{ uid: 'k', kind: 'barrel', x: 0.5, z: 0.5, rot: 0 }], prop('rock', 0.5, 0.5))).toBe('decor');
     });
 
     it('燈籠、圍籬擋路；步道可以走；都要整個放在同一層', () => {

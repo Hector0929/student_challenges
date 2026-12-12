@@ -134,6 +134,8 @@ test('空院子：免費蓋第一棟小木屋、改大小、換屋頂、搬家�
     await expect(yard).toHaveAttribute('data-cabin', '1,0,4,4,plank,thatch,front');
 
     // 同家庭的另一個孩子：看到的是自己的空院子
+    // （先關掉第一個院子：測試機用軟體畫 3D，兩個院子同時在跑會慢到逾時）
+    await page.close();
     const other = await browser.newPage();
     await login(other, family, '小弟');
     const otherYard = await openYard(other, '小弟');

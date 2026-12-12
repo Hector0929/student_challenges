@@ -128,7 +128,66 @@ function buildPath(g: THREE.Group, season: YardSeason, rnd: () => number) {
     if (season !== 'winter') for (let i = 0; i < 3; i++) box(g, 0.08, 0.06, 0.08, (rnd() - 0.5) * 0.9, 0, (rnd() - 0.5) * 0.9, '#5E9E44', { shadow: false });
 }
 
-const BUILDERS = { pine: buildPine, oak: buildOak, sakura: buildSakura, rock: buildRock, flower: buildFlower, stairs: buildStairs, lantern: buildLantern, path: buildPath } as const;
+/** 灌木叢：幾顆圓球疊成一團，春夏有小花或果子 */
+function buildBush(g: THREE.Group, season: YardSeason, rnd: () => number) {
+    const tones = { spring: ['#5FAE45', '#78C455', '#8CD062'], summer: ['#4FA23A', '#62B848', '#78C455'], autumn: ['#A9A44A', '#C9973C', '#D9B04C'], winter: ['#8FA58A', '#A3B59D', '#B5C4AF'] }[season];
+    const balls = [
+        [0, 0.32, 0, 0.78, 0],
+        [0.3, 0.28, 0.18, 0.56, 1],
+        [-0.3, 0.27, 0.15, 0.54, 1],
+        [0.12, 0.3, -0.28, 0.56, 1],
+        [-0.1, 0.55, 0.05, 0.52, 2],
+    ] as const;
+    for (const [x, y, z, r, tone] of balls) part(g, 'ball', r, r * 0.86, r, x + (rnd() - 0.5) * 0.06, y, z, tones[tone], { center: true, ry: rnd() * 3 });
+    if (season === 'winter') part(g, 'ball', 0.6, 0.18, 0.55, 0, 0.72, 0, '#F1F7F3', { center: true, shadow: false });
+    else if (season !== 'autumn') {
+        const dot = season === 'spring' ? '#F6F0F7' : '#E2574C';
+        for (let i = 0; i < 6; i++) {
+            const a = rnd() * Math.PI * 2;
+            part(g, 'ball', 0.07, 0.07, 0.07, Math.cos(a) * 0.36, 0.3 + rnd() * 0.35, Math.sin(a) * 0.32, dot, { center: true, shadow: false });
+        }
+    }
+}
+
+/** 木桶：深淺木條、兩圈鐵箍、蓋子 */
+function buildBarrel(g: THREE.Group, season: YardSeason, rnd: () => number) {
+    const wood = rnd() > 0.5 ? '#9A6A3E' : '#A8743F';
+    part(g, 'cyl', 0.5, 0.62, 0.5, 0, 0, 0, wood);
+    part(g, 'cyl', 0.56, 0.4, 0.56, 0, 0.11, 0, wood);
+    for (const y of [0.1, 0.46]) part(g, 'cyl', 0.58, 0.05, 0.58, 0, y, 0, '#5B5550', { shadow: false });
+    part(g, 'cyl', 0.46, 0.03, 0.46, 0, 0.62, 0, season === 'winter' ? '#F1F7F3' : '#7E5631', { shadow: false });
+    for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        box(g, 0.03, 0.6, 0.02, Math.cos(a) * 0.285, 0.01, Math.sin(a) * 0.285, '#7E5631', { ry: -a, shadow: false });
+    }
+}
+
+/** 木箱：木板拼的方箱子，正面有斜撐 */
+function buildCrate(g: THREE.Group, season: YardSeason, rnd: () => number) {
+    const s = 0.5 + rnd() * 0.08;
+    box(g, s, s, s, 0, 0, 0, '#B7884F', { ry: (rnd() - 0.5) * 0.4 });
+    const frame = new THREE.Group();
+    frame.rotation.y = g.children[0].rotation.y;
+    g.add(frame);
+    for (const [x, z, w, d] of [[0, s / 2, s + 0.02, 0.04], [0, -s / 2, s + 0.02, 0.04], [s / 2, 0, 0.04, s + 0.02], [-s / 2, 0, 0.04, s + 0.02]] as const) {
+        for (const y of [0, s - 0.06]) box(frame, w, 0.06, d, x, y, z, '#8A5E33', { shadow: false });
+    }
+    box(frame, 0.05, s * 1.25, 0.03, 0, s * 0.1, s / 2 + 0.01, '#8A5E33', { rz: 0.78, shadow: false });
+    if (season === 'winter') box(frame, s - 0.04, 0.05, s - 0.04, 0, s, 0, '#F1F7F3', { shadow: false });
+}
+
+/** 長椅：木條座位和椅背，鐵腳（正面朝 +z，轉 rot × 90 度） */
+function buildBench(g: THREE.Group, season: YardSeason) {
+    for (const x of [-0.36, 0.36]) {
+        box(g, 0.06, 0.3, 0.06, x, 0, 0.12, '#4F4A45');
+        box(g, 0.06, 0.62, 0.06, x, 0, -0.14, '#4F4A45');
+    }
+    for (const z of [0.18, 0.06, -0.06]) box(g, 0.86, 0.05, 0.1, 0, 0.3, z, '#B07A45');
+    for (const y of [0.44, 0.56]) box(g, 0.86, 0.08, 0.04, 0, y, -0.14, '#B07A45', { shadow: false });
+    if (season === 'winter') box(g, 0.8, 0.04, 0.3, 0, 0.35, 0.06, '#F1F7F3', { shadow: false });
+}
+
+const BUILDERS = { pine: buildPine, oak: buildOak, sakura: buildSakura, rock: buildRock, flower: buildFlower, stairs: buildStairs, lantern: buildLantern, path: buildPath, bush: buildBush, barrel: buildBarrel, crate: buildCrate, bench: buildBench } as const;
 type BuilderKind = keyof typeof BUILDERS;
 
 /** 一層高地有多高（世界座標） */

@@ -242,6 +242,10 @@ export const YARD_ITEMS = [
     { kind: 'lantern', name: '石燈籠', unit: '盞', price: 25 },
     { kind: 'path', name: '石板步道', unit: '塊', price: 10 },
     { kind: 'fence', name: '木圍籬', unit: '段', price: 15 },
+    { kind: 'bush', name: '灌木叢', unit: '叢', price: 15 },
+    { kind: 'barrel', name: '木桶', unit: '個', price: 20 },
+    { kind: 'crate', name: '木箱', unit: '個', price: 10 },
+    { kind: 'bench', name: '長椅', unit: '張', price: 30 },
 ] as const;
 export type YardItemKind = (typeof YARD_ITEMS)[number]['kind'];
 export type PropKind = Exclude<YardItemKind, 'cabin' | 'pond' | 'hill'>;
@@ -292,6 +296,8 @@ export type ItemProblem =
     | 'lantern'
     | 'onPath'
     | 'fence'
+    | 'bush'
+    | 'decor'
     | 'door'
     | 'path'
     | 'uneven'
@@ -313,6 +319,8 @@ export const ITEM_PROBLEM_TEXT: Record<ItemProblem, string> = {
     lantern: '碰到燈籠了',
     onPath: '壓到步道了',
     fence: '碰到圍籬了',
+    bush: '碰到灌木叢了',
+    decor: '碰到擺設了',
     door: '門口被擋住了，走不進去',
     path: '會擋住小木屋的門口',
     uneven: '高低不平，要整個放在同一層上',
@@ -336,6 +344,10 @@ const OVERLAP_PROBLEM: Record<YardItemKind, ItemProblem> = {
     lantern: 'lantern',
     path: 'onPath',
     fence: 'fence',
+    bush: 'bush',
+    barrel: 'decor',
+    crate: 'decor',
+    bench: 'decor',
 };
 /** 對齊格子中心的東西（一整格一個） */
 const TILE_KINDS = new Set<YardItemKind>(['stairs', 'waterfall', 'path', 'fence']);

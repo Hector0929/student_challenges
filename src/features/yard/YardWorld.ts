@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { box, disposeTree, part, seeded } from '../world3d/kit';
 import { billboard, drawAvatar } from '../world3d/avatarBillboard';
 import { buildCabin, cabinSignature } from '../world3d/cabin3d';
+import { buildYardGrass, type YardGrass } from '../world3d/yardGrass';
 import {
     buildFence,
     buildHill,
@@ -58,8 +59,27 @@ import {
 
 const GROUND_Y = -0.22;
 /** 不能放的時候整個東西變成這個顏色 */
-/** 草地的亮綠（和房間外的草地同一組顏色） */
-const YARD_GREENS = ['#76B843', '#68AA36', '#88C651', '#7EC049', '#6FB03C'];
+/** 草地的亮綠（和房間外的草地同一組顏色的深淺兩端） */
+const LAWN_LIGHT = new THREE.Color('#8CCB52');
+const LAWN_DARK = new THREE.Color('#68AA36');
+
+/**
+ * 草地上色：一大片一大片深淺漸變（像有起伏），每個三角形再帶一點點亂數，保留低多邊形的切面感。
+ * geometry 要先 toNonIndexed（每三個點是一個三角形）。
+ */
+function paintLawn(geometry: THREE.BufferGeometry, random: () => number) {
+    const positions = geometry.attributes.position;
+    const colors: number[] = [];
+    const color = new THREE.Color();
+    for (let i = 0; i < positions.count; i += 3) {
+        const x = (positions.getX(i) + positions.getX(i + 1) + positions.getX(i + 2)) / 3;
+        const z = (positions.getZ(i) + positions.getZ(i + 1) + positions.getZ(i + 2)) / 3;
+        const wave = (Math.sin(x * 0.31 + 0.7) + Math.sin(z * 0.27 + 2.1) + Math.sin((x + z) * 0.17)) / 6 + 0.5;
+        color.copy(LAWN_DARK).lerp(LAWN_LIGHT, THREE.MathUtils.clamp(wave + (random() - 0.5) * 0.22, 0, 1));
+        for (let corner = 0; corner < 3; corner++) colors.push(color.r, color.g, color.b);
+    }
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+}
 /** 擋住東西的高地換成半透明（依原本的材質各做一份，共用） */
 const FADED = new Map<THREE.Material, THREE.Material>();
 function fadedOf(material: THREE.Material) {
@@ -122,6 +142,8 @@ export class YardWorld {
     private season: YardSeason = 'summer';
     /** 晚上：燈籠和小木屋的窗戶有光暈 */
     private night = false;
+    /** 草地上的小草和野花 */
+    private grass!: YardGrass;
     /** 現在半透明的高地（擋住小人；佈置時擋住任何東西） */
     private faded = new Set<string>();
     /** null：東西變了，下一格畫面一定要重算 */
@@ -190,6 +212,10 @@ export class YardWorld {
         this.sun = new THREE.DirectionalLight('#fff4e0', 2.3);
         this.sun.position.set(13, 18, 8);
         this.sun.castShadow = true;
+        this.sun.shadow.bias = -0.0008;
+        this.sun.shadow.normalBias = 0.03;
+        // 陰影邊緣柔一點
+        this.sun.shadow.radius = 3;
         this.sun.shadow.mapSize.set(1024, 1024);
         const reach = this.size * 0.75;
         if (this.size > YARD_SIZE) this.sun.shadow.mapSize.set(2048, 2048);
@@ -197,15 +223,7 @@ export class YardWorld {
         this.scene.add(this.hemi, this.sun, this.sun.target);
 
         const geometry = new THREE.PlaneGeometry(this.size, this.size, Math.round(this.size * 0.75), Math.round(this.size * 0.75)).rotateX(-Math.PI / 2).toNonIndexed();
-        const positions = geometry.attributes.position;
-        const random = seeded(3105);
-        const greens = YARD_GREENS.map((color) => new THREE.Color(color));
-        const colors: number[] = [];
-        for (let i = 0; i < positions.count; i += 3) {
-            const color = greens[Math.floor(random() * greens.length)];
-            for (let corner = 0; corner < 3; corner++) colors.push(color.r, color.g, color.b);
-        }
-        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        paintLawn(geometry, seeded(3105));
         geometry.computeVertexNormals();
         this.groundMaterial.vertexColors = true;
         this.ground = new THREE.Mesh(geometry, this.groundMaterial);
@@ -213,6 +231,8 @@ export class YardWorld {
         this.ground.receiveShadow = true;
         this.scene.add(this.ground);
         this.buildEdge();
+        this.grass = buildYardGrass(this.size, -0.23, -0.72);
+        this.scene.add(this.grass.group);
 
         this.buildHouse();
         this.selection.visible = false;
@@ -249,6 +269,7 @@ export class YardWorld {
             this.season = season;
             this.renderItems();
             this.plantOuterTrees();
+            this.grass.setSeason(season);
         }
         if ((phase === 'night') !== this.night) {
             this.night = phase === 'night';
@@ -395,6 +416,7 @@ export class YardWorld {
             this.paint(model);
         }
         this.viewTargets = hidingTargets(this.view);
+        this.grass?.setItems(this.view);
         this.fadedKey = null;
         for (const [uid, model] of this.models) {
             if (seen.has(uid)) continue;
@@ -552,14 +574,7 @@ export class YardWorld {
     private buildSurroundings(half: number) {
         const span = this.size * 7;
         const geometry = new THREE.PlaneGeometry(span, span, 80, 80).rotateX(-Math.PI / 2).toNonIndexed();
-        const random = seeded(777);
-        const greens = YARD_GREENS.map((color) => new THREE.Color(color));
-        const colors: number[] = [];
-        for (let i = 0; i < geometry.attributes.position.count; i += 3) {
-            const color = greens[Math.floor(random() * greens.length)];
-            for (let corner = 0; corner < 3; corner++) colors.push(color.r, color.g, color.b);
-        }
-        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        paintLawn(geometry, seeded(777));
         geometry.computeVertexNormals();
         const lawn = new THREE.Mesh(geometry, this.groundMaterial);
         lawn.position.y = -0.72;

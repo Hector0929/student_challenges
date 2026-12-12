@@ -157,6 +157,43 @@ export function YardItemIcon({ kind }: { kind: YardItemKind }) {
                     ))}
                 </g>
             )}
+            {kind === 'bush' && (
+                <g stroke="#3E6E2E" strokeWidth="2">
+                    <circle cx="34" cy="54" r="16" fill="#62B848" />
+                    <circle cx="66" cy="54" r="16" fill="#62B848" />
+                    <circle cx="50" cy="44" r="20" fill="#78C455" />
+                    {[[38, 46], [58, 40], [64, 58], [44, 60]].map(([x, y]) => (
+                        <circle key={`${x}${y}`} cx={x} cy={y} r="3" fill="#E2574C" stroke="none" />
+                    ))}
+                </g>
+            )}
+            {kind === 'barrel' && (
+                <g stroke="#5B4130" strokeWidth="2">
+                    <path d="M32 22 Q28 46 32 70 L68 70 Q72 46 68 22 Z" fill="#A8743F" />
+                    <ellipse cx="50" cy="22" rx="18" ry="5" fill="#7E5631" />
+                    <line x1="30" y1="34" x2="70" y2="34" stroke="#5B5550" strokeWidth="4" />
+                    <line x1="30" y1="58" x2="70" y2="58" stroke="#5B5550" strokeWidth="4" />
+                    <line x1="44" y1="24" x2="43" y2="70" stroke="#7E5631" />
+                    <line x1="56" y1="24" x2="57" y2="70" stroke="#7E5631" />
+                </g>
+            )}
+            {kind === 'crate' && (
+                <g stroke="#6B4626" strokeWidth="2" strokeLinejoin="round">
+                    <rect x="26" y="26" width="48" height="44" fill="#B7884F" />
+                    <rect x="26" y="26" width="48" height="44" fill="none" strokeWidth="5" stroke="#8A5E33" />
+                    <line x1="28" y1="68" x2="72" y2="28" stroke="#8A5E33" strokeWidth="5" />
+                </g>
+            )}
+            {kind === 'bench' && (
+                <g stroke="#5B4130" strokeWidth="2" strokeLinejoin="round">
+                    <rect x="18" y="24" width="64" height="8" rx="2" fill="#B07A45" />
+                    <rect x="18" y="36" width="64" height="8" rx="2" fill="#B07A45" />
+                    <rect x="14" y="50" width="72" height="9" rx="2" fill="#C48A52" />
+                    {[22, 74].map((x) => (
+                        <rect key={x} x={x} y="24" width="5" height="46" fill="#4F4A45" stroke="none" />
+                    ))}
+                </g>
+            )}
             {kind === 'pond' && (
                 <g>
                     <ellipse cx="50" cy="56" rx="42" ry="18" fill="#9C8D65" />
