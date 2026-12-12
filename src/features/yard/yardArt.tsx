@@ -194,6 +194,19 @@ export function YardItemIcon({ kind }: { kind: YardItemKind }) {
                     ))}
                 </g>
             )}
+            {kind === 'stall' && (
+                <g stroke="#5B4130" strokeWidth="2" strokeLinejoin="round">
+                    <rect x="18" y="26" width="5" height="44" fill="#7E5631" stroke="none" />
+                    <rect x="77" y="26" width="5" height="44" fill="#7E5631" stroke="none" />
+                    {[0, 1, 2, 3, 4, 5].map((i) => (
+                        <polygon key={i} points={`${12 + i * 12.7},30 ${24.7 + i * 12.7},30 ${22 + i * 12.7},14 ${14 + i * 12.7},14`} fill={i % 2 ? '#F8F1E4' : '#D9503F'} />
+                    ))}
+                    <rect x="16" y="48" width="68" height="22" fill="#B07A45" />
+                    <circle cx="34" cy="45" r="5" fill="#E2574C" />
+                    <circle cx="50" cy="45" r="5" fill="#F2C14E" />
+                    <circle cx="66" cy="45" r="5" fill="#7DBB4A" />
+                </g>
+            )}
             {kind === 'pond' && (
                 <g>
                     <ellipse cx="50" cy="56" rx="42" ry="18" fill="#9C8D65" />

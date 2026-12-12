@@ -120,13 +120,6 @@ function buildLantern(g: THREE.Group, season: YardSeason, rnd: () => number) {
     halo(g, 1.3, 0, 0.75, 0);
 }
 
-/** 石板步道：一格裡兩三塊扁平的石板（可以一格一格連成一條路） */
-function buildPath(g: THREE.Group, season: YardSeason, rnd: () => number) {
-    const colors = season === 'winter' ? ['#D5D9DA', '#E2E5E5'] : ['#C2B9A3', '#B1A991', '#CFC6AE'];
-    const layout = rnd() > 0.5 ? [[-0.2, -0.18, 0.5, 0.44], [0.22, 0.2, 0.44, 0.5]] : [[-0.18, 0.2, 0.52, 0.42], [0.2, -0.2, 0.46, 0.46], [0.3, 0.32, 0.22, 0.2]];
-    for (const [x, z, w, d] of layout) part(g, 'cyl', w, 0.05, d, x, 0, z, colors[Math.floor(rnd() * colors.length)], { ry: rnd() * Math.PI, shadow: false });
-    if (season !== 'winter') for (let i = 0; i < 3; i++) box(g, 0.08, 0.06, 0.08, (rnd() - 0.5) * 0.9, 0, (rnd() - 0.5) * 0.9, '#5E9E44', { shadow: false });
-}
 
 /** 灌木叢：幾顆圓球疊成一團，春夏有小花或果子 */
 function buildBush(g: THREE.Group, season: YardSeason, rnd: () => number) {
@@ -176,6 +169,31 @@ function buildCrate(g: THREE.Group, season: YardSeason, rnd: () => number) {
     if (season === 'winter') box(frame, s - 0.04, 0.05, s - 0.04, 0, s, 0, '#F1F7F3', { shadow: false });
 }
 
+/** 小攤子：2×1（沿 x），木頭櫃台、四根柱子、紅白條紋的斜遮陽棚，櫃台上擺著水果籃（正面朝 +z） */
+function buildStall(g: THREE.Group, season: YardSeason, rnd: () => number) {
+    box(g, 1.7, 0.62, 0.6, 0, 0, 0.05, '#B07A45');
+    box(g, 1.78, 0.06, 0.68, 0, 0.62, 0.05, '#8A5E33');
+    for (let i = 0; i < 4; i++) box(g, 0.02, 0.5, 0.02, -0.6 + i * 0.4, 0.06, 0.36, '#8A5E33', { shadow: false });
+    for (const [x, z, h] of [[-0.82, 0.32, 1.25], [0.82, 0.32, 1.25], [-0.82, -0.3, 1.5], [0.82, -0.3, 1.5]] as const) box(g, 0.08, h, 0.08, x, 0, z, '#7E5631');
+    // 斜斜的條紋遮陽棚（後面高、前面低）
+    const awning = new THREE.Group();
+    awning.position.set(0, 1.38, 0.02);
+    awning.rotation.x = 0.42;
+    g.add(awning);
+    for (let i = 0; i < 6; i++) box(awning, 0.32, 0.05, 0.9, -0.8 + i * 0.32, 0, 0, i % 2 ? '#F8F1E4' : '#D9503F', { center: true });
+    if (season === 'winter') box(awning, 1.9, 0.05, 0.8, 0, 0.05, 0, '#F1F7F3', { center: true, shadow: false });
+    for (let i = 0; i < 6; i++) part(g, 'cone', 0.2, 0.12, 0.08, -0.8 + i * 0.32, 0.98, 0.47, i % 2 ? '#F8F1E4' : '#D9503F', { rx: Math.PI, shadow: false });
+    // 櫃台上的籃子
+    const fruits = season === 'winter' ? ['#E8D9B0', '#C9A36A'] : season === 'autumn' ? ['#E08A3C', '#C9573C', '#F2C14E'] : ['#E2574C', '#F2C14E', '#7DBB4A'];
+    for (const x of [-0.5, 0, 0.5]) {
+        part(g, 'cyl', 0.34, 0.12, 0.28, x, 0.68, 0.12, '#C48A52', { shadow: false });
+        for (let k = 0; k < 3; k++) part(g, 'ball', 0.1, 0.1, 0.1, x + (k - 1) * 0.09, 0.84, 0.12 + (rnd() - 0.5) * 0.08, fruits[(k + Math.round(x * 2)) % fruits.length], { center: true, shadow: false });
+    }
+    // 旁邊的小招牌
+    box(g, 0.04, 0.5, 0.04, 0.98, 0, 0.42, '#7E5631', { shadow: false });
+    box(g, 0.3, 0.2, 0.04, 0.98, 0.42, 0.44, '#F3E2C0', { shadow: false });
+}
+
 /** 長椅：木條座位和椅背，鐵腳（正面朝 +z，轉 rot × 90 度） */
 function buildBench(g: THREE.Group, season: YardSeason) {
     for (const x of [-0.36, 0.36]) {
@@ -187,7 +205,7 @@ function buildBench(g: THREE.Group, season: YardSeason) {
     if (season === 'winter') box(g, 0.8, 0.04, 0.3, 0, 0.35, 0.06, '#F1F7F3', { shadow: false });
 }
 
-const BUILDERS = { pine: buildPine, oak: buildOak, sakura: buildSakura, rock: buildRock, flower: buildFlower, stairs: buildStairs, lantern: buildLantern, path: buildPath, bush: buildBush, barrel: buildBarrel, crate: buildCrate, bench: buildBench } as const;
+const BUILDERS = { pine: buildPine, oak: buildOak, sakura: buildSakura, rock: buildRock, flower: buildFlower, stairs: buildStairs, lantern: buildLantern, bush: buildBush, barrel: buildBarrel, crate: buildCrate, bench: buildBench, stall: buildStall } as const;
 type BuilderKind = keyof typeof BUILDERS;
 
 /** 一層高地有多高（世界座標） */
@@ -375,3 +393,58 @@ export function buildFence(item: FenceShape, season: YardSeason): THREE.Group {
     return g;
 }
 export const fenceSignature = (item: FenceShape, season: YardSeason) => ['fence', item.uid, item.rot, item.links.map(Number).join(''), season].join('|');
+
+/* ============================================================
+ * 石板步道：一格一塊，往有步道的方向排石板；轉角（兩邊垂直）沿著弧線排，看起來是彎的路
+ * links 是 [+z, +x, -z, -x]
+ * ============================================================ */
+export interface PathShape {
+    uid: string;
+    links: readonly boolean[];
+}
+export function buildPath(item: PathShape, season: YardSeason): THREE.Group {
+    const g = new THREE.Group();
+    g.name = 'path';
+    g.userData.signature = pathSignature(item, season);
+    const rnd = seeded(hashSeed(item.uid));
+    const colors = season === 'winter' ? ['#D5D9DA', '#E2E5E5'] : ['#C2B9A3', '#B1A991', '#CFC6AE'];
+    const stone = (x: number, z: number, size: number) =>
+        part(g, 'cyl', size * (0.9 + rnd() * 0.25), 0.05, size * (0.8 + rnd() * 0.2), x + (rnd() - 0.5) * 0.05, 0, z + (rnd() - 0.5) * 0.05, colors[Math.floor(rnd() * colors.length)], { ry: rnd() * Math.PI, shadow: false });
+    const on = [0, 1, 2, 3].filter((d) => item.links[d]);
+    const dir = (d: number) => [[0, 1], [1, 0], [0, -1], [-1, 0]][d];
+    if (!on.length) {
+        // 單獨一塊：兩三塊石板
+        stone(-0.18, -0.16, 0.46);
+        stone(0.2, 0.18, 0.42);
+        if (rnd() > 0.5) stone(0.28, -0.28, 0.22);
+    } else if (on.length === 2 && (on[1] - on[0]) % 2 === 1) {
+        // 轉角：以格子的角為圓心，從一邊的中點彎到另一邊的中點
+        const [a, b] = on.map(dir);
+        const cx = (a[0] + b[0]) * 0.5;
+        const cz = (a[1] + b[1]) * 0.5;
+        for (const t of [0.1, 0.5, 0.9]) {
+            const angle = t * (Math.PI / 2);
+            // 從 a 那邊的中點出發，繞著角轉到 b 那邊
+            const ux = a[0] * 0.5 - cx;
+            const uz = a[1] * 0.5 - cz;
+            const vx = b[0] * 0.5 - cx;
+            const vz = b[1] * 0.5 - cz;
+            stone(cx + ux * Math.cos(angle) + vx * Math.sin(angle), cz + uz * Math.cos(angle) + vz * Math.sin(angle), 0.36);
+        }
+    } else {
+        // 直的、T 字、十字：中間一塊，往每個方向再排一塊
+        stone(0, 0, 0.42);
+        for (const d of on) {
+            const [dx, dz] = dir(d);
+            stone(dx * 0.34, dz * 0.34, 0.3);
+        }
+        // 只連一邊（路的盡頭）：另一邊補一塊小的
+        if (on.length === 1) {
+            const [dx, dz] = dir(on[0]);
+            stone(-dx * 0.26, -dz * 0.26, 0.24);
+        }
+    }
+    if (season !== 'winter') for (let i = 0; i < 2; i++) box(g, 0.07, 0.06, 0.07, (rnd() - 0.5) * 0.9, 0, (rnd() - 0.5) * 0.9, '#5E9E44', { shadow: false });
+    return g;
+}
+export const pathSignature = (item: PathShape, season: YardSeason) => ['path', item.uid, item.links.map(Number).join(''), season].join('|');

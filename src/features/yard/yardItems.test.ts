@@ -11,6 +11,8 @@ import {
     hasLoad,
     hidingTargets,
     hillsHiding,
+    sunDirection,
+    tileLinks,
     playerTargets,
     loadProblem,
     waterfallDrop,
@@ -54,7 +56,7 @@ const blockedAt = (items: YardItem[], x: number, z: number, size = 24) => {
 describe('院子小舖的商品', () => {
     it('每一種都有名字和價格；第一棟小木屋免費', () => {
         const kinds = YARD_ITEMS.map((i) => i.kind);
-        expect(kinds).toEqual(['cabin', 'pine', 'oak', 'sakura', 'rock', 'flower', 'pond', 'hill', 'stairs', 'waterfall', 'lantern', 'path', 'fence', 'bush', 'barrel', 'crate', 'bench']);
+        expect(kinds).toEqual(['cabin', 'pine', 'oak', 'sakura', 'rock', 'flower', 'pond', 'hill', 'stairs', 'waterfall', 'lantern', 'path', 'fence', 'bush', 'barrel', 'crate', 'bench', 'stall']);
         for (const item of YARD_ITEMS.filter((i) => !('bundled' in i))) {
             expect(item.name.length).toBeGreaterThan(0);
             expect(item.price).toBeGreaterThanOrEqual(10);
@@ -514,5 +516,47 @@ describe('hillsHiding：哪些高地擋住後面的東西（鏡頭從 +x、+z �
         const tree = prop('pine', 0.5, 0.5, 't');
         expect(hidingTargets([h, tree]).length).toBe(1);
         expect(hidingTargets([h, tree])[0]).toMatchObject({ x: 0.5, z: 0.5 });
+    });
+});
+
+describe('第二批：小攤子、會連起來的步道、太陽', () => {
+    const tile = (kind: 'path' | 'fence', x: number, z: number, uid = `${kind}${x},${z}`): YardItem => ({ uid, kind, x, z, rot: 0 });
+
+    it('小攤子 2×1，轉 90 度變 1×2；擋路；轉了會碰到東西就不行', () => {
+        const stall: YardItem = { uid: 's', kind: 'stall', x: 1, z: 0.5, rot: 0 };
+        expect(itemRect(stall)).toEqual({ x0: 0, x1: 2, z0: 0, z1: 1 });
+        expect(itemRect({ ...stall, rot: 1 })).toEqual({ x0: 0.5, x1: 1.5, z0: -0.5, z1: 1.5 });
+        expect(blockedAt([stall], 0.25, 0.5)).toBe(true);
+        expect(blockedAt([stall], 1.75, 0.5)).toBe(true);
+        const rock = prop('rock', 1, 1.5);
+        expect(itemProblem([rock], stall)).toBeNull();
+        expect(itemProblem([rock], { ...stall, rot: 1 })).toBe('rock');
+    });
+
+    it('步道和旁邊同一層的步道連起來（轉角就是彎的）', () => {
+        const a = tile('path', 0.5, 0.5, 'a');
+        const b = tile('path', 1.5, 0.5, 'b');
+        const c = tile('path', 0.5, 1.5, 'c');
+        expect(tileLinks([a, b, c], a)).toEqual([true, true, false, false]);
+        // 圍籬不會和步道連
+        expect(tileLinks([a, tile('fence', 1.5, 0.5)], a)).toEqual([false, false, false, false]);
+    });
+
+    it('太陽：早上在東邊（+x）、中午最高、傍晚在西邊（-x）；晚上是月亮', () => {
+        const morning = sunDirection(7 * 60);
+        const noon = sunDirection(12 * 60 + 15);
+        const evening = sunDirection(17 * 60 + 30);
+        expect(morning.x).toBeGreaterThan(0.5);
+        expect(evening.x).toBeLessThan(-0.5);
+        expect(Math.abs(noon.x)).toBeLessThan(0.1);
+        expect(noon.y).toBeGreaterThan(morning.y);
+        expect(noon.y).toBeGreaterThan(evening.y);
+        for (const m of [0, 7 * 60, 12 * 60, 18 * 60, 23 * 60]) {
+            const d = sunDirection(m);
+            expect(Math.hypot(d.x, d.y, d.z)).toBeCloseTo(1);
+            // 太陽不會太低
+            expect(d.y).toBeGreaterThan(0.3);
+        }
+        expect(sunDirection(23 * 60)).toEqual(sunDirection(2 * 60));
     });
 });

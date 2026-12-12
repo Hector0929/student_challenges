@@ -246,6 +246,8 @@ export const YARD_ITEMS = [
     { kind: 'barrel', name: '木桶', unit: '個', price: 20 },
     { kind: 'crate', name: '木箱', unit: '個', price: 10 },
     { kind: 'bench', name: '長椅', unit: '張', price: 30 },
+    /** 2×1（轉 90 度變 1×2） */
+    { kind: 'stall', name: '小攤子', unit: '個', price: 60 },
 ] as const;
 export type YardItemKind = (typeof YARD_ITEMS)[number]['kind'];
 export type PropKind = Exclude<YardItemKind, 'cabin' | 'pond' | 'hill'>;
@@ -348,6 +350,7 @@ const OVERLAP_PROBLEM: Record<YardItemKind, ItemProblem> = {
     barrel: 'decor',
     crate: 'decor',
     bench: 'decor',
+    stall: 'decor',
 };
 /** 對齊格子中心的東西（一整格一個） */
 const TILE_KINDS = new Set<YardItemKind>(['stairs', 'waterfall', 'path', 'fence']);
@@ -368,9 +371,12 @@ const KINDS = new Set<string>(YARD_ITEMS.map((i) => i.kind));
 type Rect = { x0: number; x1: number; z0: number; z1: number };
 /** 東西佔的長方形（小木屋、池塘看寬深，其他都是一格） */
 export function itemRect(item: YardItem | Cabin): Rect {
-    const big = 'kind' in item && item.kind === 'hill';
-    const w = 'w' in item ? item.w : big ? 2 : 1;
-    const d = 'd' in item ? item.d : big ? 2 : 1;
+    const kind = 'kind' in item ? item.kind : null;
+    const big = kind === 'hill';
+    // 小攤子 2×1：rot 是奇數時轉成 1×2
+    const across = kind === 'stall' && 'rot' in item && item.rot % 2 === 1;
+    const w = 'w' in item ? item.w : big || (kind === 'stall' && !across) ? 2 : 1;
+    const d = 'd' in item ? item.d : big || across ? 2 : 1;
     return { x0: item.x - w / 2, x1: item.x + w / 2, z0: item.z - d / 2, z1: item.z + d / 2 };
 }
 const overlaps = (a: Rect, b: Rect) => a.x0 < b.x1 - 1e-6 && b.x0 < a.x1 - 1e-6 && a.z0 < b.z1 - 1e-6 && b.z0 < a.z1 - 1e-6;
@@ -405,6 +411,10 @@ export function yardBlocked(items: readonly YardItem[], size: number = YARD_SIZE
         if (item.kind === 'cabin') markRect(set, size, item.x, item.z, item.w / 2 + 0.15, item.d / 2 + 0.15);
         else if (item.kind === 'pond') markEllipse(set, size, item.x, item.z, item.w / 2 - 0.1, item.d / 2 - 0.1);
         else if (item.kind === 'waterfall' || item.kind === 'fence') markRect(set, size, item.x, item.z, 0.45, 0.45);
+        else if (item.kind === 'stall') {
+            const r = itemRect(item);
+            markRect(set, size, item.x, item.z, (r.x1 - r.x0) / 2 - 0.05, (r.z1 - r.z0) / 2 - 0.05);
+        }
         else if (item.kind !== 'flower' && item.kind !== 'hill' && item.kind !== 'stairs' && item.kind !== 'path') markEllipse(set, size, item.x, item.z, 0.45, 0.45);
     }
     return set;
@@ -595,12 +605,34 @@ export function envOf(c: Cabin, items: readonly YardItem[]): CabinEnv {
     return 'open';
 }
 
-/** 圍籬四個方向（+z、+x、-z、-x，同 STAIR_DIRS）有沒有同一層的圍籬可以連起來 */
-export function fenceLinks(items: readonly YardItem[], item: YardItem): [boolean, boolean, boolean, boolean] {
+/** 四個方向（+z、+x、-z、-x，同 STAIR_DIRS）有沒有同一種、同一層的東西可以連起來（圍籬、步道用） */
+export function tileLinks(items: readonly YardItem[], item: YardItem): [boolean, boolean, boolean, boolean] {
     const height = baseHeight(items, item);
     const link = ([dx, dz]: readonly [number, number]) =>
-        items.some((i) => i.kind === 'fence' && i.uid !== item.uid && i.x === item.x + dx && i.z === item.z + dz && baseHeight(items, i) === height);
+        items.some((i) => i.kind === item.kind && i.uid !== item.uid && i.x === item.x + dx && i.z === item.z + dz && baseHeight(items, i) === height);
     return [link(STAIR_DIRS[0]), link(STAIR_DIRS[1]), link(STAIR_DIRS[2]), link(STAIR_DIRS[3])];
+}
+/** 圍籬會和旁邊的圍籬連起來 */
+export const fenceLinks = tileLinks;
+
+/* ============================================================
+ * 太陽：早上從東邊（+x）升起，中午最高，傍晚往西邊（-x）落下；晚上是月亮
+ * ============================================================ */
+const SUNRISE = 6 * 60;
+const SUNSET = 18 * 60 + 30;
+/** minute（一天中的第幾分鐘）時，光從哪個方向照過來（單位向量，指向太陽） */
+export function sunDirection(minute: number): { x: number; y: number; z: number } {
+    let x: number, y: number, z: number;
+    if (minute < SUNRISE || minute > SUNSET) {
+        // 月亮：固定在偏南的高處，影子短短的
+        [x, y, z] = [0.35, 0.9, 0.45];
+    } else {
+        const angle = ((minute - SUNRISE) / (SUNSET - SUNRISE)) * Math.PI;
+        // 太陽不會太低（影子才不會拉得太長），一直偏南一點
+        [x, y, z] = [Math.cos(angle), 0.5 + 0.8 * Math.sin(angle), 0.45];
+    }
+    const len = Math.hypot(x, y, z);
+    return { x: x / len, y: y / len, z: z / len };
 }
 
 /* ============================================================

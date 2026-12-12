@@ -245,7 +245,11 @@ export const YardFullScreen: React.FC<YardFullScreenProps> = ({ name, avatar, av
         if (!chosen || chosen.kind === 'cabin' || chosen.kind === 'pond' || chosen.kind === 'hill') return;
         // 階梯、瀑布只能轉到也靠得上高地的方向（只有一邊靠得上就不會變）
         const next = settle(items, { ...chosen, rot: (chosen.rot + 1) % 4 });
+        // 小攤子轉了會變成直的：碰到東西就不轉，說原因
+        const problem = itemProblem(items, next, roomSize, yardSize);
+        if (problem) return setProblem(ITEM_PROBLEM_TEXT[problem]);
         commit(withItem(items, next));
+        setProblem(null);
     };
 
     /* ---------- 小木屋的樣子：牆面、屋頂（沒買的先試看看）、門 ---------- */
@@ -520,8 +524,9 @@ function describe(item: YardItem, items: YardItem[]) {
         return `瀑布：從 ${drop} 層高的懸崖流下來${fallsIntoPond(items, item) ? '，流進池塘' : ''}`;
     }
     if (item.kind === 'lantern') return '石燈籠：天黑了會亮起來';
-    if (item.kind === 'path') return '石板步道：一格一格接成一條路，小人可以走';
+    if (item.kind === 'path') return '石板步道：一格一格接成一條路，轉彎的地方會自己變彎，小人可以走';
     if (item.kind === 'fence') return '木圍籬：排在一起會自己連起來';
+    if (item.kind === 'stall') return '小攤子：兩格寬，按「轉一轉」可以轉成直的';
     return `${yardItemInfo(item.kind).name}：拖它可以搬家`;
 }
 

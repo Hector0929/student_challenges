@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildFence, buildHill, buildPond, buildProp, buildWaterfall, LEVEL_HEIGHT, NIGHT_GLOW } from './yardProps3d';
+import { buildFence, buildHill, buildPath, buildPond, buildProp, buildWaterfall, LEVEL_HEIGHT, NIGHT_GLOW } from './yardProps3d';
 
 const snapshot = (g: THREE.Object3D) => {
     g.updateMatrixWorld(true);
@@ -14,7 +14,7 @@ const size = (g: THREE.Object3D) => new THREE.Box3().setFromObject(g).getSize(ne
 
 describe('院子擺設的 3D 模型', () => {
     it('同一個編號每次長得一樣，不同編號會有一點不一樣', () => {
-        for (const kind of ['pine', 'oak', 'sakura', 'rock', 'flower', 'stairs', 'lantern', 'path', 'bush', 'barrel', 'crate', 'bench'] as const) {
+        for (const kind of ['pine', 'oak', 'sakura', 'rock', 'flower', 'stairs', 'lantern', 'bush', 'barrel', 'crate', 'bench', 'stall'] as const) {
             const a = buildProp({ uid: 'i1', kind, rot: 0 }, 'spring');
             expect(snapshot(a)).toEqual(snapshot(buildProp({ uid: 'i1', kind, rot: 0 }, 'spring')));
             expect(a.children.length).toBeGreaterThan(0);
@@ -94,5 +94,23 @@ describe('院子擺設的 3D 模型', () => {
         lantern.traverse((o) => o.name === NIGHT_GLOW && glows.push(o));
         expect(glows).toHaveLength(1);
         expect(glows[0].visible).toBe(false);
+    });
+
+    it('小攤子 2×1：沿 x 兩格寬、一格深', () => {
+        const s2 = size(buildProp({ uid: 's', kind: 'stall', rot: 0 }, 'summer'));
+        expect(s2.x).toBeGreaterThan(1.6);
+        expect(s2.x).toBeLessThan(2.2);
+        expect(s2.z).toBeLessThan(1.2);
+    });
+
+    it('步道：沒連是幾塊石板；轉角的石板排在弧線上（不經過格子中心）', () => {
+        const alone = buildPath({ uid: 'p', links: [false, false, false, false] }, 'summer');
+        expect(alone.children.length).toBeGreaterThan(1);
+        const corner = buildPath({ uid: 'p', links: [true, true, false, false] }, 'summer');
+        const stones = corner.children.filter((c) => (c as THREE.Mesh).scale.y === 0.05);
+        expect(stones).toHaveLength(3);
+        // 弧線以 (+0.5, +0.5) 那個角為圓心、半徑 0.5
+        for (const st of stones) expect(Math.hypot(st.position.x - 0.5, st.position.z - 0.5)).toBeCloseTo(0.5, 1);
+        expect(snapshot(corner)).toEqual(snapshot(buildPath({ uid: 'p', links: [true, true, false, false] }, 'summer')));
     });
 });

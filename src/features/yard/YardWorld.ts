@@ -6,6 +6,8 @@ import { buildYardGrass, type YardGrass } from '../world3d/yardGrass';
 import {
     buildFence,
     buildHill,
+    buildPath,
+    pathSignature,
     buildPond,
     buildProp,
     buildWaterfall,
@@ -27,6 +29,8 @@ import {
     fallsIntoPond,
     fenceLinks,
     findPath,
+    sunDirection,
+    tileLinks,
     hidingTargets,
     hillsHiding,
     playerTargets,
@@ -275,6 +279,9 @@ export class YardWorld {
             this.night = phase === 'night';
             this.showNightGlow(this.itemHolder);
         }
+        // 太陽跟著時間從東邊移到西邊，影子方向跟著變
+        const sun = sunDirection(minute);
+        this.sun.position.set(sun.x * 30, sun.y * 30, sun.z * 30);
         this.sun.intensity = phase === 'night' ? 1.5 : phase === 'day' ? 2.3 : 2;
         this.hemi.intensity = phase === 'night' ? 1.2 : phase === 'day' ? 1.55 : 1.4;
         this.sun.color.set(phase === 'night' ? '#D2DCFF' : phase === 'dusk' || phase === 'dawn' ? '#FFD9B0' : '#FFF4E0');
@@ -468,6 +475,7 @@ export class YardWorld {
         if (item.kind === 'hill') return hillSignature(item, this.season);
         if (item.kind === 'waterfall') return waterfallSignature(this.waterfallShape(item), this.season);
         if (item.kind === 'fence') return fenceSignature({ ...item, links: fenceLinks(this.view, item) }, this.season);
+        if (item.kind === 'path') return pathSignature({ uid: item.uid, links: tileLinks(this.view, item) }, this.season);
         return propSignature({ ...item, kind: item.kind }, this.season);
     }
 
@@ -477,6 +485,7 @@ export class YardWorld {
         if (item.kind === 'hill') return buildHill(item, this.season);
         if (item.kind === 'waterfall') return buildWaterfall(this.waterfallShape(item), this.season);
         if (item.kind === 'fence') return buildFence({ ...item, links: fenceLinks(this.view, item) }, this.season);
+        if (item.kind === 'path') return buildPath({ uid: item.uid, links: tileLinks(this.view, item) }, this.season);
         return buildProp({ ...item, kind: item.kind }, this.season);
     }
 
