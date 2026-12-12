@@ -22,6 +22,8 @@ import { useFamilyChildren, useRoomMonsters, useSaveRoom } from './useRoomData';
 import { RoomVisit, type VisitProfile } from './RoomVisit';
 import { YardFullScreen } from '../yard/YardFullScreen';
 import { useYardNavigation } from '../yard/useYardNavigation';
+import { useSaveYard } from '../yard/useYardData';
+import type { YardConfig } from '../yard/yardModel';
 import { ProfileAvatar } from '../avatar/ProfileAvatar';
 import {
     DEFAULT_ROOM,
@@ -43,6 +45,7 @@ interface RoomProfile {
     avatar_url?: string | null;
     avatar_config?: unknown;
     room_config?: unknown;
+    yard_config?: unknown;
     owned_cosmetics?: unknown;
 }
 
@@ -105,6 +108,8 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
 
     /* ---------- 自動存檔 ---------- */
     const { mutate: saveRoom } = useSaveRoom();
+    const { mutateAsync: saveYardMutation } = useSaveYard();
+    const saveYard = useCallback((yard: YardConfig) => saveYardMutation({ profileId: profile.id, yard }), [profile.id, saveYardMutation]);
     const dirty = useRef<RoomConfig | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const flush = useCallback(() => {
@@ -460,7 +465,17 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                     onBack={endVisit}
                 />
             )}
-            {yardOpen && <YardFullScreen name={profile.name} avatar={avatar} avatarEmoji={profile.avatar_url ?? undefined} roomSize={sizeOf(room)} onBack={returnRoom} />}
+            {yardOpen && (
+                <YardFullScreen
+                    name={profile.name}
+                    avatar={avatar}
+                    avatarEmoji={profile.avatar_url ?? undefined}
+                    roomSize={sizeOf(room)}
+                    yardConfig={profile.yard_config}
+                    saveYard={saveYard}
+                    onBack={returnRoom}
+                />
+            )}
             {leavingRoom && <div aria-hidden="true" className="yard-transition fixed inset-0 z-[70] bg-[#20354A]" />}
         </div>
     );

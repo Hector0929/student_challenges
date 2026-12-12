@@ -20,6 +20,7 @@ export interface VisitProfile {
     avatar_url?: string | null;
     avatar_config?: unknown;
     room_config?: unknown;
+    yard_config?: unknown;
     owned_cosmetics?: unknown;
 }
 
@@ -98,7 +99,7 @@ export const RoomVisit: React.FC<RoomVisitProps> = ({ host, others, onVisit, onB
                 </nav>
             )}
             {yardOpen && (
-                <YardFullScreen name={host.name} avatar={avatar} avatarEmoji={host.avatar_url ?? undefined} roomSize={size} onBack={returnRoom} />
+                <YardFullScreen name={host.name} avatar={avatar} avatarEmoji={host.avatar_url ?? undefined} roomSize={size} yardConfig={host.yard_config} onBack={returnRoom} />
             )}
             {leavingRoom && <div aria-hidden="true" className="yard-transition fixed inset-0 z-[70] bg-[#20354A]" />}
         </div>

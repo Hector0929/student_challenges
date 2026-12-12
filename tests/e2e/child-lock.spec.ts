@@ -110,6 +110,7 @@ test('伺服器（第二步）：學習進度、存檔、怪獸塔、遊戲時�
         save: () => c.from('game_saves').upsert({ user_id: kid, game_id: 'word_quest', data: { hacked: true } }, { onConflict: 'user_id,game_id' }),
         avatar: () => c.rpc('set_avatar_config', { p_profile_id: kid, p_config: { hair: 'twin' } }),
         room: () => c.rpc('set_room_config', { p_profile_id: kid, p_config: { v: 1, items: [] } }),
+        yard: () => c.rpc('set_yard_config', { p_profile_id: kid, p_config: { v: 1, cabin: null } }),
         time: () => c.rpc('add_game_time', { p_profile_id: kid, p_seconds: 60 }),
         wish: () => c.from('quest_assignments').insert({ quest_id: wish.id, child_id: kid }),
     });
@@ -129,8 +130,8 @@ test('伺服器（第二步）：學習進度、存檔、怪獸塔、遊戲時�
     expect((await f.admin.from('game_saves').select('user_id').eq('user_id', an.id)).data).toEqual([]);
     expect((await f.admin.from('game_time_daily').select('user_id').eq('user_id', an.id)).data).toEqual([]);
     expect((await f.admin.from('quest_assignments').select('child_id').eq('child_id', an.id)).data).toEqual([]);
-    const look = (await f.admin.from('profiles').select('avatar_config, room_config').eq('id', an.id).single()).data!;
-    expect(look).toEqual({ avatar_config: null, room_config: null });
+    const look = (await f.admin.from('profiles').select('avatar_config, room_config, yard_config').eq('id', an.id).single()).data!;
+    expect(look).toEqual({ avatar_config: null, room_config: null, yard_config: null });
 
     // 小樂沒有密碼：照舊
     for (const [name, run] of Object.entries(writes(tablet, le.id))) {
@@ -148,6 +149,7 @@ test('伺服器（第二步）：學習進度、存檔、怪獸塔、遊戲時�
     expect((await tablet.rpc('lock_child_session')).error).toBeNull();
     expect((await parent.rpc('set_avatar_config', { p_profile_id: an.id, p_config: { hair: 'short' } })).error).toBeNull();
     expect((await parent.rpc('set_room_config', { p_profile_id: an.id, p_config: { v: 1, items: [] } })).error).toBeNull();
+    expect((await parent.rpc('set_yard_config', { p_profile_id: an.id, p_config: { v: 1, cabin: null } })).error).toBeNull();
 
 });
 
