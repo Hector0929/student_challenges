@@ -2,7 +2,7 @@
  * 院子和小木屋的小圖（SVG，不用圖片檔）：商店的商品圖、建造面板用。
  */
 import { cabinRoofSwatch, cabinWallSwatch } from '../world3d/cabin3d';
-import type { CabinRoof, CabinWall } from './yardModel';
+import type { CabinRoof, CabinWall, YardItemKind } from './yardModel';
 
 /** 一棟正面的小木屋：牆面和屋頂換成指定的顏色 */
 export function CabinIcon({ wall = 'log', roof = 'shingle' }: { wall?: CabinWall; roof?: CabinRoof }) {
@@ -50,6 +50,64 @@ export function YardSizeIcon({ n, from = n }: { n: number; from?: number }) {
             <polygon points={`${pt(-4, -10)} ${pt(4, -10)} ${pt(4, -2)} ${pt(-4, -2)}`} fill="#E7C893" stroke="#7A4A2C" strokeWidth="1" />
             <circle cx={50 - 14} cy="40" r="4" fill="#3C91C0" />
             <path d={`M${50 + 18} 34 l4 -9 l4 9 z`} fill="#3E8D3A" />
+        </svg>
+    );
+}
+
+/** 院子小舖的商品小圖：松樹、圓圓樹、櫻花樹、石頭、花叢、池塘（小木屋用 CabinIcon） */
+export function YardItemIcon({ kind }: { kind: YardItemKind }) {
+    if (kind === 'cabin') return <CabinIcon />;
+    return (
+        <svg viewBox="0 0 100 80" className="block w-full h-full" aria-hidden="true">
+            <ellipse cx="50" cy="72" rx={kind === 'pond' ? 42 : 26} ry="6" fill="#000" opacity="0.12" />
+            {kind === 'pine' && (
+                <g stroke="#2F5E2B" strokeWidth="2" strokeLinejoin="round">
+                    <rect x="45" y="56" width="10" height="16" fill="#76502F" stroke="#5B4130" />
+                    <polygon points="50,14 74,60 26,60" fill="#3E8D3A" />
+                    <polygon points="50,6 66,38 34,38" fill="#5AA241" />
+                </g>
+            )}
+            {kind === 'oak' && (
+                <g stroke="#2F5E2B" strokeWidth="2">
+                    <rect x="45" y="48" width="10" height="24" fill="#7A5232" stroke="#5B4130" />
+                    <circle cx="50" cy="34" r="22" fill="#4F9E3C" />
+                    <circle cx="62" cy="24" r="12" fill="#5FAE45" />
+                    <circle cx="38" cy="28" r="10" fill="#5FAE45" />
+                </g>
+            )}
+            {kind === 'sakura' && (
+                <g stroke="#B5677A" strokeWidth="2">
+                    <rect x="46" y="46" width="8" height="26" fill="#5E3B2E" stroke="#3F2A20" />
+                    <circle cx="50" cy="32" r="21" fill="#F6B9C8" />
+                    <circle cx="65" cy="26" r="11" fill="#F9CFD9" />
+                    <circle cx="35" cy="27" r="11" fill="#F9CFD9" />
+                    <circle cx="30" cy="70" r="2.5" fill="#F6B9C8" stroke="none" />
+                    <circle cx="70" cy="68" r="2.5" fill="#F6B9C8" stroke="none" />
+                </g>
+            )}
+            {kind === 'rock' && (
+                <g stroke="#5E5E5A" strokeWidth="2" strokeLinejoin="round">
+                    <polygon points="26,70 32,46 50,36 68,44 76,70" fill="#A3A6A8" />
+                    <polygon points="62,70 66,58 76,56 82,70" fill="#BCB8A5" />
+                    <ellipse cx="44" cy="40" rx="8" ry="3" fill="#6E9A45" stroke="none" />
+                </g>
+            )}
+            {kind === 'flower' && (
+                <g>
+                    <ellipse cx="50" cy="62" rx="26" ry="12" fill="#5E9E44" stroke="#3E6E2E" strokeWidth="2" />
+                    {[[36, 54, '#F28E87'], [50, 48, '#F3CC67'], [64, 54, '#EBDDF7'], [43, 60, '#F6A6C1'], [58, 61, '#F28E87']].map(([x, y, c]) => (
+                        <circle key={`${x}${y}`} cx={x as number} cy={y as number} r="6" fill={c as string} stroke="#8A5A4A" strokeWidth="1.2" />
+                    ))}
+                </g>
+            )}
+            {kind === 'pond' && (
+                <g>
+                    <ellipse cx="50" cy="56" rx="42" ry="18" fill="#9C8D65" />
+                    <ellipse cx="50" cy="55" rx="36" ry="14" fill="#3C91C0" />
+                    <ellipse cx="44" cy="52" rx="20" ry="6" fill="#55A9D4" />
+                    <ellipse cx="66" cy="58" rx="6" ry="3" fill="#6FAF3C" />
+                </g>
+            )}
         </svg>
     );
 }

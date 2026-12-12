@@ -226,18 +226,6 @@ function buildSurroundings(g: THREE.Group, c: CabinShape, env: CabinEnv, season:
         for (let i = 0; i < 4; i++) box(deck, 1.5, 0.08, 0.26, 0, 0.12, 0.62 + i * 0.28, i % 2 ? '#A8673A' : '#B8774A');
         for (const a of [-1, 1]) for (const b of [0.55, 1.45]) part(deck, 'cyl', 0.12, 0.2, 0.12, a * 0.66, -0.08, b, '#6B3E22');
     }
-    if (env === 'field') {
-        // 田邊：兩堆稻草
-        const hay = new THREE.Group();
-        hay.name = 'hay';
-        for (const a of [-1, 1]) {
-            const x = a * (c.w / 2 + 0.05);
-            const z = -c.d / 2 + 0.4;
-            part(hay, 'cone', 0.6, 0.85, 0.6, x, 0, z, '#D8B766');
-            box(hay, 0.34, 0.08, 0.34, x, 0.42, z, '#8A6A3E', { shadow: false });
-        }
-        g.add(hay);
-    }
     if (env === 'open') {
         // 草地：門邊的小花圃
         const bed = onFace(g, c, c.door, Math.min(0.95, faceLength(c, c.door) / 2 - 0.3), 0);

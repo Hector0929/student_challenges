@@ -2,58 +2,61 @@ import * as THREE from 'three';
 import { box, disposeTree, part, seeded } from '../world3d/kit';
 import { billboard, drawAvatar } from '../world3d/avatarBillboard';
 import { buildCabin, cabinSignature } from '../world3d/cabin3d';
+import { buildPond, buildProp, pondSignature, propSignature } from '../world3d/yardProps3d';
 import type { AvatarConfig } from '../avatar/avatarParts';
 import type { SeasonId } from '../cosmetics/cosmetics';
 import {
     cabinDoorFront,
     cabinDoorPosition,
-    cabinProblem,
     envOf,
     findPath,
     HOUSE_CENTER,
     HOUSE_DEPTH,
     HOUSE_WIDTH,
-    moveCabin,
+    isResizable,
+    itemProblem,
+    itemRect,
+    moveItem,
     nodeToWorld,
-    PADDY,
-    POND,
+    withItem,
     worldToNode,
     yardBlocked,
     yardDoorPosition,
     yardGridSize,
     yardHomeNode,
     yardPointKey,
-    yardRocks,
-    yardTrees,
     YARD_SIZE,
-    type Cabin,
-    type CabinProblem,
+    type CabinItem,
+    type ItemProblem,
+    type YardItem,
     type YardPoint,
     type YardSeason,
 } from './yardModel';
 
 const GROUND_Y = -0.22;
-/** 不能蓋的時候整棟小木屋變成這個顏色 */
+/** 不能放的時候整個東西變成這個顏色 */
 const BAD_MATERIAL = new THREE.MeshLambertMaterial({ color: '#E2574C', transparent: true, opacity: 0.78, flatShading: true });
 
 export interface YardWorldCallbacks {
     onReturn?: () => void;
     onError?: (message: string) => void;
     /** 走到小木屋門口了 */
-    onEnterCabin?: () => void;
-    /** 建造模式拖小木屋：拖的途中（problem 是目前位置不能蓋的原因） */
-    onCabinDrag?: (cabin: Cabin, problem: CabinProblem | null) => void;
-    /** 建造模式拖小木屋：放手（不能蓋就回到拖之前的位置，reverted 會是 true） */
-    onCabinDrop?: (cabin: Cabin, reverted: boolean) => void;
+    onEnterCabin?: (uid: string) => void;
+    /** 佈置模式點了某個東西（null = 點到空地） */
+    onSelect?: (uid: string | null) => void;
+    /** 佈置模式拖東西：拖的途中（problem 是目前位置不能放的原因） */
+    onItemDrag?: (item: YardItem, problem: ItemProblem | null) => void;
+    /** 佈置模式拖東西：放手（不能放就回到拖之前的位置，reverted 會是 true） */
+    onItemDrop?: (item: YardItem, reverted: boolean) => void;
 }
 
 export interface YardMarkers {
     door?: HTMLElement;
     player?: HTMLElement;
-    cabinDoor?: HTMLElement;
-    cabinBody?: HTMLElement;
     widthHandle?: HTMLElement;
     depthHandle?: HTMLElement;
+    /** 每個東西一顆看不見的按鈕（鍵盤用）：佈置時在東西上面，平常只有小木屋的門口有 */
+    items?: ReadonlyMap<string, HTMLElement>;
 }
 
 export class YardWorld {
@@ -75,8 +78,6 @@ export class YardWorld {
     private readonly hemi: THREE.HemisphereLight;
     private readonly sun: THREE.DirectionalLight;
     private readonly player = new THREE.Group();
-    private readonly trees = new THREE.Group();
-    private treeSeason: YardSeason | null = null;
     private season: YardSeason = 'summer';
     private readonly home: YardPoint;
     private readonly roomSize: number;
@@ -85,22 +86,26 @@ export class YardWorld {
     private readonly doorPosition: YardPoint;
     private readonly markers: YardMarkers;
     private readonly houseDoor = new THREE.Group();
-    private readonly cabinHolder = new THREE.Group();
-    private cabinModel: THREE.Group | null = null;
-    /** 存起來的小木屋（擋路、走進去都用這個） */
-    private cabin: Cabin | null = null;
-    /** 畫面上的小木屋（拖拉途中可能還沒存） */
-    private cabinView: Cabin | null = null;
-    private cabinBad = false;
+    private readonly itemHolder = new THREE.Group();
+    private readonly models = new Map<string, THREE.Group>();
+    /** 選到的東西底下的黃框 */
+    private readonly selectionMaterial = new THREE.MeshBasicMaterial({ color: '#FFE58A', transparent: true, opacity: 0.55, depthWrite: false });
+    private readonly selection = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), this.selectionMaterial);
+    /** 存起來的東西（擋路、走進去都用這個） */
+    private items: YardItem[] = [];
+    /** 畫面上的東西（拖拉途中可能還沒存） */
+    private view: YardItem[] = [];
+    private badUid: string | null = null;
+    private selected: string | null = null;
     private building = false;
-    private cabinDrag: { dx: number; dz: number; origin: Cabin; problem: CabinProblem | null; moved: boolean } | null = null;
+    private drag: { uid: string; dx: number; dz: number; origin: YardItem; problem: ItemProblem | null; moved: boolean } | null = null;
     private playerPosition = new THREE.Vector3();
     private panX = 0;
     private panY = 0;
     private pointerStart: { id: number; x: number; y: number } | null = null;
     private gestureStart: { x: number; y: number; distance: number; zoom: number; panX: number; panY: number } | null = null;
     private moved = false;
-    private arrival: 'home' | 'cabin' | null = null;
+    private arrival: { to: 'home' } | { to: 'cabin'; uid: string } | null = null;
     private walking = false;
     private time = 0;
     private last = performance.now();
@@ -109,7 +114,7 @@ export class YardWorld {
     constructor(
         container: HTMLElement,
         callbacks: YardWorldCallbacks,
-        options: { reducedMotion?: boolean; avatar: AvatarConfig | null; avatarEmoji?: string; roomSize: number; yardSize?: number; cabin?: Cabin | null; markers?: YardMarkers },
+        options: { reducedMotion?: boolean; avatar: AvatarConfig | null; avatarEmoji?: string; roomSize: number; yardSize?: number; items?: YardItem[]; markers?: YardMarkers },
     ) {
         this.callbacks = callbacks;
         this.reducedMotion = !!options.reducedMotion;
@@ -118,7 +123,7 @@ export class YardWorld {
         this.size = options.yardSize ?? YARD_SIZE;
         this.doorPosition = yardDoorPosition(options.roomSize);
         this.home = yardHomeNode(options.roomSize, this.size);
-        this.blocked = yardBlocked(null, this.size);
+        this.blocked = yardBlocked([], this.size);
         const [homeX, homeZ] = nodeToWorld(this.home, this.size);
         this.playerPosition.set(homeX, GROUND_Y, homeZ);
         this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -155,15 +160,13 @@ export class YardWorld {
         this.ground.position.y = -0.23;
         this.ground.receiveShadow = true;
         this.scene.add(this.ground);
+        this.buildEdge();
 
-        this.buildPond();
-        this.buildPaddy();
         this.buildHouse();
-        this.scene.add(this.trees);
-        this.buildRocks();
-        this.buildFlowers(random);
-        this.scene.add(this.cabinHolder);
-        this.setCabin(options.cabin ?? null);
+        this.selection.visible = false;
+        this.selection.renderOrder = 1;
+        this.scene.add(this.itemHolder, this.selection);
+        this.setItems(options.items ?? []);
         this.buildPlayer(options.avatar, options.avatarEmoji);
         this.player.position.copy(this.playerPosition);
         this.scene.add(this.player);
@@ -187,34 +190,27 @@ export class YardWorld {
         const phase = minute < 360 || minute >= 19 * 60 ? 'night' : minute < 420 ? 'dawn' : minute < 17 * 60 ? 'day' : 'dusk';
         const sky = { night: '#17283D', dawn: '#E8A36F', day: '#A8D9F0', dusk: '#E58B64' }[phase];
         this.scene.background = new THREE.Color(sky);
-        this.season = season;
         const tint = { spring: '#F3FFEA', summer: '#FFFFFF', autumn: '#F2E2B5', winter: '#DDE8DB' }[season];
         this.groundMaterial.color.set(festival === 'halloween' ? '#F0DCB4' : tint);
-        if (season !== this.treeSeason) {
-            this.treeSeason = season;
-            for (const tree of [...this.trees.children]) {
-                this.trees.remove(tree);
-                disposeTree(tree);
-            }
-            this.buildTrees(season);
-            this.renderCabin();
+        if (season !== this.season) {
+            this.season = season;
+            this.renderItems();
         }
         this.sun.intensity = phase === 'night' ? 0.18 : phase === 'day' ? 2 : 1;
         this.hemi.intensity = phase === 'night' ? 0.42 : phase === 'day' ? 1.45 : 0.9;
         this.sun.color.set(phase === 'night' ? '#9BB8FF' : phase === 'dusk' || phase === 'dawn' ? '#FFBC8A' : '#FFF1D2');
     }
 
-    /** 存好的小木屋（null = 還沒蓋）：重算擋路的格子；小人剛好站在屋子裡就移到門口 */
-    setCabin(cabin: Cabin | null) {
-        this.cabin = cabin;
-        this.cabinView = cabin;
-        this.cabinBad = false;
-        this.blocked = yardBlocked(cabin, this.size);
-        this.renderCabin();
+    /** 存好的東西：重算擋路的格子；小人剛好被東西壓到就移回房子門口 */
+    setItems(items: YardItem[]) {
+        this.items = items;
+        this.view = items;
+        this.badUid = null;
+        this.blocked = yardBlocked(items, this.size);
+        this.renderItems();
         const here = worldToNode(this.playerPosition.x, this.playerPosition.z, this.size);
         if (this.blocked.has(yardPointKey(here.x, here.z))) {
-            const spot = cabin ? cabinDoorFront(cabin, this.size) : this.home;
-            const [x, z] = nodeToWorld(spot, this.size);
+            const [x, z] = nodeToWorld(this.home, this.size);
             this.playerPosition.set(x, GROUND_Y, z);
             this.player.position.x = x;
             this.player.position.z = z;
@@ -225,17 +221,22 @@ export class YardWorld {
         }
     }
 
-    /** 只改畫面上的小木屋（拉把手途中），不改擋路、不算存好 */
-    previewCabin(cabin: Cabin) {
-        this.cabinView = cabin;
-        this.cabinBad = false;
-        this.renderCabin();
+    /** 只改畫面上的一個東西（拉把手途中），不改擋路、不算存好 */
+    previewItem(item: YardItem) {
+        this.view = withItem(this.items, item);
+        this.badUid = null;
+        this.renderItems();
     }
 
-    /** 建造模式：拖小木屋搬家；點地面不會走路 */
+    /** 佈置模式選到的東西（底下有黃框、有改大小的把手） */
+    setSelected(uid: string | null) {
+        this.selected = uid;
+    }
+
+    /** 佈置模式：拖東西搬家；點地面不會走路 */
     setBuildMode(on: boolean) {
         this.building = on;
-        this.cabinDrag = null;
+        this.drag = null;
         if (on) {
             this.path.length = 0;
             this.arrival = null;
@@ -252,44 +253,15 @@ export class YardWorld {
         return position ? { x: position.x, z: position.z } : null;
     }
 
-    walkToCabin() {
-        if (!this.cabin || this.building) return;
-        this.walkTo(cabinDoorFront(this.cabin, this.size), 'cabin');
+    walkToCabin(uid: string) {
+        const cabin = this.items.find((i): i is CabinItem => i.uid === uid && i.kind === 'cabin');
+        if (!cabin || this.building) return;
+        this.walkTo(cabinDoorFront(cabin, this.size), { to: 'cabin', uid });
     }
 
-    /** 依 cabinView 重蓋或搬動小木屋模型（模型只在樣子變了才重蓋） */
-    private renderCabin() {
-        const view = this.cabinView;
-        if (!view) {
-            if (this.cabinModel) {
-                this.cabinHolder.remove(this.cabinModel);
-                disposeTree(this.cabinModel);
-                this.cabinModel = null;
-            }
-            return;
-        }
-        const env = envOf(view, this.size);
-        const signature = cabinSignature(view, env, this.season);
-        if (this.cabinModel?.userData.signature !== signature) {
-            if (this.cabinModel) {
-                this.cabinHolder.remove(this.cabinModel);
-                disposeTree(this.cabinModel);
-            }
-            this.cabinModel = buildCabin(view, env, this.season);
-            this.cabinHolder.add(this.cabinModel);
-        }
-        this.cabinHolder.position.set(view.x, GROUND_Y, view.z);
-        this.cabinModel.traverse((o) => {
-            const mesh = o as THREE.Mesh;
-            if (!mesh.isMesh) return;
-            if (this.cabinBad) {
-                if (!mesh.userData.original) mesh.userData.original = mesh.material;
-                mesh.material = BAD_MATERIAL;
-            } else if (mesh.userData.original) {
-                mesh.material = mesh.userData.original;
-                delete mesh.userData.original;
-            }
-        });
+    walkHome() {
+        if (this.building) return;
+        this.walkTo(this.home, { to: 'home' });
     }
 
     zoomBy(factor: number) {
@@ -314,17 +286,84 @@ export class YardWorld {
         this.canvas.removeEventListener('wheel', this.onWheel);
         disposeTree(this.scene);
         this.groundMaterial.dispose();
+        this.selectionMaterial.dispose();
         this.renderer.dispose();
         this.renderer.forceContextLoss();
         this.canvas.remove();
     }
 
-    private hitsCabin(clientX: number, clientY: number) {
-        const view = this.cabinView;
-        if (!view) return false;
+    /** 依 view 重蓋或搬動每個東西的模型（模型只在樣子變了才重蓋） */
+    private renderItems() {
+        const seen = new Set<string>();
+        for (const item of this.view) {
+            seen.add(item.uid);
+            const signature = this.signatureOf(item);
+            let model = this.models.get(item.uid);
+            if (model?.userData.signature !== signature) {
+                if (model) {
+                    this.itemHolder.remove(model);
+                    disposeTree(model);
+                }
+                model = this.buildModel(item);
+                model.userData.uid = item.uid;
+                this.models.set(item.uid, model);
+                this.itemHolder.add(model);
+            }
+            model.position.set(item.x, GROUND_Y, item.z);
+            const bad = this.badUid === item.uid;
+            model.traverse((o) => {
+                const mesh = o as THREE.Mesh;
+                if (!mesh.isMesh) return;
+                if (bad) {
+                    if (!mesh.userData.original) mesh.userData.original = mesh.material;
+                    mesh.material = BAD_MATERIAL;
+                } else if (mesh.userData.original) {
+                    mesh.material = mesh.userData.original;
+                    delete mesh.userData.original;
+                }
+            });
+        }
+        for (const [uid, model] of this.models) {
+            if (seen.has(uid)) continue;
+            this.itemHolder.remove(model);
+            disposeTree(model);
+            this.models.delete(uid);
+        }
+    }
+
+    private signatureOf(item: YardItem) {
+        if (item.kind === 'cabin') return cabinSignature(item, envOf(item, this.view), this.season);
+        if (item.kind === 'pond') return pondSignature(item, this.season);
+        return propSignature(item, this.season);
+    }
+
+    private buildModel(item: YardItem): THREE.Group {
+        if (item.kind === 'cabin') return buildCabin(item, envOf(item, this.view), this.season);
+        if (item.kind === 'pond') return buildPond(item, this.season);
+        return buildProp(item, this.season);
+    }
+
+    /** 點到哪個東西：先看地面上的範圍（小的優先），再看模型本身（樹冠、屋頂） */
+    private hitItem(clientX: number, clientY: number): YardItem | null {
         const p = this.pickFloor(clientX, clientY);
-        if (p && Math.abs(p.x - view.x) <= view.w / 2 + 0.3 && Math.abs(p.z - view.z) <= view.d / 2 + 0.3) return true;
-        return !!this.cabinModel && this.ray.intersectObject(this.cabinModel, true).length > 0;
+        if (p) {
+            const under = this.view
+                .filter((item) => {
+                    const r = itemRect(item);
+                    return p.x >= r.x0 - 0.2 && p.x <= r.x1 + 0.2 && p.z >= r.z0 - 0.2 && p.z <= r.z1 + 0.2;
+                })
+                .sort((a, b) => {
+                    const ra = itemRect(a);
+                    const rb = itemRect(b);
+                    return (ra.x1 - ra.x0) * (ra.z1 - ra.z0) - (rb.x1 - rb.x0) * (rb.z1 - rb.z0);
+                });
+            if (under[0]) return under[0];
+        }
+        const hit = this.ray.intersectObject(this.itemHolder, true)[0];
+        let o: THREE.Object3D | null = hit?.object ?? null;
+        while (o && o.userData.uid === undefined) o = o.parent;
+        const uid = o?.userData.uid as string | undefined;
+        return uid ? this.view.find((i) => i.uid === uid) ?? null : null;
     }
 
     private fit() {
@@ -355,25 +394,14 @@ export class YardWorld {
         this.camera.updateMatrixWorld();
     }
 
-    private buildPond() {
-        const pond = new THREE.Group();
-        pond.position.set(POND.x, -0.2, POND.z);
-        part(pond, 'cyl', 6.2, 0.18, 5.1, 0, 0, 0, '#9C8D65', { center: true });
-        part(pond, 'cyl', 5.5, 0.12, 4.45, 0, 0.08, 0, '#4D9A56', { center: true });
-        part(pond, 'cyl', 4.9, 0.1, 3.9, 0, 0.16, 0, '#3C91C0', { center: true });
-        part(pond, 'cyl', 3.8, 0.04, 2.9, -0.2, 0.23, -0.16, '#55A9D4', { center: true, shadow: false });
-        this.scene.add(pond);
-    }
-
-    private buildPaddy() {
-        const { x, z } = PADDY;
-        box(this.scene, 4.2, 0.18, 3.6, x, -0.18, z, '#8D7245');
-        box(this.scene, 3.7, 0.1, 3.1, x, -0.06, z, '#5CA8B1');
-        for (let row = 0; row < 5; row++) {
-            for (let col = 0; col < 6; col++) {
-                part(this.scene, 'cone', 0.16, 0.62, 0.16, x - 1.45 + col * 0.58, -0.02, z - 1.15 + row * 0.56, row % 2 ? '#83A949' : '#9BAE4E', { ry: (row + col) * 0.2 });
-            }
+    /** 院子邊緣的一圈土（看得出院子到哪裡為止） */
+    private buildEdge() {
+        const half = this.size / 2;
+        const edge = new THREE.Group();
+        for (const [w, d, x, z] of [[this.size + 0.4, 0.2, 0, half + 0.1], [this.size + 0.4, 0.2, 0, -half - 0.1], [0.2, this.size, half + 0.1, 0], [0.2, this.size, -half - 0.1, 0]] as const) {
+            box(edge, w, 0.5, d, x, -0.7, z, '#8A6A45', { shadow: false });
         }
+        this.scene.add(edge);
     }
 
     private buildHouse() {
@@ -401,40 +429,6 @@ export class YardWorld {
         this.scene.add(house);
     }
 
-    private buildTrees(season: YardSeason) {
-        const random = seeded(167);
-        for (const [x, z, scale] of yardTrees(this.size)) {
-            const tree = new THREE.Group();
-            part(tree, 'cyl', 0.38 * scale, 0.9 * scale, 0.38 * scale, 0, 0, 0, '#76502F');
-            const alternate = random() > 0.5;
-            const lower = season === 'autumn' ? (alternate ? '#C28238' : '#BD993F') : alternate ? '#3E8D3A' : '#5AA241';
-            const upper = season === 'spring' && alternate ? '#E8A6A8' : season === 'autumn' ? '#D8A74C' : '#67AD43';
-            part(tree, 'cone', 1.7 * scale, 2.4 * scale, 1.7 * scale, 0, 0.55 * scale, 0, lower, { ry: random() * Math.PI });
-            part(tree, 'cone', 1.18 * scale, 1.75 * scale, 1.18 * scale, 0, 1.2 * scale, 0, upper, { ry: random() * Math.PI });
-            if (season === 'winter') part(tree, 'cone', 0.85 * scale, 1.15 * scale, 0.85 * scale, 0, 1.83 * scale, 0, '#E8F1EB');
-            tree.position.set(x, -0.2, z);
-            this.trees.add(tree);
-        }
-    }
-
-    private buildFlowers(random: () => number) {
-        const flowers = ['#F3CC67', '#F28E87', '#EBDDF7'];
-        const spread = this.size / 2 - 1.5;
-        const count = Math.round(32 * (this.size / YARD_SIZE) ** 2);
-        for (let i = 0; i < count; i++) {
-            const x = -spread + random() * spread * 2;
-            const z = -spread + random() * spread * 2;
-            if (Math.hypot(x - POND.x, z - POND.z) < 3.7 || (Math.abs(x - PADDY.x) < 2.5 && Math.abs(z - PADDY.z) < 2.2) || (Math.abs(x) < 2.7 && Math.abs(z + 7) < 2.5)) continue;
-            part(this.scene, 'ball', 0.16, 0.14, 0.16, x, -0.14, z, flowers[i % flowers.length], { center: true, shadow: false });
-        }
-    }
-
-    private buildRocks() {
-        yardRocks(this.size).forEach(([x, z, scale], index) => {
-            part(this.scene, 'rock', scale, scale * 0.62, scale * 0.75, x, -0.22, z, index % 2 ? '#A3A6A8' : '#BCB8A5', { ry: index * 0.9 });
-        });
-    }
-
     private buildPlayer(avatar: AvatarConfig | null, emoji?: string) {
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = 320;
@@ -456,6 +450,7 @@ export class YardWorld {
         this.time += delta;
         this.stepPlayer(delta);
         this.player.position.y = -0.22 + (this.walking && !this.reducedMotion ? Math.abs(Math.sin(this.time * 12)) * 0.05 : 0);
+        this.placeSelection();
         this.placeMarkers();
         this.placePlayerMarker();
         this.renderer.render(this.scene, this.camera);
@@ -466,8 +461,8 @@ export class YardWorld {
             this.walking = false;
             const arrival = this.arrival;
             this.arrival = null;
-            if (arrival === 'home') this.callbacks.onReturn?.();
-            if (arrival === 'cabin') this.callbacks.onEnterCabin?.();
+            if (arrival?.to === 'home') this.callbacks.onReturn?.();
+            if (arrival?.to === 'cabin') this.callbacks.onEnterCabin?.(arrival.uid);
             return;
         }
         this.walking = true;
@@ -488,6 +483,15 @@ export class YardWorld {
         this.player.position.z = this.playerPosition.z;
     }
 
+    private placeSelection() {
+        const item = this.building && this.selected ? this.view.find((i) => i.uid === this.selected) : undefined;
+        this.selection.visible = !!item;
+        if (!item) return;
+        const r = itemRect(item);
+        this.selection.scale.set(r.x1 - r.x0 + 0.35, 1, r.z1 - r.z0 + 0.35);
+        this.selection.position.set(item.x, -0.2, item.z);
+    }
+
     /** 把 HTML 按鈕放到 3D 位置上（看不到就藏起來，鍵盤也不會停在上面） */
     private placeMarker(el: HTMLElement | undefined, x: number, y: number, z: number, show: boolean) {
         if (!el) return;
@@ -501,16 +505,21 @@ export class YardWorld {
 
     private placeMarkers() {
         this.placeMarker(this.markers.door, this.doorPosition.x + 0.12, 0.9, this.doorPosition.z, !this.building);
-        const view = this.cabinView;
-        const saved = this.cabin;
-        if (saved) {
-            const door = cabinDoorPosition(saved);
-            this.placeMarker(this.markers.cabinDoor, door.x + door.nx * 0.1, 0.8, door.z + door.nz * 0.1, !this.building);
-        } else this.placeMarker(this.markers.cabinDoor, 0, 0, 0, false);
-        const editing = this.building && !!view;
-        this.placeMarker(this.markers.cabinBody, view?.x ?? 0, 1.2, view?.z ?? 0, editing);
-        this.placeMarker(this.markers.widthHandle, (view?.x ?? 0) + (view?.w ?? 0) / 2 + 0.55, 0.15, view?.z ?? 0, editing && !this.cabinDrag);
-        this.placeMarker(this.markers.depthHandle, view?.x ?? 0, 0.15, (view?.z ?? 0) + (view?.d ?? 0) / 2 + 0.55, editing && !this.cabinDrag);
+        for (const [uid, el] of this.markers.items ?? []) {
+            const item = this.view.find((i) => i.uid === uid);
+            if (!item) this.placeMarker(el, 0, 0, 0, false);
+            else if (this.building) this.placeMarker(el, item.x, 0.8, item.z, true);
+            else if (item.kind === 'cabin') {
+                const door = cabinDoorPosition(item);
+                this.placeMarker(el, door.x + door.nx * 0.1, 0.8, door.z + door.nz * 0.1, true);
+            } else this.placeMarker(el, 0, 0, 0, false);
+        }
+        const selected = this.building && this.selected ? this.view.find((i) => i.uid === this.selected) : undefined;
+        const resizable = !!selected && isResizable(selected) && !this.drag;
+        const w = selected && isResizable(selected) ? selected.w : 0;
+        const d = selected && isResizable(selected) ? selected.d : 0;
+        this.placeMarker(this.markers.widthHandle, (selected?.x ?? 0) + w / 2 + 0.55, 0.15, selected?.z ?? 0, resizable);
+        this.placeMarker(this.markers.depthHandle, selected?.x ?? 0, 0.15, (selected?.z ?? 0) + d / 2 + 0.55, resizable);
     }
 
     private placePlayerMarker() {
@@ -527,12 +536,7 @@ export class YardWorld {
         el.style.height = `${height}px`;
     }
 
-    walkHome() {
-        if (this.building) return;
-        this.walkTo(this.home, 'home');
-    }
-
-    private walkTo(target: YardPoint, arrival: 'home' | 'cabin' | null = null) {
+    private walkTo(target: YardPoint, arrival: YardWorld['arrival'] = null) {
         const start = worldToNode(this.playerPosition.x, this.playerPosition.z, this.size);
         const path = findPath(start, target, this.blocked, yardGridSize(this.size));
         if (!path) return;
@@ -560,20 +564,21 @@ export class YardWorld {
 
     private onPointerDown = (event: PointerEvent) => {
         this.pointers.set(event.pointerId, [event.clientX, event.clientY]);
-        if (this.pointers.size === 2 && this.cabinDrag) this.endCabinDrag();
-        if (this.pointers.size === 1 && this.building && this.cabinView && this.hitsCabin(event.clientX, event.clientY)) {
-            const p = this.pickFloor(event.clientX, event.clientY);
-            if (p) {
-                this.cabinDrag = { dx: this.cabinView.x - p.x, dz: this.cabinView.z - p.z, origin: this.cabinView, problem: null, moved: false };
-                this.pointerStart = null;
-                this.gestureStart = null;
-                try {
-                    this.canvas.setPointerCapture(event.pointerId);
-                } catch {
-                    // 測試環境可能沒有 pointer capture。
-                }
-                return;
+        if (this.pointers.size === 2 && this.drag) this.endDrag();
+        const hit = this.pointers.size === 1 && this.building ? this.hitItem(event.clientX, event.clientY) : null;
+        const p = hit && this.pickFloor(event.clientX, event.clientY);
+        if (hit && p) {
+            this.selected = hit.uid;
+            this.callbacks.onSelect?.(hit.uid);
+            this.drag = { uid: hit.uid, dx: hit.x - p.x, dz: hit.z - p.z, origin: hit, problem: null, moved: false };
+            this.pointerStart = null;
+            this.gestureStart = null;
+            try {
+                this.canvas.setPointerCapture(event.pointerId);
+            } catch {
+                // 測試環境可能沒有 pointer capture。
             }
+            return;
         }
         if (this.pointers.size === 1) {
             this.pointerStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
@@ -594,18 +599,19 @@ export class YardWorld {
     private onPointerMove = (event: PointerEvent) => {
         if (!this.pointers.has(event.pointerId)) return;
         this.pointers.set(event.pointerId, [event.clientX, event.clientY]);
-        const drag = this.cabinDrag;
-        if (drag && this.cabinView) {
+        const drag = this.drag;
+        if (drag) {
             const p = this.pickFloor(event.clientX, event.clientY);
-            if (!p) return;
-            const next = moveCabin(this.cabinView, p.x + drag.dx, p.z + drag.dz);
-            if (next.x === this.cabinView.x && next.z === this.cabinView.z) return;
+            const current = this.view.find((i) => i.uid === drag.uid);
+            if (!p || !current) return;
+            const next = moveItem(current, p.x + drag.dx, p.z + drag.dz);
+            if (next.x === current.x && next.z === current.z) return;
             drag.moved = true;
-            drag.problem = cabinProblem(next, this.roomSize, this.size);
-            this.cabinView = next;
-            this.cabinBad = !!drag.problem;
-            this.renderCabin();
-            this.callbacks.onCabinDrag?.(next, drag.problem);
+            drag.problem = itemProblem(this.items, next, this.roomSize, this.size);
+            this.view = withItem(this.items, next);
+            this.badUid = drag.problem ? next.uid : null;
+            this.renderItems();
+            this.callbacks.onItemDrag?.(next, drag.problem);
             return;
         }
         const gesture = this.gestureStart;
@@ -626,8 +632,8 @@ export class YardWorld {
     private onPointerUp = (event: PointerEvent) => {
         const start = this.pointerStart;
         this.pointers.delete(event.pointerId);
-        if (this.cabinDrag) {
-            this.endCabinDrag();
+        if (this.drag) {
+            this.endDrag();
             return;
         }
         if (this.pointers.size) {
@@ -635,7 +641,13 @@ export class YardWorld {
             return;
         }
         this.gestureStart = null;
-        if (!start || this.moved || this.building || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) return;
+        if (!start || this.moved || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) return;
+        if (this.building) {
+            // 佈置時點到空地：取消選取
+            this.selected = null;
+            this.callbacks.onSelect?.(null);
+            return;
+        }
         const rect = this.canvas.getBoundingClientRect();
         this.ndc.set(((event.clientX - rect.left) / rect.width) * 2 - 1, 1 - ((event.clientY - rect.top) / rect.height) * 2);
         this.ray.setFromCamera(this.ndc, this.camera);
@@ -643,29 +655,30 @@ export class YardWorld {
             this.walkHome();
             return;
         }
-        if (this.cabinModel && this.ray.intersectObject(this.cabinModel, true).length) {
-            this.walkToCabin();
+        const hit = this.hitItem(event.clientX, event.clientY);
+        if (hit?.kind === 'cabin') {
+            this.walkToCabin(hit.uid);
             return;
         }
         const target = this.nodeAt(event.clientX, event.clientY);
         if (!target) return;
-        this.walkTo(target, Math.hypot(target.x - this.home.x, target.z - this.home.z) <= 1 ? 'home' : null);
+        this.walkTo(target, Math.hypot(target.x - this.home.x, target.z - this.home.z) <= 1 ? { to: 'home' } : null);
     };
 
-    /** 放手：能蓋就留在新位置，不能蓋就回到拖之前的位置 */
-    private endCabinDrag() {
-        const drag = this.cabinDrag;
-        this.cabinDrag = null;
+    /** 放手：能放就留在新位置，不能放就回到拖之前的位置 */
+    private endDrag() {
+        const drag = this.drag;
+        this.drag = null;
         if (!drag || !drag.moved) return;
         const reverted = !!drag.problem;
-        const final = reverted ? drag.origin : this.cabinView ?? drag.origin;
-        this.setCabin(final);
-        this.callbacks.onCabinDrop?.(final, reverted);
+        const final = reverted ? drag.origin : this.view.find((i) => i.uid === drag.uid) ?? drag.origin;
+        this.setItems(withItem(this.items, final));
+        this.callbacks.onItemDrop?.(final, reverted);
     }
 
     private onPointerCancel = (event: PointerEvent) => {
         this.pointers.delete(event.pointerId);
-        if (this.cabinDrag) this.endCabinDrag();
+        if (this.drag) this.endDrag();
         this.pointerStart = null;
         this.gestureStart = null;
     };

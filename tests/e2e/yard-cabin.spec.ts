@@ -1,6 +1,6 @@
 /**
- * 在院子蓋小木屋：蓋屋 → 改大小 → 換屋頂 → 搬家 → 走進去 → 重新整理後還在；
- * 用星幣買屋頂、擴建院子（本機測試資料庫）。
+ * 自由院子：一開始是空地 → 免費蓋第一棟小木屋 → 改大小、換屋頂、搬家 → 走進去 → 重新整理後還在；
+ * 用星幣買樹、池塘放進倉庫、收回倉庫，買屋頂、擴建院子（本機測試資料庫）。
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createFamily, type TestFamily } from './family';
@@ -49,15 +49,27 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
     await page.mouse.up();
 }
 
-test('蓋小木屋、改大小、換屋頂、搬家，重新整理後還在；走得進去', async ({ page, browser }) => {
+/** 佈置時用鍵盤選院子裡的某個東西（每個東西都有一顆看不見的按鈕） */
+async function pick(yard: Locator, name: string) {
+    const marker = yard.getByRole('button', { name, exact: true }).first();
+    await marker.focus();
+    await marker.press('Enter');
+}
+
+test('空院子：免費蓋第一棟小木屋、改大小、換屋頂、搬家，重新整理後還在；走得進去', async ({ page, browser }) => {
     test.setTimeout(120_000); // 步驟多，而且測試環境用 CPU 模擬 3D
     const family = await createFamily([{ name: '小屋', stars: 0 }, { name: '小弟', stars: 0 }]);
     await login(page, family, '小屋');
     let yard = await openYard(page, '小屋');
     const canvas = yard.locator('canvas');
+    await expect(yard).toHaveAttribute('data-items', '');
+    await expect(yard.getByText('院子還是一片空地')).toBeVisible();
 
-    // 蓋屋：出現在預設位置
-    await yard.getByRole('button', { name: '蓋小木屋' }).click();
+    // 佈置：第一棟小木屋免費，放在空地上並選好
+    await yard.getByRole('button', { name: '佈置院子' }).click();
+    const shop = yard.getByRole('group', { name: '院子小舖' });
+    await expect(shop.getByRole('button', { name: '松樹（要 20 星幣）' })).toBeVisible();
+    await shop.getByRole('button', { name: '小木屋（免費）' }).click();
     await expect(yard).toHaveAttribute('data-cabin', '0.5,2,3,3,log,shingle,front');
     await expect(yard.getByText('已自動儲存')).toBeVisible();
 
@@ -74,7 +86,7 @@ test('蓋小木屋、改大小、換屋頂、搬家，重新整理後還在；�
     await drag(page, start, { x: start.x + b.x - a.x, y: start.y + b.y - a.y });
     await expect(yard).toHaveAttribute('data-cabin', '1,2.5,4,4,log,shingle,front');
 
-    // 換屋頂、牆面
+    // 換屋頂、牆面（免費的）
     await yard.getByRole('group', { name: '屋頂' }).getByRole('button', { name: '茅草' }).click();
     await yard.getByRole('group', { name: '牆面' }).getByRole('button', { name: '木板' }).click();
     await expect(yard).toHaveAttribute('data-cabin', '1,2.5,4,4,plank,thatch,front');
@@ -83,14 +95,23 @@ test('蓋小木屋、改大小、換屋頂、搬家，重新整理後還在；�
     await drag(page, await screenOf(canvas, 1, 2.5), await screenOf(canvas, 1, 0));
     await expect(yard).toHaveAttribute('data-cabin', '1,0,4,4,plank,thatch,front');
 
-    // 拖進池塘：整棟變紅，放手回到原位
-    await drag(page, await screenOf(canvas, 1, 0), await screenOf(canvas, -6, 1.5));
-    await expect(yard.getByText('那裡蓋不了，小木屋回到原來的位置')).toBeVisible();
+    // 拖到房子上：整棟變紅，放手回到原位
+    await drag(page, await screenOf(canvas, 1, 0), await screenOf(canvas, 1, -6.5));
+    await expect(yard.getByText('那裡放不下，回到原來的位置')).toBeVisible();
     await expect(yard).toHaveAttribute('data-cabin', '1,0,4,4,plank,thatch,front');
 
-    await yard.getByRole('button', { name: '蓋好了' }).click();
+    // 沒有星幣：第二棟小木屋和樹都要錢，說還差多少
+    await yard.getByRole('button', { name: '放好了' }).click();
+    await expect(shop.getByRole('button', { name: '小木屋（要 300 星幣）' })).toBeVisible();
+    await shop.getByRole('button', { name: '松樹（要 20 星幣）' }).click();
+    const offer = yard.getByRole('group', { name: '買松樹' });
+    await expect(offer).toContainText('還差 20 星幣');
+    await expect(offer.getByRole('button', { name: '買下來' })).toBeDisabled();
+    await offer.getByRole('button', { name: '先不要' }).click();
+
+    await yard.getByRole('button', { name: '佈置好了' }).click();
     await expect(yard.getByText('已自動儲存')).toBeVisible();
-    await expect(yard.getByRole('button', { name: '改造小木屋' })).toBeVisible();
+    await expect(yard.getByRole('button', { name: '佈置院子' })).toBeVisible();
 
     // 走進小木屋：空房間，Esc 回院子
     await yard.getByRole('button', { name: '走進小木屋' }).click();
@@ -103,23 +124,22 @@ test('蓋小木屋、改大小、換屋頂、搬家，重新整理後還在；�
 
     // 資料庫裡存的就是這個樣子
     const saved = (await family.admin.from('profiles').select('yard_config').eq('id', family.children[0].id).single()).data!;
-    expect(saved.yard_config).toEqual({ v: 1, cabin: { x: 1, z: 0, w: 4, d: 4, wall: 'plank', roof: 'thatch', door: 'front' } });
+    expect(saved.yard_config).toEqual({ v: 2, items: [{ uid: 'i1', kind: 'cabin', x: 1, z: 0, w: 4, d: 4, wall: 'plank', roof: 'thatch', door: 'front' }] });
 
     // 重新整理後還在
     await page.reload();
-    const pick = page.getByTitle('小屋 的首頁');
-    if (await pick.isVisible().catch(() => false)) await pick.click();
+    const choose = page.getByTitle('小屋 的首頁');
+    if (await choose.isVisible().catch(() => false)) await choose.click();
     yard = await openYard(page, '小屋');
     await expect(yard).toHaveAttribute('data-cabin', '1,0,4,4,plank,thatch,front');
 
-    // 同家庭的另一個孩子：看到的是自己的（空）院子
+    // 同家庭的另一個孩子：看到的是自己的空院子
     const other = await browser.newPage();
     await login(other, family, '小弟');
     const otherYard = await openYard(other, '小弟');
-    await expect(otherYard).toHaveAttribute('data-cabin', '');
-    await expect(otherYard.getByRole('button', { name: '蓋小木屋' })).toBeVisible();
+    await expect(otherYard).toHaveAttribute('data-items', '');
 
-    // 小弟去參觀小屋的房間：院子裡看得到小木屋，但不能改
+    // 小弟去參觀小屋的院子：看得到小木屋，但不能改
     await other.getByRole('button', { name: '回房間', exact: true }).click();
     await other.getByRole('button', { name: '拜訪' }).click();
     await other.getByRole('group', { name: '去誰的房間' }).getByRole('button', { name: /小屋/ }).click();
@@ -127,60 +147,102 @@ test('蓋小木屋、改大小、換屋頂、搬家，重新整理後還在；�
     const visitYard = other.getByRole('dialog', { name: '小屋 的院子' });
     await expect(visitYard.locator('canvas')).toBeVisible();
     await expect(visitYard).toHaveAttribute('data-cabin', '1,0,4,4,plank,thatch,front');
-    await expect(visitYard.getByRole('button', { name: /蓋小木屋|改造小木屋/ })).toHaveCount(0);
-    await expect(visitYard.getByRole('status')).toContainText('小屋 的院子有一棟木板牆、茅草屋頂的小木屋');
+    await expect(visitYard.getByRole('button', { name: '佈置院子' })).toHaveCount(0);
+    await expect(visitYard.getByRole('status')).toContainText('小屋 的院子有 1 棟小木屋，點小木屋可以進去參觀');
     await other.close();
 });
 
-test('用星幣買紅瓦屋頂、擴建院子：餘額正確，星幣不夠時說還差多少', async ({ page }) => {
-    test.setTimeout(120_000);
-    const family = await createFamily([{ name: '小金', stars: 700 }]);
+test('用星幣買樹和池塘放進倉庫、收回倉庫，買屋頂、擴建院子：餘額和倉庫都對', async ({ page }) => {
+    test.setTimeout(150_000);
+    const family = await createFamily([{ name: '小金', stars: 800 }]);
     const kid = family.children[0];
     await login(page, family, '小金');
     const yard = await openYard(page, '小金');
     await expect(yard).toHaveAttribute('data-yard-size', '24');
-    await yard.getByRole('button', { name: '蓋小木屋' }).click();
+    await yard.getByRole('button', { name: '佈置院子' }).click();
+    const shop = yard.getByRole('group', { name: '院子小舖' });
+    await shop.getByRole('button', { name: '小木屋（免費）' }).click();
     await expect(yard).toHaveAttribute('data-cabin', '0.5,2,3,3,log,shingle,front');
+    await yard.getByRole('button', { name: '放好了' }).click();
 
-    // 點還沒買的紅瓦：先試看看，存檔還是原本的木瓦
+    // 一次買 3 棵松樹：馬上拿一棵出來擺，倉庫剩 2
+    await shop.getByRole('button', { name: '松樹（要 20 星幣）' }).click();
+    const pines = yard.getByRole('group', { name: '買松樹' });
+    await expect(pines).toContainText('你有 800 星幣');
+    await pines.getByRole('button', { name: '3 棵' }).click();
+    await expect(pines).toContainText('要用 60 星幣買 3 棵松樹嗎');
+    await pines.getByRole('button', { name: '買下來' }).click();
+    await expect(pines).toBeHidden();
+    await expect(yard).toHaveAttribute('data-items', /pine@/);
+    await yard.getByRole('button', { name: '放好了' }).click();
+    await expect(shop.getByRole('button', { name: '松樹（倉庫 2）' })).toBeVisible();
+
+    // 從倉庫再拿一棵：剩 1；選一棵收回倉庫：剩 2
+    await shop.getByRole('button', { name: '松樹（倉庫 2）' }).click();
+    await yard.getByRole('button', { name: '放好了' }).click();
+    await expect(shop.getByRole('button', { name: '松樹（倉庫 1）' })).toBeVisible();
+    await pick(yard, '松樹');
+    await yard.getByRole('button', { name: '收回倉庫' }).click();
+    await expect(shop.getByRole('button', { name: '松樹（倉庫 2）' })).toBeVisible();
+
+    // 選小木屋買紅瓦屋頂：先試看看，買了才存
+    await pick(yard, '小木屋');
     const roofs = yard.getByRole('group', { name: '屋頂' });
     await roofs.getByRole('button', { name: '紅瓦（要 50 星幣）' }).click();
-    const offer = yard.getByRole('group', { name: '買紅瓦屋頂' });
-    await expect(offer).toContainText('你有 700 星幣');
+    const redtile = yard.getByRole('group', { name: '買紅瓦屋頂' });
+    await expect(redtile).toContainText('你有 740 星幣');
     await expect(yard).toHaveAttribute('data-cabin', '0.5,2,3,3,log,shingle,front');
-    await offer.getByRole('button', { name: '買下來' }).click();
-    await expect(offer).toBeHidden();
+    await redtile.getByRole('button', { name: '買下來' }).click();
     await expect(yard).toHaveAttribute('data-cabin', '0.5,2,3,3,log,redtile,front');
-    await expect(roofs.getByRole('button', { name: '紅瓦', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await yard.getByRole('button', { name: '放好了' }).click();
 
     // 擴建院子 28×28
     await yard.getByRole('button', { name: /擴建成 28×28/ }).click();
     const grow = yard.getByRole('group', { name: '買院子擴建 28×28' });
-    await expect(grow).toContainText('你有 650 星幣');
+    await expect(grow).toContainText('你有 690 星幣');
     await grow.getByRole('button', { name: '買下來' }).click();
     await expect(yard).toHaveAttribute('data-yard-size', '28');
     await expect(yard.locator('canvas')).toBeVisible();
-    await expect(yard.getByRole('button', { name: /擴建成 32×32/ })).toBeVisible();
 
-    // 剩 50 星幣：石頭牆要 90，說還差 40，不能買
-    await yard.getByRole('group', { name: '牆面' }).getByRole('button', { name: '石頭（要 90 星幣）' }).click();
-    const stone = yard.getByRole('group', { name: '買石頭牆面' });
-    await expect(stone).toContainText('還差 40 星幣');
-    await expect(stone.getByRole('button', { name: '買下來' })).toBeDisabled();
-    await stone.getByRole('button', { name: '先不要' }).click();
-    await expect(yard).toHaveAttribute('data-cabin', '0.5,2,3,3,log,redtile,front');
+    // 池塘 60：剩 30；櫻花樹要 40，說還差 10，不能買
+    await shop.getByRole('button', { name: '池塘（要 60 星幣）' }).click();
+    await yard.getByRole('group', { name: '買池塘' }).getByRole('button', { name: '買下來' }).click();
+    await expect(yard).toHaveAttribute('data-items', /pond@/);
+    await yard.getByRole('button', { name: '放好了' }).click();
+    await shop.getByRole('button', { name: '櫻花樹（要 40 星幣）' }).click();
+    const sakura = yard.getByRole('group', { name: '買櫻花樹' });
+    await expect(sakura).toContainText('還差 10 星幣');
+    await expect(sakura.getByRole('button', { name: '買下來' })).toBeDisabled();
+    await sakura.getByRole('button', { name: '先不要' }).click();
 
-    await yard.getByRole('button', { name: '蓋好了' }).click();
+    await yard.getByRole('button', { name: '佈置好了' }).click();
     await expect(yard.getByText('已自動儲存')).toBeVisible();
 
-    // 資料庫：扣了 50 + 600，收藏和院子都對
-    expect((await family.admin.rpc('get_child_star_balance', { child_id: kid.id })).data).toBe(50);
-    const profile = (await family.admin.from('profiles').select('owned_cosmetics, yard_config').eq('id', kid.id).single()).data!;
+    // 資料庫：扣款、倉庫、收藏、院子都對
+    expect((await family.admin.rpc('get_child_star_balance', { child_id: kid.id })).data).toBe(30);
+    const profile = (await family.admin.from('profiles').select('owned_cosmetics, yard_inventory, yard_config').eq('id', kid.id).single()).data!;
     expect([...profile.owned_cosmetics].sort()).toEqual(['cabinRoof:redtile', 'yard:size28']);
-    expect(profile.yard_config).toEqual({ v: 1, cabin: { x: 0.5, z: 2, w: 3, d: 3, wall: 'log', roof: 'redtile', door: 'front' } });
+    expect(profile.yard_inventory).toEqual({ pine: 3, pond: 1 });
+    const kinds = (profile.yard_config as { items: { kind: string }[] }).items.map((i) => i.kind).sort();
+    expect(kinds).toEqual(['cabin', 'pine', 'pond']);
     const spends = (await family.admin.from('star_transactions').select('amount, game_id').eq('user_id', kid.id).eq('type', 'spend').order('created_at')).data;
     expect(spends).toEqual([
+        { amount: -60, game_id: 'cosmetics:yard-items:pine*3' },
         { amount: -50, game_id: 'cosmetics:cabinRoof:redtile' },
         { amount: -600, game_id: 'cosmetics:yard:size28' },
+        { amount: -60, game_id: 'cosmetics:yard-items:pond*1' },
     ]);
+
+    // 繞過畫面直接存：放的數量不能比買的多（第二棟小木屋沒買、松樹只有 3 棵）
+    const errors = await page.evaluate(async (id) => {
+        const mod = '/src/lib/supabase.ts';
+        const { supabase } = (await import(/* @vite-ignore */ mod)) as typeof import('../../src/lib/supabase');
+        const cabin = (uid: string, x: number) => ({ uid, kind: 'cabin', x, z: 2, w: 2, d: 2, wall: 'log', roof: 'shingle', door: 'front' });
+        const pine = (uid: string, x: number) => ({ uid, kind: 'pine', x, z: 8.5, rot: 0 });
+        const two = await supabase.rpc('set_yard_config', { p_profile_id: id, p_config: { v: 2, items: [cabin('a', -4), cabin('b', 4)] } });
+        const four = await supabase.rpc('set_yard_config', { p_profile_id: id, p_config: { v: 2, items: [1, 2, 3, 4].map((n) => pine(`p${n}`, n * 2)) } });
+        const three = await supabase.rpc('set_yard_config', { p_profile_id: id, p_config: { v: 2, items: [1, 2, 3].map((n) => pine(`p${n}`, n * 2)) } });
+        return [two.error?.message ?? '', four.error?.message ?? '', three.error?.message ?? 'ok'];
+    }, kid.id);
+    expect(errors).toEqual([expect.stringContaining('not in inventory: cabin'), expect.stringContaining('not in inventory: pine'), 'ok']);
 });

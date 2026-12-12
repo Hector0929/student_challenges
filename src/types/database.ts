@@ -58,6 +58,8 @@ export interface Profile {
     room_config?: unknown;
     /** 院子和小木屋（見 features/yard/yardModel.ts）；需執行 add_yard_config.sql */
     yard_config?: unknown;
+    /** 院子的倉庫：每一種東西買了幾個（見 yardModel.ts 的 YardInventory）；需執行 add_yard_config.sql */
+    yard_inventory?: unknown;
     /** 在裝扮小舖買過的東西（見 features/cosmetics/cosmetics.ts）；需執行 add_cosmetics_shop.sql */
     owned_cosmetics?: string[] | null;
     parent_id?: string;

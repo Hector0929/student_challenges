@@ -47,6 +47,7 @@ interface RoomProfile {
     avatar_config?: unknown;
     room_config?: unknown;
     yard_config?: unknown;
+    yard_inventory?: unknown;
     owned_cosmetics?: unknown;
 }
 
@@ -475,6 +476,7 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                     roomSize={sizeOf(room)}
                     yardSize={yardSizeFromOwned(owned)}
                     yardConfig={profile.yard_config}
+                    yardInventory={profile.yard_inventory}
                     saveYard={saveYard}
                     shop={yardShop}
                     onBack={returnRoom}

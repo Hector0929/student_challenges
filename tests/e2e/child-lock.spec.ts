@@ -110,7 +110,7 @@ test('伺服器（第二步）：學習進度、存檔、怪獸塔、遊戲時�
         save: () => c.from('game_saves').upsert({ user_id: kid, game_id: 'word_quest', data: { hacked: true } }, { onConflict: 'user_id,game_id' }),
         avatar: () => c.rpc('set_avatar_config', { p_profile_id: kid, p_config: { hair: 'twin' } }),
         room: () => c.rpc('set_room_config', { p_profile_id: kid, p_config: { v: 1, items: [] } }),
-        yard: () => c.rpc('set_yard_config', { p_profile_id: kid, p_config: { v: 1, cabin: null } }),
+        yard: () => c.rpc('set_yard_config', { p_profile_id: kid, p_config: { v: 2, items: [] } }),
         time: () => c.rpc('add_game_time', { p_profile_id: kid, p_seconds: 60 }),
         wish: () => c.from('quest_assignments').insert({ quest_id: wish.id, child_id: kid }),
     });
@@ -149,7 +149,7 @@ test('伺服器（第二步）：學習進度、存檔、怪獸塔、遊戲時�
     expect((await tablet.rpc('lock_child_session')).error).toBeNull();
     expect((await parent.rpc('set_avatar_config', { p_profile_id: an.id, p_config: { hair: 'short' } })).error).toBeNull();
     expect((await parent.rpc('set_room_config', { p_profile_id: an.id, p_config: { v: 1, items: [] } })).error).toBeNull();
-    expect((await parent.rpc('set_yard_config', { p_profile_id: an.id, p_config: { v: 1, cabin: null } })).error).toBeNull();
+    expect((await parent.rpc('set_yard_config', { p_profile_id: an.id, p_config: { v: 2, items: [] } })).error).toBeNull();
 
 });
 

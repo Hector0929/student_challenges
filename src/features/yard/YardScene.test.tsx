@@ -2,9 +2,9 @@ import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AVATAR } from '../avatar/avatarParts';
 import { YardScene } from './YardScene';
-import { DEFAULT_CABIN } from './yardModel';
+import { DEFAULT_CABIN, type CabinItem, type YardItem } from './yardModel';
 
-const mocks = vi.hoisted(() => ({ construct: vi.fn(), dispose: vi.fn(), setEnvironment: vi.fn(), setCabin: vi.fn(), setBuildMode: vi.fn() }));
+const mocks = vi.hoisted(() => ({ construct: vi.fn(), dispose: vi.fn(), setEnvironment: vi.fn(), setItems: vi.fn(), setBuildMode: vi.fn(), setSelected: vi.fn(), previewItem: vi.fn(), walkToCabin: vi.fn() }));
 vi.mock('../room/three/RoomWorld', () => ({ canUseWebGL: () => true }));
 vi.mock('./YardWorld', () => ({
     YardWorld: class {
@@ -13,17 +13,22 @@ vi.mock('./YardWorld', () => ({
         }
         dispose = mocks.dispose;
         setEnvironment = mocks.setEnvironment;
-        setCabin = mocks.setCabin;
+        setItems = mocks.setItems;
         setBuildMode = mocks.setBuildMode;
+        setSelected = mocks.setSelected;
+        previewItem = mocks.previewItem;
+        walkToCabin = mocks.walkToCabin;
     },
 }));
+
+const cabin: CabinItem = { uid: 'c1', kind: 'cabin', ...DEFAULT_CABIN };
+const tree: YardItem = { uid: 't1', kind: 'pine', x: 4.5, z: 2.5, rot: 0 };
+const base = { season: 'summer' as const, festival: null, minute: 600, avatar: DEFAULT_AVATAR, roomSize: 7, onReturn: vi.fn(), onWorldReady: vi.fn() };
 
 describe('YardScene', () => {
     it('把房間頭像和尺寸交給院子，卸載時釋放場景', () => {
         const onWorldReady = vi.fn();
-        const { unmount } = render(
-            <YardScene season="spring" festival={null} minute={600} avatar={DEFAULT_AVATAR} avatarEmoji="🙂" roomSize={8} onReturn={vi.fn()} onWorldReady={onWorldReady} />,
-        );
+        const { unmount } = render(<YardScene {...base} season="spring" avatarEmoji="🙂" roomSize={8} onWorldReady={onWorldReady} />);
         expect(mocks.construct).toHaveBeenCalledWith(
             expect.any(HTMLElement),
             expect.objectContaining({ onReturn: expect.any(Function) }),
@@ -35,42 +40,51 @@ describe('YardScene', () => {
         expect(onWorldReady).toHaveBeenLastCalledWith(null);
     });
 
-    it('把存好的小木屋交給院子；進建造模式時通知院子，拜訪時看不到改造用的把手', () => {
-        const props = { season: 'summer' as const, festival: null, minute: 600, avatar: DEFAULT_AVATAR, roomSize: 7, onReturn: vi.fn(), onWorldReady: vi.fn() };
-        const { rerender, queryByRole, getByRole } = render(<YardScene {...props} cabin={DEFAULT_CABIN} />);
-        expect(mocks.construct).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.any(Object), expect.objectContaining({ cabin: DEFAULT_CABIN }));
+    it('把院子裡的東西交給院子；平常只有小木屋的門可以按，佈置時每個東西都可以選', () => {
+        const onSelect = vi.fn();
+        const { rerender, getByRole } = render(<YardScene {...base} items={[cabin, tree]} onEnterCabin={vi.fn()} onSelect={onSelect} />);
+        expect(mocks.construct).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.any(Object), expect.objectContaining({ items: [cabin, tree] }));
         expect(mocks.setBuildMode).toHaveBeenLastCalledWith(false);
-        expect(getByRole('button', { name: /小木屋的寬/, hidden: true })).toHaveClass('hidden');
+        fireEvent.click(getByRole('button', { name: '走進小木屋' }));
+        expect(mocks.walkToCabin).toHaveBeenLastCalledWith('c1');
+        expect(getByRole('button', { name: /的寬/, hidden: true })).toHaveClass('hidden');
 
-        rerender(<YardScene {...props} cabin={DEFAULT_CABIN} building onCabinChange={vi.fn()} />);
+        rerender(<YardScene {...base} items={[cabin, tree]} building selected="c1" onSelect={onSelect} onItemChange={vi.fn()} />);
         expect(mocks.setBuildMode).toHaveBeenLastCalledWith(true);
-        expect(queryByRole('button', { name: /小木屋的寬：3 格/ })).not.toHaveClass('hidden');
+        expect(mocks.setSelected).toHaveBeenLastCalledWith('c1');
+        expect(getByRole('button', { name: /小木屋的寬：3 格/ })).not.toHaveClass('hidden');
+        fireEvent.click(getByRole('button', { name: '松樹' }));
+        expect(onSelect).toHaveBeenLastCalledWith('t1');
 
-        const moved = { ...DEFAULT_CABIN, x: 1 };
-        rerender(<YardScene {...props} cabin={moved} building onCabinChange={vi.fn()} />);
-        expect(mocks.setCabin).toHaveBeenLastCalledWith(moved);
+        const moved = { ...tree, x: 5.5 };
+        rerender(<YardScene {...base} items={[cabin, moved]} building selected="t1" onSelect={onSelect} />);
+        expect(mocks.setItems).toHaveBeenLastCalledWith([cabin, moved]);
+        // 樹不能改大小：沒有把手
+        expect(getByRole('button', { name: /的寬/, hidden: true })).toHaveClass('hidden');
     });
 
-    it('建造模式用方向鍵改寬度：能蓋才換，不能蓋就說原因', () => {
-        const onCabinChange = vi.fn();
-        const onCabinProblem = vi.fn();
-        const props = { season: 'summer' as const, festival: null, minute: 600, avatar: DEFAULT_AVATAR, roomSize: 7, building: true, onCabinChange, onCabinProblem, onReturn: vi.fn(), onWorldReady: vi.fn() };
-        const { getByRole, rerender } = render(<YardScene {...props} cabin={DEFAULT_CABIN} />);
+    it('方向鍵：改小木屋的寬、移動東西；不能放就說原因', () => {
+        const onItemChange = vi.fn();
+        const onItemProblem = vi.fn();
+        const props = { ...base, building: true, onItemChange, onItemProblem, onSelect: vi.fn() };
+        const { getByRole, rerender } = render(<YardScene {...props} items={[cabin, tree]} selected="c1" />);
         fireEvent.keyDown(getByRole('button', { name: /小木屋的寬/ }), { key: 'ArrowRight' });
-        expect(onCabinChange).toHaveBeenLastCalledWith({ ...DEFAULT_CABIN, w: 4, x: 1 }, true);
-        expect(onCabinProblem).toHaveBeenLastCalledWith(null);
+        expect(onItemChange).toHaveBeenLastCalledWith({ ...cabin, w: 4, x: 1 }, true);
+        expect(onItemProblem).toHaveBeenLastCalledWith(null);
 
-        // 右邊緊鄰一棵樹：拉寬會碰到樹，不換
-        const nearTree = { ...DEFAULT_CABIN, x: 7.5, z: -3.2, w: 2, d: 2 };
-        rerender(<YardScene {...props} cabin={nearTree} />);
-        onCabinChange.mockClear();
-        fireEvent.keyDown(getByRole('button', { name: /小木屋的寬/ }), { key: 'ArrowRight' });
-        expect(onCabinChange).not.toHaveBeenCalled();
-        expect(onCabinProblem).toHaveBeenLastCalledWith('tree');
+        // 樹緊貼在小木屋右邊：往左移會碰到小木屋，往右可以
+        const near = { ...tree, x: 2.5, z: 2 };
+        rerender(<YardScene {...props} items={[cabin, near]} selected="t1" />);
+        onItemChange.mockClear();
+        fireEvent.keyDown(getByRole('button', { name: /松樹/ }), { key: 'ArrowLeft' });
+        expect(onItemChange).not.toHaveBeenCalled();
+        expect(onItemProblem).toHaveBeenLastCalledWith('cabin');
+        fireEvent.keyDown(getByRole('button', { name: /松樹/ }), { key: 'ArrowRight' });
+        expect(onItemChange).toHaveBeenLastCalledWith({ ...near, x: 3 }, true);
     });
 
-    it('院子擴建：大小交給院子；換大小會重建，還在建造模式就接著建造', () => {
-        const props = { season: 'summer' as const, festival: null, minute: 600, avatar: DEFAULT_AVATAR, roomSize: 7, cabin: DEFAULT_CABIN, building: true, onReturn: vi.fn(), onWorldReady: vi.fn() };
+    it('院子擴建：大小交給院子；換大小會重建，還在佈置就接著佈置', () => {
+        const props = { ...base, items: [cabin], building: true, selected: 'c1' };
         const { rerender } = render(<YardScene {...props} />);
         expect(mocks.construct).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.any(Object), expect.objectContaining({ yardSize: 24 }));
         mocks.dispose.mockClear();
@@ -79,19 +93,20 @@ describe('YardScene', () => {
         expect(mocks.dispose).toHaveBeenCalledOnce();
         expect(mocks.construct).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.any(Object), expect.objectContaining({ yardSize: 28 }));
         expect(mocks.setBuildMode).toHaveBeenLastCalledWith(true);
+        expect(mocks.setSelected).toHaveBeenLastCalledWith('c1');
     });
 
-    it('擴建後的院子：24×24 會超出去的地方可以蓋', () => {
-        const onCabinChange = vi.fn();
-        const onCabinProblem = vi.fn();
-        const east = { ...DEFAULT_CABIN, x: 12.5, z: 0, w: 2, d: 2 };
-        const props = { season: 'summer' as const, festival: null, minute: 600, avatar: DEFAULT_AVATAR, roomSize: 7, building: true, cabin: east, onCabinChange, onCabinProblem, onReturn: vi.fn(), onWorldReady: vi.fn() };
+    it('擴建後的院子：24×24 會超出去的地方可以放', () => {
+        const onItemChange = vi.fn();
+        const onItemProblem = vi.fn();
+        const east: YardItem = { ...tree, x: 11.5, z: 0 };
+        const props = { ...base, building: true, items: [east], selected: east.uid, onItemChange, onItemProblem, onSelect: vi.fn() };
         const { getByRole, rerender } = render(<YardScene {...props} />);
-        fireEvent.keyDown(getByRole('button', { name: /移動小木屋/ }), { key: 'ArrowRight' });
-        expect(onCabinProblem).toHaveBeenLastCalledWith('outside');
-        expect(onCabinChange).not.toHaveBeenCalled();
+        fireEvent.keyDown(getByRole('button', { name: /松樹/ }), { key: 'ArrowRight' });
+        expect(onItemProblem).toHaveBeenLastCalledWith('outside');
+        expect(onItemChange).not.toHaveBeenCalled();
         rerender(<YardScene {...props} yardSize={28} />);
-        fireEvent.keyDown(getByRole('button', { name: /移動小木屋/ }), { key: 'ArrowRight' });
-        expect(onCabinChange).toHaveBeenLastCalledWith({ ...east, x: 13 }, true);
+        fireEvent.keyDown(getByRole('button', { name: /松樹/ }), { key: 'ArrowRight' });
+        expect(onItemChange).toHaveBeenLastCalledWith({ ...east, x: 12 }, true);
     });
 });

@@ -95,45 +95,34 @@ export function yardDoorPosition(roomSize: number): YardPoint {
     };
 }
 
+/** 從 start 走得到的所有格子（八方向，和 findPath 的走法一樣） */
+export function reachableFrom(start: YardPoint, blocked: ReadonlySet<string>, size = YARD_GRID_SIZE): Set<string> {
+    const seen = new Set<string>();
+    if (!isInBounds(start, size) || blocked.has(yardPointKey(start.x, start.z))) return seen;
+    seen.add(yardPointKey(start.x, start.z));
+    const queue = [start];
+    for (let head = 0; head < queue.length; head++) {
+        const current = queue[head];
+        for (const direction of DIRECTIONS) {
+            const next = { x: current.x + direction.x, z: current.z + direction.z };
+            const key = yardPointKey(next.x, next.z);
+            if (seen.has(key) || blocked.has(key) || !isInBounds(next, size)) continue;
+            if (direction.x && direction.z && (blocked.has(yardPointKey(next.x, current.z)) || blocked.has(yardPointKey(current.x, next.z)))) continue;
+            seen.add(key);
+            queue.push(next);
+        }
+    }
+    return seen;
+}
+
 /* ============================================================
- * 院子的固定擺設（3D 引擎和蓋屋規則共用同一份位置）
- * 座標是世界座標：1 = 一格，院子中心是 (0, 0)，範圍 ±size/2。
+ * 座標：世界座標 1 = 一格，院子中心是 (0, 0)，範圍 ±size/2。
  * 院子擴建時往四周長大，原本的東西都留在原位。
  * ============================================================ */
 export const YARD_HALF = YARD_SIZE / 2;
 const nodeOffset = (size: number) => (size - 0.5) / 2;
 const NODE_STEP = 1 / YARD_STEPS_PER_TILE;
-
-/** 池塘：橢圓。radius 是水面（擋路用），rim 是外圍石岸（蓋屋不能壓到） */
-export const POND = { x: -6.3, z: 1.6, rx: 2.8, rz: 2.25, rimX: 3.1, rimZ: 2.55 };
-/** 稻田：長方形，hx、hz 是半寬、半深 */
-export const PADDY = { x: 6.2, z: 4, hx: 2.1, hz: 1.8 };
-/** [x, z, 大小] */
-export const TREES: readonly (readonly [number, number, number])[] = [
-    [-9, -8, 1.1], [-8.5, -4.5, 0.85], [-10, 4.5, 1.05], [-7.8, 9.2, 0.9],
-    [-4.6, 8.8, 0.82], [4.1, -9.3, 0.92], [8.2, -8.4, 1.1], [10, -3.2, 0.92],
-    [9.5, 7.6, 1.15], [5.8, 9.8, 0.95], [-10.2, -0.5, 0.8], [10.5, 1.2, 0.86],
-];
-/** [x, z, 大小] */
-export const ROCKS: readonly (readonly [number, number, number])[] = [[-9.2, 3.9, 0.65], [-4.5, 4.3, 0.7], [8, -5.2, 0.8], [5.1, 8.6, 0.6]];
-type Spot = readonly [number, number, number];
-/** 擴建多出來的那一圈：[x, z, 大小, 院子至少要多大才有] */
-const EXTRA_TREES: readonly (readonly [number, number, number, number])[] = [
-    [-12.9, -12.6, 0.95, 28], [12.8, -11.2, 0.9, 28], [-13, 10.8, 1, 28], [12.6, 12.7, 0.9, 28], [-1.5, 13, 0.82, 28],
-    [-15, -14.8, 1.1, 32], [14.9, -14.6, 1, 32], [-15, 6.5, 0.95, 32], [14.8, 15, 1.05, 32], [-6.5, 15, 0.9, 32], [7.5, -15, 0.9, 32], [15, -4.5, 0.85, 32],
-];
-const EXTRA_ROCKS: readonly (readonly [number, number, number, number])[] = [
-    [-13.2, -2.5, 0.7, 28], [3.5, 13.1, 0.65, 28],
-    [15, 9, 0.75, 32], [-14.8, 15.1, 0.65, 32], [-9, -15, 0.7, 32],
-];
-const bySize = (base: readonly Spot[], extra: readonly (readonly [number, number, number, number])[], size: number): Spot[] => [
-    ...base,
-    ...extra.filter((e) => e[3] <= size).map(([x, z, s]) => [x, z, s] as const),
-];
-/** 這個大小的院子裡所有的樹（原本的在前面，擴建的接在後面） */
-export const yardTrees = (size: number = YARD_SIZE) => bySize(TREES, EXTRA_TREES, size);
-export const yardRocks = (size: number = YARD_SIZE) => bySize(ROCKS, EXTRA_ROCKS, size);
-/** 房子連同門前台階、門口空地：小木屋不能蓋在這裡 */
+/** 房子連同門前台階、門口空地：什麼都不能放在這裡 */
 const HOUSE_ZONE = { x0: -2.75, x1: 4.5, z0: -9.6, z1: -4.55 };
 
 export function worldToNode(x: number, z: number, size: number = YARD_SIZE): YardPoint {
@@ -157,6 +146,7 @@ export function yardHomeNode(roomSize: number, size: number = YARD_SIZE): YardPo
  * ============================================================ */
 export const CABIN_WIDTH = { min: 2, max: 5 } as const;
 export const CABIN_DEPTH = { min: 2, max: 6 } as const;
+export const POND_SIZE = { min: 2, max: 5 } as const;
 
 /** later：要在裝扮小舖用星幣買（cosmetics.ts 的 cabinWall:白漆 之類） */
 export const CABIN_WALLS = [
@@ -195,48 +185,8 @@ export interface Cabin {
     door: CabinDoor;
 }
 
-export interface YardConfig {
-    v: 1;
-    cabin: Cabin | null;
-}
-
-export const EMPTY_YARD: YardConfig = { v: 1, cabin: null };
 export const DEFAULT_CABIN: Cabin = { x: 0.5, z: 2, w: 3, d: 3, wall: 'log', roof: 'shingle', door: 'front' };
-
-export type CabinEnv = 'water' | 'wood' | 'field' | 'open';
-export type CabinProblem = 'outside' | 'house' | 'pond' | 'field' | 'tree' | 'rock' | 'door';
-
-const snapHalf = (n: number) => Math.round(n * 2) / 2;
-const clampInt = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)));
-const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
-const pick = <T extends string>(list: readonly { id: T }[], value: unknown, fallback: T): T => (list.some((o) => o.id === value) ? (value as T) : fallback);
-
-/** 小木屋的長方形範圍 */
-function cabinRect(c: Cabin) {
-    return { x0: c.x - c.w / 2, x1: c.x + c.w / 2, z0: c.z - c.d / 2, z1: c.z + c.d / 2 };
-}
-
-/** 長方形到一個點的距離（在裡面就是 0） */
-function rectDistance(r: ReturnType<typeof cabinRect>, x: number, z: number) {
-    return Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
-}
-
-/** 池塘外圍的「正規化距離」：小於 1 就是壓到池塘 */
-function pondDistance(r: ReturnType<typeof cabinRect>) {
-    const px = Math.min(r.x1, Math.max(r.x0, POND.x));
-    const pz = Math.min(r.z1, Math.max(r.z0, POND.z));
-    return Math.hypot((px - POND.x) / POND.rimX, (pz - POND.z) / POND.rimZ);
-}
-
-/** 到稻田邊的距離（負的就是重疊） */
-function fieldGap(r: ReturnType<typeof cabinRect>) {
-    return Math.max(PADDY.x - PADDY.hx - r.x1, r.x0 - (PADDY.x + PADDY.hx), PADDY.z - PADDY.hz - r.z1, r.z0 - (PADDY.z + PADDY.hz));
-}
-
-/** 到最近一棵樹樹冠的距離（負的就是重疊） */
-function treeGap(r: ReturnType<typeof cabinRect>, size: number) {
-    return Math.min(...yardTrees(size).map(([x, z, s]) => rectDistance(r, x, z) - 0.75 * s));
-}
+export type CabinEnv = 'water' | 'wood' | 'open';
 
 /** 門的位置（牆面中央，世界座標）和朝外的方向 */
 export function cabinDoorPosition(c: Cabin): { x: number; z: number; nx: number; nz: number } {
@@ -250,6 +200,84 @@ export function cabinDoorFront(c: Cabin, size: number = YARD_SIZE): YardPoint {
     const door = cabinDoorPosition(c);
     return worldToNode(door.x + door.nx * 0.75, door.z + door.nz * 0.75, size);
 }
+
+export const CABIN_ENV_TEXT: Record<CabinEnv, string> = {
+    water: '水邊小屋：門前有木棧台',
+    wood: '林間小屋：屋頂長青苔',
+    open: '草地小屋：門口有小花圃',
+};
+
+/* ============================================================
+ * 院子裡的東西：小木屋、樹、石頭、花叢、池塘
+ * 一開始院子是空的；除了第一棟小木屋，全部要用星幣買（價格以 add_yard_items.sql 為準）。
+ * ============================================================ */
+export const YARD_ITEMS = [
+    { kind: 'cabin', name: '小木屋', unit: '棟', price: 300, free: 1 },
+    { kind: 'pine', name: '松樹', unit: '棵', price: 20 },
+    { kind: 'oak', name: '圓圓樹', unit: '棵', price: 20 },
+    { kind: 'sakura', name: '櫻花樹', unit: '棵', price: 40 },
+    { kind: 'rock', name: '石頭', unit: '顆', price: 15 },
+    { kind: 'flower', name: '花叢', unit: '叢', price: 10 },
+    { kind: 'pond', name: '池塘', unit: '個', price: 60 },
+] as const;
+export type YardItemKind = (typeof YARD_ITEMS)[number]['kind'];
+export type PropKind = Exclude<YardItemKind, 'cabin' | 'pond'>;
+export const yardItemInfo = (kind: YardItemKind) => YARD_ITEMS.find((i) => i.kind === kind)!;
+/** 一個院子最多放幾個東西（存檔大小、手機效能） */
+export const MAX_YARD_ITEMS = 80;
+
+interface ItemBase {
+    /** 院子裡唯一的編號 */
+    uid: string;
+    x: number;
+    z: number;
+}
+export type CabinItem = ItemBase & Cabin & { kind: 'cabin' };
+export type PondItem = ItemBase & { kind: 'pond'; w: number; d: number };
+/** 樹、石頭、花叢：一格大小，rot 是轉了幾個 90 度（0～3） */
+export type PropItem = ItemBase & { kind: PropKind; rot: number };
+export type YardItem = CabinItem | PondItem | PropItem;
+
+export interface YardConfig {
+    v: 2;
+    items: YardItem[];
+}
+export const EMPTY_YARD: YardConfig = { v: 2, items: [] };
+
+/** 倉庫：每一種總共買了幾個（profiles.yard_inventory；放出來的也算在裡面） */
+export type YardInventory = Partial<Record<YardItemKind, number>>;
+
+export type ItemProblem = 'outside' | 'house' | 'cabin' | 'pond' | 'tree' | 'rock' | 'flower' | 'door' | 'path';
+export const ITEM_PROBLEM_TEXT: Record<ItemProblem, string> = {
+    outside: '超出院子了',
+    house: '太靠近房子了',
+    cabin: '碰到小木屋了',
+    pond: '會掉進池塘',
+    tree: '碰到樹木了',
+    rock: '壓到石頭了',
+    flower: '壓到花叢了',
+    door: '門口被擋住了，走不進去',
+    path: '會擋住小木屋的門口',
+};
+const OVERLAP_PROBLEM: Record<YardItemKind, ItemProblem> = { cabin: 'cabin', pond: 'pond', pine: 'tree', oak: 'tree', sakura: 'tree', rock: 'rock', flower: 'flower' };
+const isTree = (kind: YardItemKind) => kind === 'pine' || kind === 'oak' || kind === 'sakura';
+
+const snapHalf = (n: number) => Math.round(n * 2) / 2;
+const clampInt = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)));
+const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+const pick = <T extends string>(list: readonly { id: T }[], value: unknown, fallback: T): T => (list.some((o) => o.id === value) ? (value as T) : fallback);
+const KINDS = new Set<string>(YARD_ITEMS.map((i) => i.kind));
+
+type Rect = { x0: number; x1: number; z0: number; z1: number };
+/** 東西佔的長方形（小木屋、池塘看寬深，其他都是一格） */
+export function itemRect(item: YardItem | Cabin): Rect {
+    const w = 'w' in item ? item.w : 1;
+    const d = 'd' in item ? item.d : 1;
+    return { x0: item.x - w / 2, x1: item.x + w / 2, z0: item.z - d / 2, z1: item.z + d / 2 };
+}
+const overlaps = (a: Rect, b: Rect) => a.x0 < b.x1 - 1e-6 && b.x0 < a.x1 - 1e-6 && a.z0 < b.z1 - 1e-6 && b.z0 < a.z1 - 1e-6;
+/** 兩個長方形之間的距離（重疊是 0） */
+const rectGap = (a: Rect, b: Rect) => Math.hypot(Math.max(a.x0 - b.x1, 0, b.x0 - a.x1), Math.max(a.z0 - b.z1, 0, b.z0 - a.z1));
 
 /** 把落在範圍內的格子標成擋路（inside 用世界座標判斷） */
 function markNodes(set: Set<string>, size: number, cx: number, cz: number, reach: number, inside: (dx: number, dz: number) => boolean) {
@@ -268,110 +296,169 @@ const markEllipse = (set: Set<string>, size: number, cx: number, cz: number, rx:
 const markRect = (set: Set<string>, size: number, cx: number, cz: number, hx: number, hz: number) =>
     markNodes(set, size, cx, cz, Math.max(hx, hz) + 0.5, (dx, dz) => Math.abs(dx) <= hx && Math.abs(dz) <= hz);
 
-const baseBlocked = new Map<number, ReadonlySet<string>>();
-/** 院子裡走不過去的格子（0.5 格網格）；有小木屋時把它也算進去 */
-export function yardBlocked(cabin: Cabin | null, size: number = YARD_SIZE): Set<string> {
-    let base = baseBlocked.get(size);
-    if (!base) {
-        const set = new Set<string>();
-        markEllipse(set, size, POND.x, POND.z, POND.rx, POND.rz);
-        markRect(set, size, PADDY.x, PADDY.z, 2.25, 1.95);
-        markRect(set, size, HOUSE_CENTER.x, HOUSE_CENTER.z, 2.5, 2.25);
-        for (const [x, z, s] of yardTrees(size)) markEllipse(set, size, x, z, 0.72 * s, 0.72 * s);
-        for (const [x, z, s] of yardRocks(size)) markEllipse(set, size, x, z, 0.55 * s, 0.55 * s);
-        base = set;
-        baseBlocked.set(size, base);
+/** 院子裡走不過去的格子（0.5 格網格）：房子、小木屋、池塘、樹、石頭；花叢可以踩過去 */
+export function yardBlocked(items: readonly YardItem[], size: number = YARD_SIZE): Set<string> {
+    const set = new Set<string>();
+    markRect(set, size, HOUSE_CENTER.x, HOUSE_CENTER.z, 2.5, 2.25);
+    for (const item of items) {
+        if (item.kind === 'cabin') markRect(set, size, item.x, item.z, item.w / 2 + 0.15, item.d / 2 + 0.15);
+        else if (item.kind === 'pond') markEllipse(set, size, item.x, item.z, item.w / 2 - 0.1, item.d / 2 - 0.1);
+        else if (item.kind !== 'flower') markEllipse(set, size, item.x, item.z, 0.45, 0.45);
     }
-    const set = new Set(base);
-    if (cabin) markRect(set, size, cabin.x, cabin.z, cabin.w / 2 + 0.15, cabin.d / 2 + 0.15);
     return set;
 }
 
-/** 為什麼不能蓋（可以蓋就回傳 null）；size 是院子的邊長 */
-export function cabinProblem(c: Cabin, roomSize = 7, size: number = YARD_SIZE): CabinProblem | null {
-    const r = cabinRect(c);
-    const half = size / 2;
-    if (r.x0 < -half || r.x1 > half || r.z0 < -half || r.z1 > half) return 'outside';
-    if (r.x0 < HOUSE_ZONE.x1 && r.x1 > HOUSE_ZONE.x0 && r.z0 < HOUSE_ZONE.z1 && r.z1 > HOUSE_ZONE.z0) return 'house';
-    if (pondDistance(r) < 1) return 'pond';
-    if (fieldGap(r) < 0.2) return 'field';
-    if (treeGap(r, size) < 0) return 'tree';
-    if (yardRocks(size).some(([x, z, s]) => rectDistance(r, x, z) < 0.5 * s + 0.1)) return 'rock';
-    const front = cabinDoorFront(c, size);
-    if (!findPath(yardHomeNode(roomSize, size), front, yardBlocked(c, size), yardGridSize(size))) return 'door';
-    return null;
-}
-
-export const canBuild = (c: Cabin, roomSize = 7, size: number = YARD_SIZE) => cabinProblem(c, roomSize, size) === null;
-
-export const CABIN_PROBLEM_TEXT: Record<CabinProblem, string> = {
-    outside: '超出院子了',
-    house: '太靠近房子了',
-    pond: '會掉進池塘',
-    field: '壓到稻田了',
-    tree: '碰到樹木了',
-    rock: '壓到石頭了',
-    door: '門口被擋住了，走不進去',
-};
-
-/** 小木屋旁邊的環境：決定配件（水邊木棧台、林間青苔、田邊稻草堆、草地花圃） */
-export function envOf(c: Cabin, size: number = YARD_SIZE): CabinEnv {
-    const r = cabinRect(c);
-    if (pondDistance(r) < 1.45) return 'water';
-    if (treeGap(r, size) < 1.4) return 'wood';
-    if (fieldGap(r) < 1.4) return 'field';
-    return 'open';
-}
-
-export const CABIN_ENV_TEXT: Record<CabinEnv, string> = {
-    water: '水邊小屋：門前有木棧台',
-    wood: '林間小屋：屋頂長青苔',
-    field: '田邊小屋：旁邊有稻草堆',
-    open: '草地小屋：門口有小花圃',
-};
-
-/** 搬家：中心對齊半格 */
-export function moveCabin(c: Cabin, x: number, z: number): Cabin {
-    return { ...c, x: snapHalf(x), z: snapHalf(z) };
-}
-
-/** 改寬（w）或深（d）：拉的是 +x／+z 那一邊，另一邊不動 */
-export function resizeCabin(c: Cabin, axis: 'w' | 'd', size: number): Cabin {
-    const range = axis === 'w' ? CABIN_WIDTH : CABIN_DEPTH;
-    const next = clampInt(size, range.min, range.max);
-    const delta = (next - c[axis]) / 2;
-    return axis === 'w' ? { ...c, w: next, x: c.x + delta } : { ...c, d: next, z: c.z + delta };
-}
-
-/** 從 c 的位置往外找最近能蓋的地方（尺寸、材質不變）；整個院子都不行就回傳 null */
-export function findCabinSpot(c: Cabin, roomSize = 7, size: number = YARD_SIZE): Cabin | null {
-    const half = size / 2;
-    const candidates: Cabin[] = [];
-    for (let x = -half; x <= half; x += 0.5) {
-        for (let z = -half; z <= half; z += 0.5) candidates.push({ ...c, x, z });
-    }
-    candidates.sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z));
-    return candidates.find((candidate) => canBuild(candidate, roomSize, size)) ?? null;
+/** 把 item 換進清單（同編號就取代，新的接在後面） */
+export function withItem(items: readonly YardItem[], item: YardItem): YardItem[] {
+    const index = items.findIndex((i) => i.uid === item.uid);
+    if (index < 0) return [...items, item];
+    const next = [...items];
+    next[index] = item;
+    return next;
 }
 
 /**
- * 讀檔一律經過這裡：壞資料回到預設，超出範圍夾回範圍內，蓋不了的位置搬到附近能蓋的地方。
- * size 要給這個人院子現在的大小（擴建區裡的小木屋才不會被當成「超出院子」）。
+ * item 放在這裡有什麼問題（可以放就回傳 null）。items 是院子裡現在的東西（拖的是自己時不算疊到自己）。
+ * 規則：不能超出院子、不能壓到房子、不能疊在別的東西上，房子門口要走得到每一棟小木屋的門口。
+ */
+export function itemProblem(items: readonly YardItem[], item: YardItem, roomSize = 7, size: number = YARD_SIZE): ItemProblem | null {
+    const r = itemRect(item);
+    const half = size / 2;
+    if (r.x0 < -half || r.x1 > half || r.z0 < -half || r.z1 > half) return 'outside';
+    if (overlaps(r, HOUSE_ZONE)) return 'house';
+    const others = items.filter((i) => i.uid !== item.uid);
+    const hit = others.find((other) => overlaps(r, itemRect(other)));
+    if (hit) return OVERLAP_PROBLEM[hit.kind];
+    const all = [...others, item];
+    const cabins = all.filter((i): i is CabinItem => i.kind === 'cabin');
+    if (!cabins.length) return null;
+    const reach = reachableFrom(yardHomeNode(roomSize, size), yardBlocked(all, size), yardGridSize(size));
+    const stuck = (c: CabinItem) => {
+        const front = cabinDoorFront(c, size);
+        return !reach.has(yardPointKey(front.x, front.z));
+    };
+    if (item.kind === 'cabin' && stuck(item)) return 'door';
+    if (cabins.some(stuck)) return 'path';
+    return null;
+}
+
+export const canPlace = (items: readonly YardItem[], item: YardItem, roomSize = 7, size: number = YARD_SIZE) => itemProblem(items, item, roomSize, size) === null;
+
+/** 小木屋旁邊的環境：決定配件（水邊木棧台、林間青苔、草地花圃） */
+export function envOf(c: Cabin, items: readonly YardItem[]): CabinEnv {
+    const r = itemRect(c);
+    const near = (test: (i: YardItem) => boolean, gap: number) => items.some((i) => test(i) && rectGap(r, itemRect(i)) < gap);
+    if (near((i) => i.kind === 'pond', 1.45)) return 'water';
+    if (near((i) => isTree(i.kind), 1.4)) return 'wood';
+    return 'open';
+}
+
+/** 搬家：中心對齊半格 */
+export function moveItem<T extends YardItem>(item: T, x: number, z: number): T {
+    return { ...item, x: snapHalf(x), z: snapHalf(z) };
+}
+
+/** 改寬（w）或深（d）：拉的是 +x／+z 那一邊，另一邊不動。只有小木屋和池塘能改。 */
+export function resizeItem<T extends YardItem>(item: T, axis: 'w' | 'd', n: number): T {
+    if (item.kind !== 'cabin' && item.kind !== 'pond') return item;
+    const range = item.kind === 'pond' ? POND_SIZE : axis === 'w' ? CABIN_WIDTH : CABIN_DEPTH;
+    const next = clampInt(n, range.min, range.max);
+    const delta = (next - item[axis]) / 2;
+    return axis === 'w' ? { ...item, w: next, x: item.x + delta } : { ...item, d: next, z: item.z + delta };
+}
+export const isResizable = (item: YardItem): item is CabinItem | PondItem => item.kind === 'cabin' || item.kind === 'pond';
+
+/** 從 item 現在的位置往外找最近能放的地方（大小、樣子不變）；整個院子都放不下就回傳 null */
+export function findSpot<T extends YardItem>(items: readonly YardItem[], item: T, roomSize = 7, size: number = YARD_SIZE): T | null {
+    const half = size / 2;
+    const candidates: T[] = [];
+    for (let x = -half; x <= half; x += 0.5) {
+        for (let z = -half; z <= half; z += 0.5) candidates.push({ ...item, x, z });
+    }
+    candidates.sort((a, b) => Math.hypot(a.x - item.x, a.z - item.z) - Math.hypot(b.x - item.x, b.z - item.z));
+    return candidates.find((candidate) => canPlace(items, candidate, roomSize, size)) ?? null;
+}
+
+/** 新的編號：比現在最大的數字再大 1 */
+function nextUid(items: readonly YardItem[]) {
+    const max = items.reduce((m, i) => Math.max(m, Number(i.uid.replace(/^\D+/, '')) || 0), 0);
+    return `i${max + 1}`;
+}
+
+/** 從倉庫拿一個新的出來：放在 near 附近的空地（放不下就回傳 null） */
+export function newItem(items: readonly YardItem[], kind: YardItemKind, near: { x: number; z: number } = { x: DEFAULT_CABIN.x, z: DEFAULT_CABIN.z }, roomSize = 7, size: number = YARD_SIZE): YardItem | null {
+    const base = { uid: nextUid(items), x: snapHalf(near.x), z: snapHalf(near.z) };
+    const item: YardItem =
+        kind === 'cabin' ? { ...DEFAULT_CABIN, ...base, kind } : kind === 'pond' ? { ...base, kind, w: POND_SIZE.min, d: POND_SIZE.min } : { ...base, kind, rot: 0 };
+    return findSpot(items, item, roomSize, size);
+}
+
+/** 每一種放了幾個 */
+export function placedCount(kind: YardItemKind, items: readonly YardItem[]) {
+    return items.reduce((n, i) => n + (i.kind === kind ? 1 : 0), 0);
+}
+
+/** 倉庫裡還剩幾個可以拿出來放（買的 + 免費的 − 已經放的） */
+export function availableCount(kind: YardItemKind, inventory: YardInventory, items: readonly YardItem[]) {
+    const info = yardItemInfo(kind);
+    const free = 'free' in info ? info.free : 0;
+    return Math.max(0, (inventory[kind] ?? 0) + free - placedCount(kind, items));
+}
+
+export function normalizeInventory(raw: unknown): YardInventory {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const out: YardInventory = {};
+    for (const [kind, n] of Object.entries(raw as Record<string, unknown>)) {
+        if (KINDS.has(kind) && Number.isInteger(n) && (n as number) > 0) out[kind as YardItemKind] = n as number;
+    }
+    return out;
+}
+
+/** 把一筆存檔資料整理成合法的東西（不認得就回傳 null；位置還沒檢查） */
+function normalizeItem(raw: unknown): YardItem | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const r = raw as Record<string, unknown>;
+    if (typeof r.kind !== 'string' || !KINDS.has(r.kind)) return null;
+    const kind = r.kind as YardItemKind;
+    const base = { uid: typeof r.uid === 'string' && r.uid ? r.uid.slice(0, 12) : '', x: isNum(r.x) ? snapHalf(r.x) : 0, z: isNum(r.z) ? snapHalf(r.z) : 0 };
+    if (kind === 'cabin') {
+        return {
+            ...base,
+            kind,
+            w: isNum(r.w) ? clampInt(r.w, CABIN_WIDTH.min, CABIN_WIDTH.max) : DEFAULT_CABIN.w,
+            d: isNum(r.d) ? clampInt(r.d, CABIN_DEPTH.min, CABIN_DEPTH.max) : DEFAULT_CABIN.d,
+            wall: pick(CABIN_WALLS, r.wall, DEFAULT_CABIN.wall),
+            roof: pick(CABIN_ROOFS, r.roof, DEFAULT_CABIN.roof),
+            door: pick(CABIN_DOORS, r.door, DEFAULT_CABIN.door),
+        };
+    }
+    if (kind === 'pond') {
+        return { ...base, kind, w: isNum(r.w) ? clampInt(r.w, POND_SIZE.min, POND_SIZE.max) : POND_SIZE.min, d: isNum(r.d) ? clampInt(r.d, POND_SIZE.min, POND_SIZE.max) : POND_SIZE.min };
+    }
+    return { ...base, kind, rot: Number.isInteger(r.rot) && (r.rot as number) >= 0 && (r.rot as number) <= 3 ? (r.rot as number) : 0 };
+}
+
+/**
+ * 讀檔一律經過這裡：壞資料回到空院子，不認得的東西丟掉，疊在一起或放不下的搬到附近的空地。
+ * size 要給這個人院子現在的大小（擴建區裡的東西才不會被當成「超出院子」）。
+ * 舊版（v1：只有一棟小木屋）一律變成空院子：院子改版時舊資料已經清除。
  */
 export function normalizeYard(raw: unknown, size: number = YARD_SIZE): YardConfig {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return EMPTY_YARD;
     const r = raw as Record<string, unknown>;
-    if (r.v !== 1 || !r.cabin || typeof r.cabin !== 'object' || Array.isArray(r.cabin)) return EMPTY_YARD;
-    const c = r.cabin as Record<string, unknown>;
-    const cabin: Cabin = {
-        x: isNum(c.x) ? snapHalf(c.x) : DEFAULT_CABIN.x,
-        z: isNum(c.z) ? snapHalf(c.z) : DEFAULT_CABIN.z,
-        w: isNum(c.w) ? clampInt(c.w, CABIN_WIDTH.min, CABIN_WIDTH.max) : DEFAULT_CABIN.w,
-        d: isNum(c.d) ? clampInt(c.d, CABIN_DEPTH.min, CABIN_DEPTH.max) : DEFAULT_CABIN.d,
-        wall: pick(CABIN_WALLS, c.wall, DEFAULT_CABIN.wall),
-        roof: pick(CABIN_ROOFS, c.roof, DEFAULT_CABIN.roof),
-        door: pick(CABIN_DOORS, c.door, DEFAULT_CABIN.door),
-    };
-    if (canBuild(cabin, 7, size)) return { v: 1, cabin };
-    return { v: 1, cabin: findCabinSpot(cabin, 7, size) ?? DEFAULT_CABIN };
+    if (r.v !== 2 || !Array.isArray(r.items)) return EMPTY_YARD;
+    const items: YardItem[] = [];
+    const uids = new Set<string>();
+    for (const rawItem of r.items) {
+        if (items.length >= MAX_YARD_ITEMS) break;
+        let item = normalizeItem(rawItem);
+        if (!item) continue;
+        if (!item.uid || uids.has(item.uid)) item = { ...item, uid: nextUid(items) };
+        while (uids.has(item.uid)) item = { ...item, uid: `${item.uid}x` };
+        const placed = canPlace(items, item, 7, size) ? item : findSpot(items, item, 7, size);
+        if (!placed) continue;
+        uids.add(placed.uid);
+        items.push(placed);
+    }
+    return { v: 2, items };
 }

@@ -73,7 +73,7 @@ test('拜訪兄弟姊妹的房間也可以進出只讀院子', async ({ page }) 
     await visit.getByRole('button', { name: '出門到院子' }).click();
     const yard = page.getByRole('dialog', { name: '小樹 的院子' });
     await expect(yard.locator('canvas')).toBeVisible();
-    await expect(yard.getByRole('button', { name: '蓋小木屋' })).toHaveCount(0);
+    await expect(yard.getByRole('button', { name: '佈置院子' })).toHaveCount(0);
     await page.getByRole('button', { name: '回房間', exact: true }).click();
     await expect(yard).toBeHidden();
     await expect(page.getByRole('dialog', { name: '參觀 小樹 的房間' })).toBeVisible();

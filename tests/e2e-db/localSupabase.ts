@@ -67,6 +67,7 @@ export const SCHEMA_FILES = [
     'add_admin',
     'add_google_signup',
     'add_yard_config',
+    'add_yard_items',
 ];
 
 export interface LocalSupabase {

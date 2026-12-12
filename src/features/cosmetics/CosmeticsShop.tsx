@@ -56,7 +56,7 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
                               : item.slot === 'yard'
                                 ? '從「我的房間」出門，看看變大的院子吧！'
                                 : item.slot === 'cabinWall' || item.slot === 'cabinRoof'
-                                  ? '去院子按「改造小木屋」換上吧！'
+                                  ? '去院子按「佈置院子」換上吧！'
                                   : '去「換造型」穿上它吧。';
                     setMessage({ ok: true, text: `🎉 買到${item.name}了！${where}` });
                 },
@@ -95,7 +95,7 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
             title: '小木屋與院子',
             icon: <Trees size={18} />,
             items: regular.filter((c) => c.slot === 'cabinWall' || c.slot === 'cabinRoof' || c.slot === 'yard'),
-            note: <>小木屋的牆面、屋頂買了就能在院子的「改造小木屋」換上；院子擴建會在四周多出新的空地。</>,
+            note: <>小木屋的牆面、屋頂買了，在院子按「佈置院子」選小木屋就能換上；院子擴建會在四周多出新的空地。樹、石頭、花叢、池塘和更多小木屋，在院子的「佈置院子」裡買。</>,
         },
     ];
 

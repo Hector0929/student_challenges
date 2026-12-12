@@ -42,11 +42,10 @@ describe('3D 小木屋', () => {
         expect(where('left').x).toBeCloseTo(-1.4);
     });
 
-    it('環境配件：水邊木棧台、林間青苔、田邊稻草堆、草地花圃', () => {
-        const parts = (env: 'water' | 'wood' | 'field' | 'open') => ['deck', 'moss', 'hay', 'flowerbed'].filter((n) => find(buildCabin(cabin(), env, 'spring'), n));
+    it('環境配件：水邊木棧台、林間青苔、草地花圃', () => {
+        const parts = (env: 'water' | 'wood' | 'open') => ['deck', 'moss', 'flowerbed'].filter((n) => find(buildCabin(cabin(), env, 'spring'), n));
         expect(parts('water')).toEqual(['deck']);
         expect(parts('wood')).toEqual(['moss']);
-        expect(parts('field')).toEqual(['hay']);
         expect(parts('open')).toEqual(['flowerbed']);
     });
 

@@ -98,7 +98,7 @@ test('小木屋與院子：在商店買石頭牆，院子擴建要照順序', as
     const section = page.getByRole('region', { name: '小木屋與院子' });
     await expect(section.getByRole('button', { name: '用 1200 星幣買院子擴建 32×32' })).toContainText('先擴建 28×28');
     await section.getByRole('button', { name: '用 90 星幣買石頭牆面' }).click();
-    await expect(page.getByRole('status').filter({ hasText: '買到石頭牆面了！去院子按「改造小木屋」換上吧！' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: '買到石頭牆面了！去院子按「佈置院子」換上吧！' })).toBeVisible();
     await expect(section.getByText('已擁有')).toHaveCount(1);
 
     // 繞過畫面直接買 32×32：伺服器要求先有 28×28
