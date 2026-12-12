@@ -1,6 +1,7 @@
 /**
  * 裝扮小舖：用星幣買頭像部件和房間家具。
- * 商品就是 avatarParts / roomModel 裡標了 later 的部件，加上房間擴建（room:size8、room:size9）；id 一律是「分類:部件 id」。
+ * 商品就是 avatarParts / roomModel / yardModel 裡標了 later 的部件（頭像、家具、小木屋的牆面和屋頂），
+ * 加上房間擴建（room:size8、room:size9）和院子擴建（yard:size28、yard:size32）；id 一律是「分類:部件 id」。
  *
  * 價格的權威在 supabase/add_cosmetics_shop.sql 的 buy_cosmetics()，這裡的價格只是顯示用；
  * 兩邊必須一致（cosmetics.test.ts 會比對）。新增商品時兩邊都要加，id 只能往後加、不要改。
@@ -11,10 +12,11 @@
  * 另外有「魔王寶物」（標了 boss 的部件）：不能買，打倒單字闖關該世界的魔王就拿到。
  * 是不是打倒了直接看單字闖關的存檔，不另外存在資料庫。
  */
-import { EYES, FACE_ACCS, HAIRS, HATS, OUTFITS, type AvatarConfig, type AvatarPart } from '../avatar/avatarParts';
+import { EYES, FACE_ACCS, HAIRS, HATS, OUTFITS, type AvatarConfig } from '../avatar/avatarParts';
 import { FURNITURE, GRID, ROOM_SIZES } from '../room/roomModel';
+import { CABIN_ROOFS, CABIN_WALLS, YARD_SIZES } from '../yard/yardModel';
 
-export type CosmeticSlot = 'eyes' | 'hair' | 'outfit' | 'hat' | 'faceAcc' | 'furniture' | 'room';
+export type CosmeticSlot = 'eyes' | 'hair' | 'outfit' | 'hat' | 'faceAcc' | 'furniture' | 'room' | 'cabinWall' | 'cabinRoof' | 'yard';
 
 export interface Cosmetic {
     /** 存在 profiles.owned_cosmetics 裡的 id，例如 hat:crown */
@@ -85,6 +87,12 @@ const PRICES: Record<string, number> = {
     'furniture:tent': 80,
     'room:size8': 500,
     'room:size9': 1000,
+    'cabinRoof:redtile': 50,
+    'cabinWall:white': 60,
+    'cabinRoof:moss': 70,
+    'cabinWall:stone': 90,
+    'yard:size28': 600,
+    'yard:size32': 1200,
     // 季節限定
     'hat:tigerhat': 50,
     'furniture:lantern': 40,
@@ -98,7 +106,9 @@ const PRICES: Record<string, number> = {
 
 export const cosmeticId = (slot: CosmeticSlot, partId: string) => `${slot}:${partId}`;
 
-const AVATAR_SLOTS: [CosmeticSlot, AvatarPart[]][] = [
+type ShopPart = { id: string; name: string; later?: boolean; boss?: string; season?: SeasonId };
+
+const AVATAR_SLOTS: [CosmeticSlot, ShopPart[]][] = [
     ['eyes', EYES],
     ['hair', HAIRS],
     ['outfit', OUTFITS],
@@ -106,18 +116,25 @@ const AVATAR_SLOTS: [CosmeticSlot, AvatarPart[]][] = [
     ['faceAcc', FACE_ACCS],
     ['furniture', FURNITURE],
 ];
+/** 商品清單用：頭像、家具，加上小木屋的牆面和屋頂 */
+const SHOP_SLOTS: [CosmeticSlot, readonly ShopPart[]][] = [...AVATAR_SLOTS, ['cabinWall', CABIN_WALLS], ['cabinRoof', CABIN_ROOFS]];
 
-export const COSMETICS: Cosmetic[] = AVATAR_SLOTS.flatMap(([slot, parts]) =>
+export const COSMETICS: Cosmetic[] = SHOP_SLOTS.flatMap(([slot, parts]) =>
     parts
         .filter((p) => p.later)
         .map((p) => {
             const id = cosmeticId(slot, p.id);
-            return { id, slot, partId: p.id, name: p.name, price: PRICES[id] ?? 0, ...(p.season ? { season: p.season } : {}) };
+            const name = slot === 'cabinWall' ? `${p.name}牆面` : slot === 'cabinRoof' ? `${p.name}屋頂` : p.name;
+            return { id, slot, partId: p.id, name, price: PRICES[id] ?? 0, ...(p.season ? { season: p.season } : {}) };
         }),
 ).concat(
     ROOM_SIZES.filter((n) => n > GRID).map((n) => {
         const id = cosmeticId('room', `size${n}`);
         return { id, slot: 'room' as const, partId: `size${n}`, name: `房間擴建 ${n}×${n}`, price: PRICES[id] ?? 0 };
+    }),
+    YARD_SIZES.slice(1).map((n) => {
+        const id = cosmeticId('yard', `size${n}`);
+        return { id, slot: 'yard' as const, partId: `size${n}`, name: `院子擴建 ${n}×${n}`, price: PRICES[id] ?? 0 };
     }),
 ).sort((a, b) => a.price - b.price || a.id.localeCompare(b.id));
 
@@ -137,6 +154,28 @@ export function nextRoomUpgrade(owned: Set<string>): Cosmetic | null {
     const now = roomSizeFromOwned(owned);
     const next = ROOM_SIZES.find((n) => n > now);
     return next ? BY_ID.get(cosmeticId('room', `size${next}`)) ?? null : null;
+}
+
+/** 院子有多大：買過最大的擴建（要照順序買，28×28 → 32×32） */
+export function yardSizeFromOwned(owned: Set<string>): number {
+    let n: number = YARD_SIZES[0];
+    for (const size of YARD_SIZES.slice(1)) {
+        if (!owned.has(cosmeticId('yard', `size${size}`))) break;
+        n = size;
+    }
+    return n;
+}
+
+/** 下一個可以買的院子擴建；已經最大就回傳 null */
+export function nextYardUpgrade(owned: Set<string>): Cosmetic | null {
+    const now = yardSizeFromOwned(owned);
+    const next = YARD_SIZES.find((n) => n > now);
+    return next ? BY_ID.get(cosmeticId('yard', `size${next}`)) ?? null : null;
+}
+
+/** 小木屋的這個牆面／屋頂還沒買（免費的永遠不會鎖） */
+export function cabinOptionLocked(slot: 'cabinWall' | 'cabinRoof', id: string, owned: Set<string>) {
+    return !!cosmeticById(cosmeticId(slot, id)) && !owned.has(cosmeticId(slot, id));
 }
 
 const BY_ID = new Map(COSMETICS.map((c) => [c.id, c]));
@@ -206,7 +245,7 @@ export function lockedRewardsInAvatar(config: AvatarConfig, owned: Set<string>):
     return AVATAR_KEYS.map((k) => bossRewardById(cosmeticId(k, config[k]))).filter((r): r is BossReward => !!r && !owned.has(r.id));
 }
 
-const AVATAR_KEYS: Exclude<CosmeticSlot, 'furniture' | 'room'>[] = ['eyes', 'hair', 'outfit', 'hat', 'faceAcc'];
+const AVATAR_KEYS: Exclude<CosmeticSlot, 'furniture' | 'room' | 'cabinWall' | 'cabinRoof' | 'yard'>[] = ['eyes', 'hair', 'outfit', 'hat', 'faceAcc'];
 
 /** 頭像設定裡正在「試穿」、還沒買的商品 */
 export function unownedInAvatar(config: AvatarConfig, owned: Set<string>): Cosmetic[] {
@@ -256,6 +295,6 @@ export function buyBlock(rules: CosmeticsRules, cost: number): BuyBlock | null {
             message: left > 0 ? `這週買裝扮還能花 ${left} 星幣，不夠買這些。下星期一再來吧！` : '這週買裝扮的星幣已經用完了，下星期一再來吧！',
         };
     }
-    if (rules.balance < cost) return { code: 'stars', message: '星幣還不夠，再去完成一些任務吧！' };
+    if (rules.balance < cost) return { code: 'stars', message: `還差 ${cost - rules.balance} 星幣才買得到，再去完成一些任務吧！` };
     return null;
 }

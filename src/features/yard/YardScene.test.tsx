@@ -68,4 +68,30 @@ describe('YardScene', () => {
         expect(onCabinChange).not.toHaveBeenCalled();
         expect(onCabinProblem).toHaveBeenLastCalledWith('tree');
     });
+
+    it('院子擴建：大小交給院子；換大小會重建，還在建造模式就接著建造', () => {
+        const props = { season: 'summer' as const, festival: null, minute: 600, avatar: DEFAULT_AVATAR, roomSize: 7, cabin: DEFAULT_CABIN, building: true, onReturn: vi.fn(), onWorldReady: vi.fn() };
+        const { rerender } = render(<YardScene {...props} />);
+        expect(mocks.construct).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.any(Object), expect.objectContaining({ yardSize: 24 }));
+        mocks.dispose.mockClear();
+        mocks.setBuildMode.mockClear();
+        rerender(<YardScene {...props} yardSize={28} />);
+        expect(mocks.dispose).toHaveBeenCalledOnce();
+        expect(mocks.construct).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.any(Object), expect.objectContaining({ yardSize: 28 }));
+        expect(mocks.setBuildMode).toHaveBeenLastCalledWith(true);
+    });
+
+    it('擴建後的院子：24×24 會超出去的地方可以蓋', () => {
+        const onCabinChange = vi.fn();
+        const onCabinProblem = vi.fn();
+        const east = { ...DEFAULT_CABIN, x: 12.5, z: 0, w: 2, d: 2 };
+        const props = { season: 'summer' as const, festival: null, minute: 600, avatar: DEFAULT_AVATAR, roomSize: 7, building: true, cabin: east, onCabinChange, onCabinProblem, onReturn: vi.fn(), onWorldReady: vi.fn() };
+        const { getByRole, rerender } = render(<YardScene {...props} />);
+        fireEvent.keyDown(getByRole('button', { name: /移動小木屋/ }), { key: 'ArrowRight' });
+        expect(onCabinProblem).toHaveBeenLastCalledWith('outside');
+        expect(onCabinChange).not.toHaveBeenCalled();
+        rerender(<YardScene {...props} yardSize={28} />);
+        fireEvent.keyDown(getByRole('button', { name: /移動小木屋/ }), { key: 'ArrowRight' });
+        expect(onCabinChange).toHaveBeenLastCalledWith({ ...east, x: 13 }, true);
+    });
 });

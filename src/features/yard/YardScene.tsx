@@ -3,7 +3,7 @@ import { canUseWebGL } from '../room/three/RoomWorld';
 import type { SeasonId } from '../cosmetics/cosmetics';
 import { YardWorld } from './YardWorld';
 import type { AvatarConfig } from '../avatar/avatarParts';
-import { cabinProblem, moveCabin, resizeCabin, type Cabin, type CabinProblem, type YardSeason } from './yardModel';
+import { cabinProblem, moveCabin, resizeCabin, YARD_SIZE, type Cabin, type CabinProblem, type YardSeason } from './yardModel';
 
 interface YardSceneProps {
     season: YardSeason;
@@ -12,6 +12,8 @@ interface YardSceneProps {
     avatar: AvatarConfig | null;
     avatarEmoji?: string;
     roomSize: number;
+    /** 院子的邊長（24、28、32）；換大小會重建 3D 院子 */
+    yardSize?: number;
     cabin?: Cabin | null;
     /** 建造模式：拖小木屋搬家、拉把手改大小 */
     building?: boolean;
@@ -35,6 +37,7 @@ export const YardScene: React.FC<YardSceneProps> = ({
     avatar,
     avatarEmoji,
     roomSize,
+    yardSize = YARD_SIZE,
     cabin = null,
     building = false,
     onCabinChange,
@@ -54,6 +57,7 @@ export const YardScene: React.FC<YardSceneProps> = ({
     const handlers = useRef({ onReturn, onEnterCabin, onCabinChange, onCabinProblem });
     const environmentRef = useRef({ season, festival, minute });
     const cabinRef = useRef(cabin);
+    const buildingRef = useRef(building);
     const resizeRef = useRef<{ axis: 'w' | 'd'; base: Cabin; grab: number; last: Cabin } | null>(null);
     const [webgl] = useState(canUseWebGL);
     const [error, setError] = useState<string | null>(null);
@@ -86,6 +90,7 @@ export const YardScene: React.FC<YardSceneProps> = ({
                     avatar,
                     avatarEmoji,
                     roomSize,
+                    yardSize,
                     cabin: cabinRef.current,
                     markers: {
                         door: doorRef.current ?? undefined,
@@ -98,6 +103,8 @@ export const YardScene: React.FC<YardSceneProps> = ({
                 },
             );
             worldRef.current = world;
+            // 院子擴建後會重建：還在建造模式就接著建造
+            world.setBuildMode(buildingRef.current);
             const environment = environmentRef.current;
             world.setEnvironment(environment.season, environment.festival, environment.minute);
             onWorldReady(world);
@@ -110,7 +117,7 @@ export const YardScene: React.FC<YardSceneProps> = ({
             const timer = window.setTimeout(() => setError(reason instanceof Error ? reason.message : '院子載入失敗'), 0);
             return () => window.clearTimeout(timer);
         }
-    }, [webgl, onWorldReady, avatar, avatarEmoji, roomSize]);
+    }, [webgl, onWorldReady, avatar, avatarEmoji, roomSize, yardSize]);
 
     useEffect(() => {
         environmentRef.current = { season, festival, minute };
@@ -123,12 +130,13 @@ export const YardScene: React.FC<YardSceneProps> = ({
     }, [cabin]);
 
     useEffect(() => {
+        buildingRef.current = building;
         worldRef.current?.setBuildMode(building);
     }, [building]);
 
     /** 試著換成 next：能蓋就套用，不能蓋就說原因 */
     const tryCabin = (next: Cabin, commit: boolean) => {
-        const problem = cabinProblem(next, roomSize);
+        const problem = cabinProblem(next, roomSize, yardSize);
         handlers.current.onCabinProblem?.(problem);
         if (problem) return false;
         if (!commit) worldRef.current?.previewCabin(next);

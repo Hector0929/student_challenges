@@ -46,7 +46,7 @@ test('星幣不夠的東西不能買', async ({ page }) => {
     await expect(page.getByRole('button', { name: '用 30 星幣買墨鏡' })).toBeEnabled();
     const crown = page.getByRole('button', { name: '用 60 星幣買皇冠' });
     await expect(crown).toBeDisabled();
-    await expect(crown).toContainText('星幣不足');
+    await expect(crown).toContainText('還差 25');
 });
 
 test('家長設了每週上限：超過的買不了，伺服器也會擋', async ({ page }) => {
@@ -88,4 +88,27 @@ test('家長關掉裝扮小舖：只能看不能買，魔王寶物照常顯示',
         await expect(b).toContainText('暫停販售');
     }
     await expect(page.getByRole('region', { name: '魔王寶物' })).toContainText('打倒翡翠巨岩獸');
+});
+
+test('小木屋與院子：在商店買石頭牆，院子擴建要照順序', async ({ page }) => {
+    const family = await createFamily([{ name: '小木', stars: 2000 }]);
+    const kid = family.children[0];
+    await openCosmeticsShop(page, family, '小木');
+
+    const section = page.getByRole('region', { name: '小木屋與院子' });
+    await expect(section.getByRole('button', { name: '用 1200 星幣買院子擴建 32×32' })).toContainText('先擴建 28×28');
+    await section.getByRole('button', { name: '用 90 星幣買石頭牆面' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '買到石頭牆面了！去院子按「改造小木屋」換上吧！' })).toBeVisible();
+    await expect(section.getByText('已擁有')).toHaveCount(1);
+
+    // 繞過畫面直接買 32×32：伺服器要求先有 28×28
+    const result = await page.evaluate(async (id) => {
+        const mod = '/src/lib/supabase.ts';
+        const { supabase } = (await import(/* @vite-ignore */ mod)) as typeof import('../../src/lib/supabase');
+        const { error } = await supabase.rpc('buy_cosmetics', { p_profile_id: id, p_item_ids: ['yard:size32'] });
+        return error?.message ?? '';
+    }, kid.id);
+    expect(result).toContain('yard size28 first');
+    expect(await ownedOf(family, kid.id)).toEqual(['cabinWall:stone']);
+    expect(await spendsOf(family, kid.id)).toEqual([{ amount: -90, game_id: 'cosmetics:cabinWall:stone' }]);
 });

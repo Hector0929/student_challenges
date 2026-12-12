@@ -10,10 +10,15 @@ import type { Profile } from '../../types/database';
 
 /** 家裡所有的孩子（和選角色、管理孩子用同一個查詢，資料共用） */
 export function useFamilyChildren() {
+    const { user } = useUser();
+    const familyId = user?.family_id ?? null;
     return useQuery({
         queryKey: ['children'],
         queryFn: async () => {
-            const { data, error } = await supabase.from('profiles').select('*').eq('role', 'child').order('name');
+            // RLS 已經只給看自己家的人；這裡再明確限制 family_id（家庭資料隔離）
+            let query = supabase.from('profiles').select('*').eq('role', 'child');
+            if (familyId) query = query.eq('family_id', familyId);
+            const { data, error } = await query.order('name');
             if (error) throw error;
             return data as Profile[];
         },

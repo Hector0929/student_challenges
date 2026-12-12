@@ -10,7 +10,7 @@ import { useCosmeticsRules } from '../cosmetics/useCosmeticsRules';
 import { formatStars } from '../../lib/formatStars';
 import { normalizeAvatar } from '../avatar/avatarParts';
 import { AvatarEditor } from '../avatar/AvatarEditor';
-import { bossRewardById, bossesBeatenFromSave, buyBlock, normalizeOwned, roomSizeFromOwned, cosmeticById, cosmeticId, isHiddenNow, isLocked, type Cosmetic } from '../cosmetics/cosmetics';
+import { bossRewardById, bossesBeatenFromSave, buyBlock, normalizeOwned, roomSizeFromOwned, yardSizeFromOwned, cosmeticById, cosmeticId, isHiddenNow, isLocked, type Cosmetic } from '../cosmetics/cosmetics';
 import { BossTag, PriceTag } from '../cosmetics/PriceTag';
 import { buyErrorMessage, useBuyCosmetics } from '../cosmetics/useBuyCosmetics';
 import { useOwnedCosmetics } from '../cosmetics/useOwnedCosmetics';
@@ -24,6 +24,7 @@ import { YardFullScreen } from '../yard/YardFullScreen';
 import { useYardNavigation } from '../yard/useYardNavigation';
 import { useSaveYard } from '../yard/useYardData';
 import type { YardConfig } from '../yard/yardModel';
+import type { YardShop } from '../yard/YardShopOffer';
 import { ProfileAvatar } from '../avatar/ProfileAvatar';
 import {
     DEFAULT_ROOM,
@@ -110,6 +111,7 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
     const { mutate: saveRoom } = useSaveRoom();
     const { mutateAsync: saveYardMutation } = useSaveYard();
     const saveYard = useCallback((yard: YardConfig) => saveYardMutation({ profileId: profile.id, yard }), [profile.id, saveYardMutation]);
+    const yardShop = useMemo<YardShop>(() => ({ profileId: profile.id, owned, rules, onBought: addOwned }), [profile.id, owned, rules, addOwned]);
     const dirty = useRef<RoomConfig | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const flush = useCallback(() => {
@@ -471,8 +473,10 @@ const RoomView: React.FC<{ profile: RoomProfile; onClose: () => void }> = ({ pro
                     avatar={avatar}
                     avatarEmoji={profile.avatar_url ?? undefined}
                     roomSize={sizeOf(room)}
+                    yardSize={yardSizeFromOwned(owned)}
                     yardConfig={profile.yard_config}
                     saveYard={saveYard}
+                    shop={yardShop}
                     onBack={returnRoom}
                 />
             )}

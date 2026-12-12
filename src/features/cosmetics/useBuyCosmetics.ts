@@ -15,6 +15,7 @@ export function buyErrorMessage(error: unknown): string {
     if (msg.includes('shop closed')) return '爸媽把裝扮小舖關起來了，想買東西可以先問問爸媽喔。';
     if (msg.includes('out of season')) return '這個季節限定商品現在沒有在賣喔，等下次節日再來吧！';
     if (msg.includes('room size8 first')) return '要先擴建成 8×8，才能再擴建成 9×9 喔！';
+    if (msg.includes('yard size28 first')) return '院子要先擴建成 28×28，才能再擴建成 32×32 喔！';
     if (msg.includes('weekly limit')) return '這週買裝扮的星幣已經到上限了，下星期一再來吧！';
     if (msg.includes('buy_cosmetics') || msg.includes('owned_cosmetics')) return '商店還沒開張。請家長先在 Supabase SQL Editor 執行 supabase/add_cosmetics_shop.sql。';
     if (msg.includes('not allowed')) return '不能幫這個人買東西喔。';

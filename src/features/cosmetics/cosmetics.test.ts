@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AVATAR, randomAvatar } from '../avatar/avatarParts';
 import { FURNITURE, TROPHY_COLORS } from '../room/roomModel';
 import { FurnitureArt } from '../room/roomArt';
-import { BOSS_REWARDS, COSMETICS, SEASONS, WORLD_BOSSES, currentSeason, isHiddenNow, isOnSale, nextSeason, seasonById, taipeiMonth, bossRewardsFromSave, bossesBeatenFromSave, buyBlock, cosmeticId, nextRoomUpgrade, roomSizeFromOwned, isLocked, lockedRewardsInAvatar, normalizeOwned, totalPrice, unownedInAvatar, weekStartTaipei, weeklyRemaining } from './cosmetics';
+import { CABIN_ROOFS, CABIN_WALLS, YARD_SIZES } from '../yard/yardModel';
+import { BOSS_REWARDS, COSMETICS, cabinOptionLocked, nextYardUpgrade, yardSizeFromOwned, SEASONS, WORLD_BOSSES, currentSeason, isHiddenNow, isOnSale, nextSeason, seasonById, taipeiMonth, bossRewardsFromSave, bossesBeatenFromSave, buyBlock, cosmeticId, nextRoomUpgrade, roomSizeFromOwned, isLocked, lockedRewardsInAvatar, normalizeOwned, totalPrice, unownedInAvatar, weekStartTaipei, weeklyRemaining } from './cosmetics';
 
 const sql = readFileSync(resolve(__dirname, '../../../supabase/add_cosmetics_shop.sql'), 'utf8');
 const sqlRows = [...sql.matchAll(/\('([a-zA-Z]+:[a-z0-9_]+)', '[^']*', (\d+), (NULL(?:::INT\[\])?|ARRAY\[([\d, ]+)\])\)/g)];
@@ -135,6 +136,7 @@ describe('家長設定', () => {
         expect(weeklyRemaining(rules)).toBe(Infinity);
         expect(buyBlock(rules, 100)).toBeNull();
         expect(buyBlock(rules, 101)?.code).toBe('stars');
+        expect(buyBlock(rules, 130)?.message).toContain('還差 30 星幣');
         expect(buyBlock({ ...rules, open: false, balance: 0 }, 0)).toBeNull();
     });
 
@@ -165,6 +167,54 @@ describe('房間擴建', () => {
         expect(roomSizeFromOwned(normalizeOwned(['room:size9']))).toBe(7);
         expect(roomSizeFromOwned(normalizeOwned(['room:size8', 'room:size9']))).toBe(9);
         expect(nextRoomUpgrade(normalizeOwned(['room:size8', 'room:size9']))).toBeNull();
+    });
+});
+
+describe('小木屋', () => {
+    const cabinItems = COSMETICS.filter((c) => c.slot === 'cabinWall' || c.slot === 'cabinRoof');
+
+    it('要買的牆面、屋頂都在商品清單，免費的不在', () => {
+        const paid = [...CABIN_WALLS.map((o) => ['cabinWall', o] as const), ...CABIN_ROOFS.map((o) => ['cabinRoof', o] as const)];
+        for (const [slot, o] of paid) {
+            const listed = COSMETICS.some((c) => c.id === cosmeticId(slot, o.id));
+            expect(listed, o.id).toBe(!!('later' in o && o.later));
+        }
+        expect(cabinItems.length).toBeGreaterThanOrEqual(4);
+    });
+
+    it('每個商品都對得到小木屋的樣子，價格合理（比房間擴建便宜）', () => {
+        for (const c of cabinItems) {
+            const list: readonly { id: string }[] = c.slot === 'cabinWall' ? CABIN_WALLS : CABIN_ROOFS;
+            expect(list.some((o) => o.id === c.partId), c.id).toBe(true);
+            expect(c.price, c.id).toBeGreaterThanOrEqual(30);
+            expect(c.price, c.id).toBeLessThan(500);
+        }
+    });
+
+    it('預設的原木牆、木瓦屋頂不用買；要買的沒買前上鎖', () => {
+        expect(cabinOptionLocked('cabinWall', 'log', new Set())).toBe(false);
+        expect(cabinOptionLocked('cabinRoof', 'shingle', new Set())).toBe(false);
+        expect(cabinOptionLocked('cabinRoof', 'redtile', new Set())).toBe(true);
+        expect(cabinOptionLocked('cabinRoof', 'redtile', normalizeOwned(['cabinRoof:redtile']))).toBe(false);
+    });
+});
+
+describe('院子擴建', () => {
+    it('28×28、32×32 都有價格，和 SQL 一樣，要照順序買', () => {
+        expect(YARD_SIZES).toEqual([24, 28, 32]);
+        expect(sqlCatalog.get('yard:size28')).toBeGreaterThan(0);
+        expect(sqlCatalog.get('yard:size32')).toBeGreaterThan(sqlCatalog.get('yard:size28')!);
+        expect(sql).toContain("RAISE EXCEPTION 'yard size28 first'");
+    });
+
+    it('院子大小照買過的擴建算，中間缺一級就停', () => {
+        expect(yardSizeFromOwned(new Set())).toBe(24);
+        expect(nextYardUpgrade(new Set())?.id).toBe('yard:size28');
+        expect(yardSizeFromOwned(normalizeOwned(['yard:size28']))).toBe(28);
+        expect(nextYardUpgrade(normalizeOwned(['yard:size28']))?.id).toBe('yard:size32');
+        expect(yardSizeFromOwned(normalizeOwned(['yard:size32']))).toBe(24);
+        expect(yardSizeFromOwned(normalizeOwned(['yard:size28', 'yard:size32']))).toBe(32);
+        expect(nextYardUpgrade(normalizeOwned(['yard:size28', 'yard:size32']))).toBeNull();
     });
 });
 

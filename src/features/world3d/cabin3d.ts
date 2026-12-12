@@ -186,8 +186,9 @@ function buildRoof(g: THREE.Group, c: CabinShape, env: CabinEnv, season: YardSea
             }
         }
         if (season === 'winter') {
-            const [nz, ny] = along(s, 0.5, thick + 0.05);
-            const snow = box(roof, c.w + 0.42, 0.08, slope - 0.05, 0, ny, nz, '#F3F7F5', { center: true, rx: s * angle, shadow: false });
+            // 雪只蓋靠屋脊的上半段，屋簷露出屋頂原本的顏色（才看得出是哪一種屋頂）
+            const [nz, ny] = along(s, 0.28, thick + 0.05);
+            const snow = box(roof, c.w + 0.42, 0.08, slope * 0.56, 0, ny, nz, '#F3F7F5', { center: true, rx: s * angle, shadow: false });
             snow.name = 'snow';
         }
     }

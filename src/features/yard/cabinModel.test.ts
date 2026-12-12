@@ -14,6 +14,11 @@ import {
     yardBlocked,
     yardPointKey,
     worldToNode,
+    nodeToWorld,
+    yardHomeNode,
+    yardRocks,
+    yardTrees,
+    YARD_SIZES,
     type Cabin,
 } from './yardModel';
 
@@ -52,7 +57,7 @@ describe('normalizeYard：壞資料一律整理成合法的', () => {
 
     it('材質清單至少各有四種', () => {
         expect(CABIN_WALLS.length).toBeGreaterThanOrEqual(4);
-        expect(CABIN_ROOFS.map((r) => r.id)).toEqual(['shingle', 'redtile', 'thatch', 'moss']);
+        expect(CABIN_ROOFS.map((r) => r.id)).toEqual(['shingle', 'thatch', 'redtile', 'moss']);
     });
 });
 
@@ -139,5 +144,57 @@ describe('院子的障礙格', () => {
         expect(withCabin.has(yardPointKey(center.x, center.z))).toBe(true);
         const front = cabinDoorFront(DEFAULT_CABIN);
         expect(withCabin.has(yardPointKey(front.x, front.z))).toBe(false);
+    });
+});
+
+describe('院子擴建：24 → 28 → 32', () => {
+    const east = cabin({ x: 13, z: 0, w: 2, d: 2 });
+
+    it('原本的擺設都留在原位，擴建多出來的地方會多幾棵樹和石頭', () => {
+        expect(yardTrees(24)).toHaveLength(12);
+        expect(yardRocks(24)).toHaveLength(4);
+        for (const [a, b] of [[24, 28], [28, 32]] as const) {
+            expect(yardTrees(b).slice(0, yardTrees(a).length)).toEqual(yardTrees(a));
+            expect(yardTrees(b).length).toBeGreaterThan(yardTrees(a).length);
+        }
+        for (const size of YARD_SIZES) {
+            const half = size / 2;
+            for (const [x, z] of [...yardTrees(size), ...yardRocks(size)]) {
+                expect(Math.abs(x), `${size}:${x},${z}`).toBeLessThanOrEqual(half - 0.8);
+                expect(Math.abs(z), `${size}:${x},${z}`).toBeLessThanOrEqual(half - 0.8);
+            }
+        }
+    });
+
+    it('格子座標跟著院子大小換算，來回換算不會跑掉', () => {
+        for (const size of YARD_SIZES) {
+            expect(nodeToWorld(worldToNode(3.25, -2.25, size), size)).toEqual([3.25, -2.25]);
+            expect(worldToNode(-size / 2 + 0.25, -size / 2 + 0.25, size)).toEqual({ x: 0, z: 0 });
+        }
+    });
+
+    it('同一個房子門口在不同大小的院子裡，世界座標一樣', () => {
+        const [x24, z24] = nodeToWorld(yardHomeNode(7, 24), 24);
+        for (const size of [28, 32]) expect(nodeToWorld(yardHomeNode(7, size), size)).toEqual([x24, z24]);
+    });
+
+    it('24×24 蓋不到的東邊，擴建後就可以蓋', () => {
+        expect(cabinProblem(east, 7, 24)).toBe('outside');
+        expect(cabinProblem(east, 7, 28)).toBeNull();
+        expect(cabinProblem(cabin({ x: 15, z: 0, w: 2, d: 2 }), 7, 28)).toBe('outside');
+    });
+
+    it('擴建區的樹也會擋路、擋蓋屋', () => {
+        const extra = yardTrees(32).slice(yardTrees(28).length);
+        const [x, z] = extra[0];
+        expect(canBuild(cabin({ x, z, w: 2, d: 2 }), 7, 32)).toBe(false);
+        const node = worldToNode(x, z, 32);
+        expect(yardBlocked(null, 32).has(yardPointKey(node.x, node.z))).toBe(true);
+    });
+
+    it('讀檔要用自己院子的大小，擴建區的小木屋才不會被搬走', () => {
+        expect(normalizeYard({ v: 1, cabin: east }, 28)).toEqual({ v: 1, cabin: east });
+        expect(normalizeYard({ v: 1, cabin: east }).cabin).not.toEqual(east);
+        expect(findCabinSpot(cabin({ x: 20, z: 0, w: 2, d: 2 }), 7, 32)!.x).toBeGreaterThan(12);
     });
 });

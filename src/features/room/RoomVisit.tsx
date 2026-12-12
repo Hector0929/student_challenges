@@ -8,7 +8,7 @@ import { normalizeAvatar } from '../avatar/avatarParts';
 import { ProfileAvatar } from '../avatar/ProfileAvatar';
 import { RoomScene, SCENE_VB_H, SCENE_VB_W } from './RoomScene';
 import { useRoomMonsters } from './useRoomData';
-import { bossesBeatenFromSave, normalizeOwned, roomSizeFromOwned } from '../cosmetics/cosmetics';
+import { bossesBeatenFromSave, normalizeOwned, roomSizeFromOwned, yardSizeFromOwned } from '../cosmetics/cosmetics';
 import { useWordQuestSave } from '../cosmetics/useWordQuestSave';
 import { DEFAULT_ROOM, normalizeRoom, roomSummary } from './roomModel';
 import { YardFullScreen } from '../yard/YardFullScreen';
@@ -37,7 +37,8 @@ interface RoomVisitProps {
 export const RoomVisit: React.FC<RoomVisitProps> = ({ host, others, onVisit, onBack, backLabel = '回我的房間' }) => {
     const { yardOpen, leavingRoom, enterYard, returnRoom } = useYardNavigation();
     const avatar = useMemo(() => normalizeAvatar(host.avatar_config), [host.avatar_config]);
-    const size = roomSizeFromOwned(normalizeOwned(host.owned_cosmetics));
+    const hostOwned = normalizeOwned(host.owned_cosmetics);
+    const size = roomSizeFromOwned(hostOwned);
     const saved = normalizeRoom(host.room_config, size);
     const room = saved ?? normalizeRoom(DEFAULT_ROOM, size) ?? DEFAULT_ROOM;
     const monsters = useRoomMonsters(host.id);
@@ -99,7 +100,7 @@ export const RoomVisit: React.FC<RoomVisitProps> = ({ host, others, onVisit, onB
                 </nav>
             )}
             {yardOpen && (
-                <YardFullScreen name={host.name} avatar={avatar} avatarEmoji={host.avatar_url ?? undefined} roomSize={size} yardConfig={host.yard_config} onBack={returnRoom} />
+                <YardFullScreen name={host.name} avatar={avatar} avatarEmoji={host.avatar_url ?? undefined} roomSize={size} yardSize={yardSizeFromOwned(hostOwned)} yardConfig={host.yard_config} onBack={returnRoom} />
             )}
             {leavingRoom && <div aria-hidden="true" className="yard-transition fixed inset-0 z-[70] bg-[#20354A]" />}
         </div>

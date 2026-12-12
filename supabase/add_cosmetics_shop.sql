@@ -1,4 +1,4 @@
--- 裝扮小舖：用星幣買頭像部件、房間家具和房間擴建
+-- 裝扮小舖：用星幣買頭像部件、房間家具、房間擴建、小木屋的牆面屋頂和院子擴建
 -- 在 Supabase SQL Editor 整份貼上執行一次即可（可重複執行）
 -- 前端商品清單：src/features/cosmetics/cosmetics.ts（價格必須和下面 buy_cosmetics 的表一致）
 
@@ -62,6 +62,12 @@ BEGIN
       ('furniture:tent', '小帳篷', 80, NULL),
       ('room:size8', '房間擴建 8×8', 500, NULL),
       ('room:size9', '房間擴建 9×9', 1000, NULL),
+      ('cabinRoof:redtile', '小木屋紅瓦屋頂', 50, NULL),
+      ('cabinWall:white', '小木屋白漆牆', 60, NULL),
+      ('cabinRoof:moss', '小木屋青苔屋頂', 70, NULL),
+      ('cabinWall:stone', '小木屋石頭牆', 90, NULL),
+      ('yard:size28', '院子擴建 28×28', 600, NULL),
+      ('yard:size32', '院子擴建 32×32', 1200, NULL),
       ('hat:tigerhat', '虎頭帽', 50, ARRAY[1, 2]),
       ('furniture:lantern', '紅燈籠', 40, ARRAY[1, 2]),
       ('hat:bunny', '玉兔耳朵', 40, ARRAY[9]),
@@ -96,6 +102,11 @@ BEGIN
   -- 房間擴建要照順序：9×9 要先有（或同時買）8×8
   IF 'room:size9' = ANY(v_new) AND NOT ('room:size8' = ANY(v_owned) OR 'room:size8' = ANY(v_new)) THEN
     RAISE EXCEPTION 'room size8 first';
+  END IF;
+
+  -- 院子擴建也要照順序：32×32 要先有（或同時買）28×28
+  IF 'yard:size32' = ANY(v_new) AND NOT ('yard:size28' = ANY(v_owned) OR 'yard:size28' = ANY(v_new)) THEN
+    RAISE EXCEPTION 'yard size28 first';
   END IF;
 
   -- 全部都已經買過了：不扣錢，直接回傳

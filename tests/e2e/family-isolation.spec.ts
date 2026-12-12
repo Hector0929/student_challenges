@@ -96,6 +96,9 @@ test('別人家的家長：讀不到、改不到我家的資料', async () => {
     expect((await a.rpc('approve_exchange_request', { p_request_id: b.exchangeId })).error).not.toBeNull();
     expect((await a.rpc('reject_exchange_request', { p_request_id: b.exchangeId })).error).not.toBeNull();
     expect((await a.rpc('buy_monster', { p_profile_id: b.kid, p_monster_id: 'slime' })).error).not.toBeNull();
+    // 院子和小木屋：不能幫別人家蓋、不能花別人家孩子的星幣買屋頂
+    expect((await a.rpc('set_yard_config', { p_profile_id: b.kid, p_config: { v: 1, cabin: null } })).error).not.toBeNull();
+    expect((await a.rpc('buy_cosmetics', { p_profile_id: b.kid, p_item_ids: ['cabinRoof:redtile'] })).error).not.toBeNull();
     expect((await a.rpc('award_dice', { p_user_id: b.kid, p_dice_amount: 99 })).data).toMatchObject({ success: false });
     expect((await a.rpc('update_tower_progress', { p_user_id: b.kid, p_dice_count: 999 })).data).toMatchObject({ success: false });
     expect((await a.rpc('purchase_dice', { p_user_id: b.kid, p_dice_amount: 2 })).data).toMatchObject({ success: false });
@@ -104,6 +107,7 @@ test('別人家的家長：讀不到、改不到我家的資料', async () => {
     expect((await victim.admin.from('tower_progress').select('dice_count, current_floor').eq('user_id', b.kid).single()).data).toEqual({ dice_count: 7, current_floor: 9 });
     expect((await victim.admin.from('exchange_requests').select('status').eq('id', b.exchangeId).single()).data?.status).toBe('pending');
     expect((await victim.admin.from('profiles').select('id').eq('family_id', victim.familyId).eq('name', '入侵者')).data).toEqual([]);
+    expect((await victim.admin.from('profiles').select('yard_config, owned_cosmetics').eq('id', b.kid).single()).data).toEqual({ yard_config: null, owned_cosmetics: [] });
 });
 
 test('自己家照常可以用：審核任務、看紀錄、怪獸塔、自訂句子', async () => {

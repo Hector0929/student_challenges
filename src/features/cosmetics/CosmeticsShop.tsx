@@ -3,13 +3,15 @@
  * 頭像部件直接畫在孩子自己的頭像上當預覽；買完要去「換造型」或「我的房間」使用。
  */
 import React, { useMemo, useState } from 'react';
-import { CalendarHeart, Check, Crown, Home, Lock, Shirt, Sofa, Star } from 'lucide-react';
+import { CalendarHeart, Check, Crown, Home, Lock, Shirt, Sofa, Star, Trees } from 'lucide-react';
 import { formatStars } from '../../lib/formatStars';
 import { DEFAULT_AVATAR, normalizeAvatar, renderAvatarSvg, type AvatarConfig } from '../avatar/avatarParts';
 import { RoomSizeIcon } from '../room/roomArt';
 import { FurnitureThumb3D as FurnitureThumb } from '../room/three/FurnitureThumb3D';
 import { GRID } from '../room/roomModel';
-import { BOSS_REWARDS, COSMETICS, SEASONS, buyBlock, currentSeason, isOnSale, nextSeason, roomSizeFromOwned, seasonById, seasonMonthsLabel, weeklyRemaining, type BossReward, type Cosmetic } from './cosmetics';
+import { CabinIcon, YardSizeIcon } from '../yard/yardArt';
+import type { CabinRoof, CabinWall } from '../yard/yardModel';
+import { BOSS_REWARDS, COSMETICS, SEASONS, buyBlock, currentSeason, isOnSale, nextSeason, roomSizeFromOwned, seasonById, seasonMonthsLabel, weeklyRemaining, yardSizeFromOwned, type BossReward, type Cosmetic } from './cosmetics';
 import { useCosmeticsRules } from './useCosmeticsRules';
 import { buyErrorMessage, useBuyCosmetics } from './useBuyCosmetics';
 import { useOwnedCosmetics } from './useOwnedCosmetics';
@@ -20,6 +22,7 @@ interface CosmeticsShopProps {
 }
 
 const BLOCK_LABEL = { closed: '暫停販售', weekly: '本週額度不夠', stars: '星幣不足' } as const;
+const NON_AVATAR = new Set<Cosmetic['slot']>(['furniture', 'room', 'cabinWall', 'cabinRoof', 'yard']);
 
 const AvatarPreview: React.FC<{ base: AvatarConfig; item: Cosmetic | BossReward }> = ({ base, item }) => {
     const html = useMemo(() => renderAvatarSvg({ ...base, [item.slot]: item.partId }, { crop: item.slot === 'outfit' ? 'full' : 'portrait' }), [base, item]);
@@ -45,7 +48,16 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
             {
                 onSuccess: (r) => {
                     addOwned(r.owned);
-                    const where = item.slot === 'room' ? '去「我的房間」看看變大的房間吧！' : item.slot === 'furniture' ? '去「我的房間」把它擺出來吧。' : '去「換造型」穿上它吧。';
+                    const where =
+                        item.slot === 'room'
+                            ? '去「我的房間」看看變大的房間吧！'
+                            : item.slot === 'furniture'
+                              ? '去「我的房間」把它擺出來吧。'
+                              : item.slot === 'yard'
+                                ? '從「我的房間」出門，看看變大的院子吧！'
+                                : item.slot === 'cabinWall' || item.slot === 'cabinRoof'
+                                  ? '去院子按「改造小木屋」換上吧！'
+                                  : '去「換造型」穿上它吧。';
                     setMessage({ ok: true, text: `🎉 買到${item.name}了！${where}` });
                 },
                 onError: (e) => setMessage({ ok: false, text: buyErrorMessage(e) }),
@@ -76,9 +88,15 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
                 </>
             ),
         },
-        { title: '頭像裝扮', icon: <Shirt size={18} />, items: regular.filter((c) => c.slot !== 'furniture' && c.slot !== 'room') },
+        { title: '頭像裝扮', icon: <Shirt size={18} />, items: regular.filter((c) => !NON_AVATAR.has(c.slot)) },
         { title: '房間家具', icon: <Sofa size={18} />, items: regular.filter((c) => c.slot === 'furniture') },
         { title: '房間擴建', icon: <Home size={18} />, items: regular.filter((c) => c.slot === 'room') },
+        {
+            title: '小木屋與院子',
+            icon: <Trees size={18} />,
+            items: regular.filter((c) => c.slot === 'cabinWall' || c.slot === 'cabinRoof' || c.slot === 'yard'),
+            note: <>小木屋的牆面、屋頂買了就能在院子的「改造小木屋」換上；院子擴建會在四周多出新的空地。</>,
+        },
     ];
 
     return (
@@ -109,7 +127,10 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
                             const have = owned.has(item.id);
                             // 房間擴建要照順序：還沒擴建到前一級就先不能買
                             const roomNeeds = item.slot === 'room' ? Number(item.partId.replace('size', '')) - 1 : 0;
-                            const needsPrev = roomNeeds > roomSizeFromOwned(owned);
+                            // 院子擴建一樣要照順序（24 → 28 → 32）
+                            const yardNeeds = item.slot === 'yard' ? Number(item.partId.replace('size', '')) - 4 : 0;
+                            const needsPrev = roomNeeds > roomSizeFromOwned(owned) || yardNeeds > yardSizeFromOwned(owned);
+                            const prevLabel = roomNeeds ? `先擴建 ${roomNeeds}×${roomNeeds}` : `先擴建 ${yardNeeds}×${yardNeeds}`;
                             const block = buyBlock(shopRules, item.price);
                             const itemSeason = item.season ? seasonById(item.season) : null;
                             const offSeason = !isOnSale(item, now);
@@ -125,6 +146,14 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
                                         {item.slot === 'furniture' ? (
                                             <span className="block w-4/5 h-4/5">
                                                 <FurnitureThumb id={item.partId} />
+                                            </span>
+                                        ) : item.slot === 'cabinWall' || item.slot === 'cabinRoof' ? (
+                                            <span className="block w-4/5 h-4/5">
+                                                <CabinIcon {...(item.slot === 'cabinWall' ? { wall: item.partId as CabinWall } : { roof: item.partId as CabinRoof })} />
+                                            </span>
+                                        ) : item.slot === 'yard' ? (
+                                            <span className="w-4/5 h-4/5 flex items-center">
+                                                <YardSizeIcon n={yardNeeds + 4} from={yardNeeds} />
                                             </span>
                                         ) : item.slot === 'room' ? (
                                             <span className="w-4/5 h-4/5 flex items-center">
@@ -152,7 +181,7 @@ export const CosmeticsShop: React.FC<CosmeticsShopProps> = ({ profile, starBalan
                                             className={`mt-auto flex items-center justify-center gap-1 w-full py-2 rounded-xl text-xs font-heading font-bold border-b-2 transition-all ${affordable ? 'bg-emerald-500 text-white border-emerald-700 hover:brightness-110 active:scale-95' : 'bg-gray-200 text-gray-500 border-gray-300 cursor-not-allowed'}`}
                                         >
                                             <Star size={12} className={affordable ? 'text-yellow-200' : 'text-gray-400'} fill="currentColor" aria-hidden="true" />
-                                            {buyingId === item.id ? '購買中…' : affordable ? formatStars(item.price) : needsPrev && block?.code !== 'closed' ? `先擴建 ${roomNeeds}×${roomNeeds}` : `${formatStars(item.price)}・${BLOCK_LABEL[block!.code]}`}
+                                            {buyingId === item.id ? '購買中…' : affordable ? formatStars(item.price) : needsPrev && block?.code !== 'closed' ? prevLabel : block?.code === 'stars' ? `${formatStars(item.price)}・還差 ${formatStars(item.price - shopRules.balance)}` : `${formatStars(item.price)}・${BLOCK_LABEL[block!.code]}`}
                                         </button>
                                     )}
                                 </div>

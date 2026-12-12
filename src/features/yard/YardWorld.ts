@@ -17,15 +17,14 @@ import {
     nodeToWorld,
     PADDY,
     POND,
-    ROCKS,
-    TREES,
     worldToNode,
     yardBlocked,
     yardDoorPosition,
+    yardGridSize,
     yardHomeNode,
     yardPointKey,
-    YARD_GRID_SIZE,
-    YARD_HALF,
+    yardRocks,
+    yardTrees,
     YARD_SIZE,
     type Cabin,
     type CabinProblem,
@@ -81,6 +80,8 @@ export class YardWorld {
     private season: YardSeason = 'summer';
     private readonly home: YardPoint;
     private readonly roomSize: number;
+    /** 院子的邊長（24、28、32） */
+    private readonly size: number;
     private readonly doorPosition: YardPoint;
     private readonly markers: YardMarkers;
     private readonly houseDoor = new THREE.Group();
@@ -108,16 +109,17 @@ export class YardWorld {
     constructor(
         container: HTMLElement,
         callbacks: YardWorldCallbacks,
-        options: { reducedMotion?: boolean; avatar: AvatarConfig | null; avatarEmoji?: string; roomSize: number; cabin?: Cabin | null; markers?: YardMarkers },
+        options: { reducedMotion?: boolean; avatar: AvatarConfig | null; avatarEmoji?: string; roomSize: number; yardSize?: number; cabin?: Cabin | null; markers?: YardMarkers },
     ) {
         this.callbacks = callbacks;
         this.reducedMotion = !!options.reducedMotion;
         this.markers = options.markers ?? {};
         this.roomSize = options.roomSize;
+        this.size = options.yardSize ?? YARD_SIZE;
         this.doorPosition = yardDoorPosition(options.roomSize);
-        this.home = yardHomeNode(options.roomSize);
-        this.blocked = yardBlocked(null);
-        const [homeX, homeZ] = nodeToWorld(this.home);
+        this.home = yardHomeNode(options.roomSize, this.size);
+        this.blocked = yardBlocked(null, this.size);
+        const [homeX, homeZ] = nodeToWorld(this.home, this.size);
         this.playerPosition.set(homeX, GROUND_Y, homeZ);
         this.renderer = new THREE.WebGLRenderer({ antialias: true });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -132,10 +134,12 @@ export class YardWorld {
         this.sun.position.set(13, 18, 8);
         this.sun.castShadow = true;
         this.sun.shadow.mapSize.set(1024, 1024);
-        Object.assign(this.sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 55 });
+        const reach = this.size * 0.75;
+        if (this.size > YARD_SIZE) this.sun.shadow.mapSize.set(2048, 2048);
+        Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 55 + this.size });
         this.scene.add(this.hemi, this.sun, this.sun.target);
 
-        const geometry = new THREE.PlaneGeometry(YARD_SIZE, YARD_SIZE, 18, 18).rotateX(-Math.PI / 2).toNonIndexed();
+        const geometry = new THREE.PlaneGeometry(this.size, this.size, Math.round(this.size * 0.75), Math.round(this.size * 0.75)).rotateX(-Math.PI / 2).toNonIndexed();
         const positions = geometry.attributes.position;
         const random = seeded(3105);
         const greens = ['#76B843', '#6FAF3C', '#83C24A', '#72B13D', '#8AC651'].map((color) => new THREE.Color(color));
@@ -205,12 +209,12 @@ export class YardWorld {
         this.cabin = cabin;
         this.cabinView = cabin;
         this.cabinBad = false;
-        this.blocked = yardBlocked(cabin);
+        this.blocked = yardBlocked(cabin, this.size);
         this.renderCabin();
-        const here = worldToNode(this.playerPosition.x, this.playerPosition.z);
+        const here = worldToNode(this.playerPosition.x, this.playerPosition.z, this.size);
         if (this.blocked.has(yardPointKey(here.x, here.z))) {
-            const spot = cabin ? cabinDoorFront(cabin) : this.home;
-            const [x, z] = nodeToWorld(spot);
+            const spot = cabin ? cabinDoorFront(cabin, this.size) : this.home;
+            const [x, z] = nodeToWorld(spot, this.size);
             this.playerPosition.set(x, GROUND_Y, z);
             this.player.position.x = x;
             this.player.position.z = z;
@@ -250,7 +254,7 @@ export class YardWorld {
 
     walkToCabin() {
         if (!this.cabin || this.building) return;
-        this.walkTo(cabinDoorFront(this.cabin), 'cabin');
+        this.walkTo(cabinDoorFront(this.cabin, this.size), 'cabin');
     }
 
     /** 依 cabinView 重蓋或搬動小木屋模型（模型只在樣子變了才重蓋） */
@@ -264,7 +268,7 @@ export class YardWorld {
             }
             return;
         }
-        const env = envOf(view);
+        const env = envOf(view, this.size);
         const signature = cabinSignature(view, env, this.season);
         if (this.cabinModel?.userData.signature !== signature) {
             if (this.cabinModel) {
@@ -329,7 +333,8 @@ export class YardWorld {
         const width = Math.max(1, container.clientWidth);
         const height = Math.max(1, container.clientHeight);
         const aspect = width / height;
-        const viewWidth = Math.max(36, 27 * aspect);
+        const scale = this.size / YARD_SIZE;
+        const viewWidth = Math.max(36, 27 * aspect) * scale;
         const viewHeight = viewWidth / aspect;
         this.camera.left = -viewWidth / 2;
         this.camera.right = viewWidth / 2;
@@ -398,7 +403,7 @@ export class YardWorld {
 
     private buildTrees(season: YardSeason) {
         const random = seeded(167);
-        for (const [x, z, scale] of TREES) {
+        for (const [x, z, scale] of yardTrees(this.size)) {
             const tree = new THREE.Group();
             part(tree, 'cyl', 0.38 * scale, 0.9 * scale, 0.38 * scale, 0, 0, 0, '#76502F');
             const alternate = random() > 0.5;
@@ -414,16 +419,18 @@ export class YardWorld {
 
     private buildFlowers(random: () => number) {
         const flowers = ['#F3CC67', '#F28E87', '#EBDDF7'];
-        for (let i = 0; i < 32; i++) {
-            const x = -10.5 + random() * 21;
-            const z = -10.5 + random() * 21;
+        const spread = this.size / 2 - 1.5;
+        const count = Math.round(32 * (this.size / YARD_SIZE) ** 2);
+        for (let i = 0; i < count; i++) {
+            const x = -spread + random() * spread * 2;
+            const z = -spread + random() * spread * 2;
             if (Math.hypot(x - POND.x, z - POND.z) < 3.7 || (Math.abs(x - PADDY.x) < 2.5 && Math.abs(z - PADDY.z) < 2.2) || (Math.abs(x) < 2.7 && Math.abs(z + 7) < 2.5)) continue;
             part(this.scene, 'ball', 0.16, 0.14, 0.16, x, -0.14, z, flowers[i % flowers.length], { center: true, shadow: false });
         }
     }
 
     private buildRocks() {
-        ROCKS.forEach(([x, z, scale], index) => {
+        yardRocks(this.size).forEach(([x, z, scale], index) => {
             part(this.scene, 'rock', scale, scale * 0.62, scale * 0.75, x, -0.22, z, index % 2 ? '#A3A6A8' : '#BCB8A5', { ry: index * 0.9 });
         });
     }
@@ -526,11 +533,11 @@ export class YardWorld {
     }
 
     private walkTo(target: YardPoint, arrival: 'home' | 'cabin' | null = null) {
-        const start = worldToNode(this.playerPosition.x, this.playerPosition.z);
-        const path = findPath(start, target, this.blocked);
+        const start = worldToNode(this.playerPosition.x, this.playerPosition.z, this.size);
+        const path = findPath(start, target, this.blocked, yardGridSize(this.size));
         if (!path) return;
         this.path.splice(0, this.path.length, ...path.slice(1).map((point) => {
-            const [x, z] = nodeToWorld(point);
+            const [x, z] = nodeToWorld(point, this.size);
             return new THREE.Vector3(x, GROUND_Y, z);
         }));
         this.arrival = arrival;
@@ -594,7 +601,7 @@ export class YardWorld {
             const next = moveCabin(this.cabinView, p.x + drag.dx, p.z + drag.dz);
             if (next.x === this.cabinView.x && next.z === this.cabinView.z) return;
             drag.moved = true;
-            drag.problem = cabinProblem(next, this.roomSize);
+            drag.problem = cabinProblem(next, this.roomSize, this.size);
             this.cabinView = next;
             this.cabinBad = !!drag.problem;
             this.renderCabin();
@@ -670,8 +677,10 @@ export class YardWorld {
 
     private nodeAt(clientX: number, clientY: number): YardPoint | null {
         const position = this.pickFloor(clientX, clientY);
-        if (!position || Math.abs(position.x) > YARD_HALF || Math.abs(position.z) > YARD_HALF) return null;
-        const point = worldToNode(position.x, position.z);
-        return point.x >= 0 && point.z >= 0 && point.x < YARD_GRID_SIZE && point.z < YARD_GRID_SIZE ? point : null;
+        const half = this.size / 2;
+        if (!position || Math.abs(position.x) > half || Math.abs(position.z) > half) return null;
+        const point = worldToNode(position.x, position.z, this.size);
+        const grid = yardGridSize(this.size);
+        return point.x >= 0 && point.z >= 0 && point.x < grid && point.z < grid ? point : null;
     }
 }
