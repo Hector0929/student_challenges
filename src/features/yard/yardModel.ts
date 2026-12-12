@@ -591,6 +591,63 @@ export function fenceLinks(items: readonly YardItem[], item: YardItem): [boolean
     return [link(STAIR_DIRS[0]), link(STAIR_DIRS[1]), link(STAIR_DIRS[2]), link(STAIR_DIRS[3])];
 }
 
+/* ============================================================
+ * 擋住視線的高地：鏡頭固定從 YARD_VIEW 方向看（正交鏡頭，只能平移、縮放）
+ * ============================================================ */
+/** 鏡頭的位置方向（YardWorld 的鏡頭也用這個） */
+export const YARD_VIEW = { x: 38, y: 31, z: 38 } as const;
+export interface ViewPoint {
+    x: number;
+    /** 高度（以層為單位，地面是 0） */
+    y: number;
+    z: number;
+}
+
+/** 從 p 往鏡頭看，視線有沒有穿過這個盒子 */
+function blocksView(p: ViewPoint, box: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }) {
+    const len = Math.hypot(YARD_VIEW.x, YARD_VIEW.y, YARD_VIEW.z);
+    let near = 1e-3;
+    let far = Infinity;
+    for (const [o, d, lo, hi] of [
+        [p.x, YARD_VIEW.x / len, box.x0, box.x1],
+        [p.y, YARD_VIEW.y / len, box.y0, box.y1],
+        [p.z, YARD_VIEW.z / len, box.z0, box.z1],
+    ] as const) {
+        const a = (lo - o) / d;
+        const b = (hi - o) / d;
+        near = Math.max(near, Math.min(a, b));
+        far = Math.min(far, Math.max(a, b));
+    }
+    return near < far;
+}
+
+/** 哪些高地擋住了 targets 裡的任何一點（回傳高地的編號） */
+export function hillsHiding(items: readonly YardItem[], targets: readonly ViewPoint[]): Set<string> {
+    const out = new Set<string>();
+    for (const hill of items) {
+        if (hill.kind !== 'hill') continue;
+        const r = itemRect(hill);
+        const box = { ...r, y0: hill.level - 1, y1: hill.level };
+        if (targets.some((p) => blocksView(p, box))) out.add(hill.uid);
+    }
+    return out;
+}
+
+/** 小人身上要看得到的點：腳邊和頭，往畫面的左右各偏一點（站在高地邊角也算得到） */
+export function playerTargets(x: number, y: number, z: number): ViewPoint[] {
+    const out: ViewPoint[] = [];
+    for (const side of [-0.35, 0, 0.35]) {
+        // 畫面的左右是世界的 (1, 0, -1) 方向
+        for (const up of [0.3, 1.3]) out.push({ x: x + side * Math.SQRT1_2, y: y + up, z: z - side * Math.SQRT1_2 });
+    }
+    return out;
+}
+
+/** 佈置時要看得到的點：每個不是高地的東西（站在它腳下那一層，往上一點） */
+export function hidingTargets(items: readonly YardItem[]): ViewPoint[] {
+    return items.filter((i) => i.kind !== 'hill').map((i) => ({ x: i.x, y: baseHeight(items, i) + 0.4, z: i.z }));
+}
+
 /** 搬家：中心對齊半格（高地對齊整格，階梯、瀑布、步道、圍籬對齊格子中心） */
 export function moveItem<T extends YardItem>(item: T, x: number, z: number): T {
     if (item.kind === 'hill') return { ...item, x: Math.round(x) + 0, z: Math.round(z) + 0 };

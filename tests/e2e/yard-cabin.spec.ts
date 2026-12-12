@@ -387,3 +387,42 @@ test('瀑布：買高地和瀑布，瀑布自動靠在懸崖上、移到平地�
     );
     expect(message).toContain('not in inventory: waterfall');
 });
+
+test('擋住東西的高地變半透明：佈置時看得到、點得到高地後面的樹', async ({ page }) => {
+    test.setTimeout(120_000);
+    const family = await createFamily([{ name: '小丘', stars: 0 }]);
+    const kid = family.children[0];
+    // 三層高的高地疊在 (3, 3)，後面 (0.5, 0.5) 有一棵松樹
+    await family.admin
+        .from('profiles')
+        .update({
+            yard_config: {
+                v: 2,
+                items: [
+                    { uid: 'a', kind: 'hill', x: 3, z: 3, level: 1 },
+                    { uid: 'b', kind: 'hill', x: 3, z: 3, level: 2 },
+                    { uid: 'c', kind: 'hill', x: 3, z: 3, level: 3 },
+                    { uid: 't', kind: 'pine', x: 0.5, z: 0.5, rot: 0 },
+                ],
+            },
+        })
+        .eq('id', kid.id);
+    await login(page, family, '小丘');
+    const yard = await openYard(page, '小丘');
+    const canvas = yard.locator('canvas');
+    await expect(yard).toHaveAttribute('data-items', 'hill@3,3 hill@3,3 hill@3,3 pine@0.5,0.5');
+    // 平常只看小人：小人在房子門口，沒有被擋住
+    await expect(canvas).toHaveAttribute('data-faded', '');
+
+    // 佈置時：擋住松樹的上面兩層變半透明，點松樹的位置選得到松樹
+    await yard.getByRole('button', { name: '佈置院子' }).click();
+    await expect(canvas).toHaveAttribute('data-faded', 'b c');
+    const tree = await screenOf(canvas, 0.5, 0.5, 0.3);
+    await page.mouse.click(tree.x, tree.y);
+    await expect(yard.getByRole('status').filter({ hasText: '松樹' })).toBeVisible();
+
+    // 佈置好了：又只看小人
+    await yard.getByRole('button', { name: '放好了' }).click();
+    await yard.getByRole('button', { name: '佈置好了' }).click();
+    await expect(canvas).toHaveAttribute('data-faded', '');
+});

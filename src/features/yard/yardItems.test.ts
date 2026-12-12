@@ -9,6 +9,9 @@ import {
     fallsIntoPond,
     fenceLinks,
     hasLoad,
+    hidingTargets,
+    hillsHiding,
+    playerTargets,
     loadProblem,
     waterfallDrop,
     itemRect,
@@ -462,5 +465,43 @@ describe('瀑布與小裝飾', () => {
         const fall = out.find((i) => i.uid === 'w')!;
         expect(itemProblem(out, fall)).toBeNull();
         expect(out.find((i) => i.uid === 'f')).toMatchObject({ x: 0.5, z: 0.5, rot: 0 });
+    });
+});
+
+describe('hillsHiding：哪些高地擋住後面的東西（鏡頭從 +x、+z 的斜上方看）', () => {
+    const hill = (x: number, z: number, uid: string, level = 1): YardItem => ({ uid, kind: 'hill', x, z, level });
+
+    it('在鏡頭和東西之間的高地才算擋住；後面的、旁邊的不算', () => {
+        // 小人站在 (-0.5, -0.5)，看的是身體中間（高 0.5）
+        const me = { x: -0.5, y: 0.5, z: -0.5 };
+        const front = hill(1, 1, 'front');
+        const back = hill(-3, -3, 'back');
+        const side = hill(6, -6, 'side');
+        expect([...hillsHiding([front, back, side], [me])]).toEqual(['front']);
+        // 離得遠、只有一層的高地不擋（視線越過它的頂）
+        expect(hillsHiding([hill(3, 3, 'far')], [me]).size).toBe(0);
+        // 疊到第三層就擋得到
+        const tall = [hill(3, 3, 'a'), hill(3, 3, 'b', 2), hill(3, 3, 'c', 3)];
+        expect([...hillsHiding(tall, [me])]).toEqual(['c']);
+    });
+
+    it('小人站在高地邊角後面也算被擋住（看身上好幾個點）', () => {
+        const tall = [hill(3, 3, 'a'), hill(3, 3, 'b', 2)];
+        // 只看身體正中間一點：視線剛好擦過高地的角
+        expect(hillsHiding(tall, [{ x: 3.25, y: 0.5, z: 1.25 }]).size).toBe(0);
+        expect(hillsHiding(tall, playerTargets(3.25, 0, 1.25)).size).toBeGreaterThan(0);
+        expect(playerTargets(0, 1, 0)).toHaveLength(6);
+    });
+
+    it('站在高地上面的東西不會被腳下的高地擋住', () => {
+        const h = hill(0, 0, 'h');
+        expect(hillsHiding([h], [{ x: 0.5, y: 1.4, z: 0.5 }]).size).toBe(0);
+    });
+
+    it('目標點：小人或東西的位置加上腳下的高度', () => {
+        const h = hill(2, 2, 'h');
+        const tree = prop('pine', 0.5, 0.5, 't');
+        expect(hidingTargets([h, tree]).length).toBe(1);
+        expect(hidingTargets([h, tree])[0]).toMatchObject({ x: 0.5, z: 0.5 });
     });
 });

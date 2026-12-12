@@ -26,6 +26,10 @@ import {
     fallsIntoPond,
     fenceLinks,
     findPath,
+    hidingTargets,
+    hillsHiding,
+    playerTargets,
+    YARD_VIEW,
     HOUSE_CENTER,
     HOUSE_DEPTH,
     HOUSE_WIDTH,
@@ -56,6 +60,18 @@ const GROUND_Y = -0.22;
 /** 不能放的時候整個東西變成這個顏色 */
 /** 草地的亮綠（和房間外的草地同一組顏色） */
 const YARD_GREENS = ['#76B843', '#68AA36', '#88C651', '#7EC049', '#6FB03C'];
+/** 擋住東西的高地換成半透明（依原本的材質各做一份，共用） */
+const FADED = new Map<THREE.Material, THREE.Material>();
+function fadedOf(material: THREE.Material) {
+    let faded = FADED.get(material);
+    if (!faded) {
+        faded = material.clone();
+        Object.assign(faded, { transparent: true, opacity: 0.3, depthWrite: false });
+        faded.userData = {};
+        FADED.set(material, faded);
+    }
+    return faded;
+}
 const BAD_MATERIAL = new THREE.MeshLambertMaterial({ color: '#E2574C', transparent: true, opacity: 0.78, flatShading: true });
 
 export interface YardWorldCallbacks {
@@ -106,6 +122,12 @@ export class YardWorld {
     private season: YardSeason = 'summer';
     /** 晚上：燈籠和小木屋的窗戶有光暈 */
     private night = false;
+    /** 現在半透明的高地（擋住小人；佈置時擋住任何東西） */
+    private faded = new Set<string>();
+    /** null：東西變了，下一格畫面一定要重算 */
+    private fadedKey: string | null = null;
+    /** 佈置時要看得到的點（東西變了才重算） */
+    private viewTargets: ReturnType<typeof hidingTargets> = [];
     private readonly outerTrees = new THREE.Group();
     private outerHalf = 0;
     private readonly home: YardPoint;
@@ -202,7 +224,7 @@ export class YardWorld {
         this.scene.add(this.player);
         this.setEnvironment('summer', null, 12 * 60);
 
-        this.camera.position.set(38, 31, 38);
+        this.camera.position.set(YARD_VIEW.x, YARD_VIEW.y, YARD_VIEW.z);
         this.camera.lookAt(0, 0, 0);
         this.ray.camera = this.camera;
         this.canvas.addEventListener('pointerdown', this.onPointerDown);
@@ -293,8 +315,15 @@ export class YardWorld {
         if (!rect.width || !rect.height) return null;
         this.ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, 1 - ((clientY - rect.top) / rect.height) * 2);
         this.ray.setFromCamera(this.ndc, this.camera);
-        const terrain = [...this.models.values()].filter((m) => (m.name === 'hill' || m.name === 'stairs') && m.userData.uid !== exclude);
-        const hit = terrain.length ? this.ray.intersectObjects(terrain, true)[0] : undefined;
+        // 佈置時半透明的高地點得穿過去（才選得到後面的東西）
+        const terrain = [...this.models.values()].filter(
+            (m) => (m.name === 'hill' || m.name === 'stairs') && m.userData.uid !== exclude && !(this.building && this.faded.has(m.userData.uid as string)),
+        );
+        // 只算朝上的面（高地頂面、階梯踏面）：點到懸崖側面就穿過去，才點得到高地後面的草地
+        const normal = new THREE.Vector3();
+        const hit = (terrain.length ? this.ray.intersectObjects(terrain, true) : []).find(
+            (h) => h.object.name !== NIGHT_GLOW && !!h.face && normal.copy(h.face.normal).transformDirection(h.object.matrixWorld).y > 0.5,
+        );
         if (hit) return { x: hit.point.x, z: hit.point.z };
         const position = this.ray.ray.intersectPlane(this.floor, new THREE.Vector3());
         return position ? { x: position.x, z: position.z } : null;
@@ -363,24 +392,51 @@ export class YardWorld {
                 this.itemHolder.add(model);
             }
             model.position.set(item.x, GROUND_Y + baseHeight(this.view, item) * LEVEL_HEIGHT, item.z);
-            const bad = this.badUid === item.uid;
-            model.traverse((o) => {
-                const mesh = o as THREE.Mesh;
-                if (!mesh.isMesh) return;
-                if (bad) {
-                    if (!mesh.userData.original) mesh.userData.original = mesh.material;
-                    mesh.material = BAD_MATERIAL;
-                } else if (mesh.userData.original) {
-                    mesh.material = mesh.userData.original;
-                    delete mesh.userData.original;
-                }
-            });
+            this.paint(model);
         }
+        this.viewTargets = hidingTargets(this.view);
+        this.fadedKey = null;
         for (const [uid, model] of this.models) {
             if (seen.has(uid)) continue;
             this.itemHolder.remove(model);
             disposeTree(model);
             this.models.delete(uid);
+        }
+    }
+
+    /** 換材質：不能放的是紅色，擋住東西的高地半透明，其他用原本的材質 */
+    private paint(model: THREE.Object3D) {
+        const uid = model.userData.uid as string;
+        const bad = this.badUid === uid;
+        const faded = !bad && this.faded.has(uid);
+        model.traverse((o) => {
+            const mesh = o as THREE.Mesh;
+            if (!mesh.isMesh || o.name === NIGHT_GLOW) return;
+            const original = (mesh.userData.original as THREE.Material | undefined) ?? (mesh.material as THREE.Material);
+            if (bad || faded) {
+                mesh.userData.original = original;
+                mesh.material = bad ? BAD_MATERIAL : fadedOf(original);
+            } else if (mesh.userData.original) {
+                mesh.material = original;
+                delete mesh.userData.original;
+            }
+        });
+    }
+
+    /** 重算哪些高地擋住了小人（佈置時還有每個東西），變了才換材質 */
+    private updateFading() {
+        const me = playerTargets(this.playerPosition.x, (this.playerPosition.y - GROUND_Y) / LEVEL_HEIGHT, this.playerPosition.z);
+        const faded = hillsHiding(this.view, this.building ? [...me, ...this.viewTargets] : me);
+        const key = [...faded].sort().join(' ');
+        if (key === this.fadedKey) return;
+        this.fadedKey = key;
+        // 給測試看：現在哪些高地是半透明的
+        this.canvas.dataset.faded = key;
+        const changed = new Set([...faded, ...this.faded]);
+        this.faded = faded;
+        for (const uid of changed) {
+            const model = this.models.get(uid);
+            if (model) this.paint(model);
         }
     }
 
@@ -439,7 +495,14 @@ export class YardWorld {
                 });
             if (under[0]) return under[0];
         }
-        const hit = this.ray.intersectObject(this.itemHolder, true)[0];
+        const uidOf = (object: THREE.Object3D) => {
+            let o: THREE.Object3D | null = object;
+            while (o && o.userData.uid === undefined) o = o.parent;
+            return o?.userData.uid as string | undefined;
+        };
+        const hits = this.ray.intersectObject(this.itemHolder, true).filter((h) => h.object.name !== NIGHT_GLOW);
+        // 半透明的高地排後面：先選被它擋住的東西
+        const hit = hits.find((h) => !this.faded.has(uidOf(h.object) ?? '')) ?? hits[0];
         let o: THREE.Object3D | null = hit?.object ?? null;
         while (o && o.userData.uid === undefined) o = o.parent;
         const uid = o?.userData.uid as string | undefined;
@@ -469,7 +532,7 @@ export class YardWorld {
         this.panX = THREE.MathUtils.clamp(this.panX, -maxX, maxX);
         this.panY = THREE.MathUtils.clamp(this.panY, -maxY, maxY);
         const offset = new THREE.Vector3(this.panX, this.panY, 0).applyQuaternion(this.camera.quaternion);
-        this.camera.position.set(38, 31, 38).add(offset);
+        this.camera.position.set(YARD_VIEW.x, YARD_VIEW.y, YARD_VIEW.z).add(offset);
         this.camera.updateProjectionMatrix();
         this.camera.updateMatrixWorld();
     }
@@ -572,6 +635,7 @@ export class YardWorld {
         this.last = now;
         this.time += delta;
         this.stepPlayer(delta);
+        this.updateFading();
         if (!this.reducedMotion) {
             for (const model of this.models.values()) (model.userData.animate as ((t: number) => void) | undefined)?.(this.time);
         }
